@@ -13,7 +13,7 @@ import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { safeNextPath } from "@/lib/nextPath";
 
-const DEFAULT_LANDING = "/projects";
+const DEFAULT_LANDING = "/issues";
 
 function failureMessage(caught: unknown): string {
   if (caught instanceof ApiError) {

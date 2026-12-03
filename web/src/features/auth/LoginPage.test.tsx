@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // LoginPage's failureMessage() branches on `caught instanceof ApiError` to
@@ -30,6 +30,7 @@ vi.mock("@/features/theme/ThemeToggle", () => ({
 }));
 
 import { ApiError, fetchAuthProviders, type AuthProviders } from "@/api";
+import { api } from "@/apiClient";
 import { SessionProvider } from "@/features/auth/SessionProvider";
 
 import { LoginPage } from "./LoginPage";
@@ -96,5 +97,24 @@ describe("LoginPage", () => {
 
     await screen.findByLabelText(/email/i);
     expect(screen.queryByRole("link", { name: /sign in with google/i })).toBeNull();
+  });
+
+  it("sends a signed-in visitor with no next path to the issue stream", async () => {
+    mockProviders({ sso: { enabled: false } });
+    vi.mocked(api.me).mockResolvedValueOnce({ id: 1, name: "Ann", email: "ann@example.com", role: "member" });
+
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <SessionProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/issues" element={<p>Issue stream</p>} />
+            <Route path="/projects" element={<p>Projects</p>} />
+          </Routes>
+        </SessionProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Issue stream")).toBeDefined();
   });
 });

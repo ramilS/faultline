@@ -45,7 +45,7 @@ export function AppRouter() {
             </RequireSession>
           }
         >
-          <Route path="/" element={<Navigate to="/projects" replace />} />
+          <Route path="/" element={<Navigate to="/issues" replace />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/issues" element={<AllIssuesPage />} />
           <Route path="/settings" element={<Navigate to="account" replace />} />
