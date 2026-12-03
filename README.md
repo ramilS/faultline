@@ -310,11 +310,11 @@ startup, and clients connect with a personal API token.
 ### Personal API tokens
 
 A client can also authenticate with a personal API token. Create one under *Account →
-API tokens*, valid for 30 days, 90 days (the default), a year, or without expiry;
+API access*, valid for 30 days, 90 days (the default), a year, or without expiry;
 it is shown once. The token acts as you: it reads exactly the projects your role
 and groups give you, stops working when it expires, is revoked or your account is
-deactivated, and cannot sign in to the dashboard. *Account → Connect an AI
-assistant* shows the settings below for your instance. For Claude Code:
+deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
+the same tab shows the settings below for your instance. For Claude Code:
 
 ```bash
 claude mcp add --transport http faultline https://faultline.example.com/mcp --header "Authorization: Bearer fl_pat_…"
