@@ -6,12 +6,10 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ramilS/faultline/internal/access"
 	"github.com/ramilS/faultline/internal/auth"
@@ -449,105 +447,8 @@ func TestSessionRepositoryDeleteByUserIDExceptKeepsOnlyTheActingSession(t *testi
 	}
 }
 
-// TestUserRepositoryUpdateGuardsConcurrentDemotionOfBothLastOwners closes the
-// TOCTOU race a count-then-update sequence cannot: with exactly two active
-// owners, two goroutines each demote a *different* one of them at the same
-// instant. Both start from the same "2 active owners" world; only one may
-// finish that world with an active owner remaining.
-//
-// Against a naive implementation (an active-owner count read outside the
-// writing transaction, then an unconditional Update) both goroutines would
-// read count == 2 before either commits, both would conclude "another owner
-// exists", and both updates would succeed — this test would then observe
-// succeeded == 2, refused == 0, and zero active owners left, failing every
-// assertion below.
-func TestUserRepositoryUpdateGuardsConcurrentDemotionOfBothLastOwners(t *testing.T) {
-	pool := testdatabase.Migrated(t)
-	repository := storagepostgres.NewAuthRepository(pool)
-	ctx := t.Context()
-
-	ownerA, err := repository.Users.Create(ctx, auth.NewUser{
-		Email: "owner-a@example.com", Name: "Owner A", PasswordHash: "x", Role: auth.RoleOwner,
-	})
-	if err != nil {
-		t.Fatalf("create owner a: %v", err)
-	}
-	ownerB, err := repository.Users.Create(ctx, auth.NewUser{
-		Email: "owner-b@example.com", Name: "Owner B", PasswordHash: "x", Role: auth.RoleOwner,
-	})
-	if err != nil {
-		t.Fatalf("create owner b: %v", err)
-	}
-
-	member := auth.RoleMember
-	errs := raceUserUpdates(ctx, repository.Users, ownerA.ID, auth.UserChanges{Role: &member}, ownerB.ID, auth.UserChanges{Role: &member})
-	assertExactlyOneRefusedAsLastOwner(t, errs)
-	assertAtLeastOneActiveOwnerRemains(t, ctx, repository.Users)
-}
-
-// TestUserRepositoryUpdateGuardsConcurrentDeactivationOfBothLastOwners is the
-// deactivation counterpart: two owners, each concurrently deactivating the
-// other one of the last two active owners.
-func TestUserRepositoryUpdateGuardsConcurrentDeactivationOfBothLastOwners(t *testing.T) {
-	pool := testdatabase.Migrated(t)
-	repository := storagepostgres.NewAuthRepository(pool)
-	ctx := t.Context()
-
-	ownerA, err := repository.Users.Create(ctx, auth.NewUser{
-		Email: "deactivate-a@example.com", Name: "Owner A", PasswordHash: "x", Role: auth.RoleOwner,
-	})
-	if err != nil {
-		t.Fatalf("create owner a: %v", err)
-	}
-	ownerB, err := repository.Users.Create(ctx, auth.NewUser{
-		Email: "deactivate-b@example.com", Name: "Owner B", PasswordHash: "x", Role: auth.RoleOwner,
-	})
-	if err != nil {
-		t.Fatalf("create owner b: %v", err)
-	}
-
-	deactivate := true
-	errs := raceUserUpdates(ctx, repository.Users, ownerA.ID, auth.UserChanges{Deactivated: &deactivate}, ownerB.ID, auth.UserChanges{Deactivated: &deactivate})
-	assertExactlyOneRefusedAsLastOwner(t, errs)
-	assertAtLeastOneActiveOwnerRemains(t, ctx, repository.Users)
-}
-
-// TestUserRepositoryUpdateGuardsConcurrentDemotionRacingDeactivation covers
-// the mixed case: one request demotes an owner while another concurrently
-// deactivates the other last owner.
-func TestUserRepositoryUpdateGuardsConcurrentDemotionRacingDeactivation(t *testing.T) {
-	pool := testdatabase.Migrated(t)
-	repository := storagepostgres.NewAuthRepository(pool)
-	ctx := t.Context()
-
-	ownerA, err := repository.Users.Create(ctx, auth.NewUser{
-		Email: "mixed-a@example.com", Name: "Owner A", PasswordHash: "x", Role: auth.RoleOwner,
-	})
-	if err != nil {
-		t.Fatalf("create owner a: %v", err)
-	}
-	ownerB, err := repository.Users.Create(ctx, auth.NewUser{
-		Email: "mixed-b@example.com", Name: "Owner B", PasswordHash: "x", Role: auth.RoleOwner,
-	})
-	if err != nil {
-		t.Fatalf("create owner b: %v", err)
-	}
-
-	member := auth.RoleMember
-	deactivate := true
-	errs := raceUserUpdates(ctx, repository.Users, ownerA.ID, auth.UserChanges{Role: &member}, ownerB.ID, auth.UserChanges{Deactivated: &deactivate})
-	assertExactlyOneRefusedAsLastOwner(t, errs)
-	assertAtLeastOneActiveOwnerRemains(t, ctx, repository.Users)
-}
-
-// TestUserRepositoryUpdateGuardingLastOwnerWaitsOnTheSharedAdvisoryLock is
-// the deterministic counterpart to the three scheduling-dependent races
-// above. Those prove the observable outcome (exactly one success, one
-// active owner survives) but, as a mutation test against a naive
-// implementation confirmed, they do not reliably fail on a fast, idle local
-// database — both racers can complete before their windows ever overlap.
-//
-// This test does not depend on two operations racing at all. It takes the
+// TestUserRepositoryUpdateGuardingLastOwnerWaitsOnTheSharedAdvisoryLock
+// does not depend on two operations racing at all. It takes the
 // guard's advisory lock itself, from its own held transaction, then proves
 // two separate things about UpdateGuardingLastOwner while that lock is
 // held:
@@ -557,8 +458,7 @@ func TestUserRepositoryUpdateGuardsConcurrentDemotionRacingDeactivation(t *testi
 //     acquired is exactly the key production code uses, not merely "a"
 //     lock.
 //  2. A concurrent guarded Update call blocks rather than completing. This
-//     assertion is bounded by a wait, but unlike the scheduling races above
-//     it cannot pass by luck: if the guard is broken (e.g. reverted to an
+//     assertion is bounded by a wait, but it cannot pass by luck: if the guard is broken (e.g. reverted to an
 //     unlocked read-then-write), Update returns in well under a
 //     millisecond regardless of anything this test holds, so failing to
 //     observe completion within hundreds of milliseconds is only possible
@@ -578,14 +478,6 @@ func TestUserRepositoryUpdateGuardingLastOwnerWaitsOnTheSharedAdvisoryLock(t *te
 	})
 	if err != nil {
 		t.Fatalf("create owner: %v", err)
-	}
-	// A second active owner, so the guarded Update below — once it does get
-	// the lock — is not itself refused by the last-owner check. This test
-	// is only about whether Update contends on the lock at all.
-	if _, err := repository.Users.Create(ctx, auth.NewUser{
-		Email: "lock-other-owner@example.com", Name: "Other Owner", PasswordHash: "x", Role: auth.RoleOwner,
-	}); err != nil {
-		t.Fatalf("create other owner: %v", err)
 	}
 
 	holder, err := pool.Begin(ctx)
@@ -625,74 +517,11 @@ func TestUserRepositoryUpdateGuardingLastOwnerWaitsOnTheSharedAdvisoryLock(t *te
 
 	select {
 	case err := <-updateDone:
-		if err != nil {
-			t.Fatalf("Update() after the guard lock was released: %v", err)
+		if !errors.Is(err, auth.ErrLastOwner) {
+			t.Fatalf("Update() after the guard lock was released = %v, want ErrLastOwner for the only owner", err)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Update() did not complete after the guard lock was released — it is stuck on something other than this test's lock")
-	}
-}
-
-// raceUserUpdates starts both updates from goroutines released at the same
-// instant (via a closed channel, not a sleep) to maximize the window in
-// which both could observe the pre-write world, and returns their errors in
-// a fixed order.
-func raceUserUpdates(ctx context.Context, users auth.UserRepository, firstID int64, firstChanges auth.UserChanges, secondID int64, secondChanges auth.UserChanges) [2]error {
-	var errs [2]error
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		<-start
-		_, errs[0] = users.Update(ctx, firstID, firstChanges)
-	}()
-	go func() {
-		defer wg.Done()
-		<-start
-		_, errs[1] = users.Update(ctx, secondID, secondChanges)
-	}()
-	close(start)
-	wg.Wait()
-	return errs
-}
-
-func assertExactlyOneRefusedAsLastOwner(t *testing.T, errs [2]error) {
-	t.Helper()
-	succeeded, refused := 0, 0
-	for _, err := range errs {
-		switch {
-		case err == nil:
-			succeeded++
-		case errors.Is(err, auth.ErrLastOwner):
-			refused++
-		default:
-			t.Fatalf("unexpected error: %v", err)
-		}
-	}
-	if succeeded != 1 || refused != 1 {
-		t.Fatalf("succeeded = %d, refused = %d (errors = %v); want exactly one of each", succeeded, refused, errs)
-	}
-}
-
-func assertAtLeastOneActiveOwnerRemains(t *testing.T, ctx context.Context, users auth.UserRepository) {
-	t.Helper()
-	// Counted from ListActive rather than a dedicated repository count:
-	// auth.UserRepository exposes no standalone active-owner count, precisely
-	// so that no caller can build the check-then-write sequence this test
-	// exists to rule out.
-	active, err := users.ListActive(ctx)
-	if err != nil {
-		t.Fatalf("list active users: %v", err)
-	}
-	activeOwners := 0
-	for _, user := range active {
-		if user.IsOwner() {
-			activeOwners++
-		}
-	}
-	if activeOwners < 1 {
-		t.Fatalf("active owners = %d, want at least 1 — the deployment would be unadministerable", activeOwners)
 	}
 }
 
@@ -753,10 +582,7 @@ func TestNullPasswordHashSurvivesEveryUserReadPath(t *testing.T) {
 	users := repository.Users
 	sessions := repository.Sessions
 
-	// A second owner exists so the last-owner guard cannot refuse the
-	// deactivation below for an unrelated reason.
 	web := seedProject(t, ctx, pool, "web")
-	seedOwner(t, ctx, pool, "olivia@example.com")
 	var frontend int64
 	if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('frontend') RETURNING id`).Scan(&frontend); err != nil {
 		t.Fatalf("seed group: %v", err)
@@ -827,14 +653,14 @@ func TestNullPasswordHashSurvivesEveryUserReadPath(t *testing.T) {
 		t.Fatalf("session user = %+v, want the account with an empty hash", sessionUser)
 	}
 
-	// A role change to owner takes the unguarded update path.
-	owner := auth.RoleOwner
-	promoted, err := users.Update(ctx, ssoUserID, auth.UserChanges{Role: &owner})
+	// A rename takes the unguarded update path.
+	newName := "Renamed SSO User"
+	renamed, err := users.Update(ctx, ssoUserID, auth.UserChanges{Name: &newName})
 	if err != nil {
-		t.Fatalf("Update role: %v", err)
+		t.Fatalf("Update name: %v", err)
 	}
-	if promoted.Role != auth.RoleOwner || promoted.PasswordHash != "" {
-		t.Fatalf("promoted user = %+v, want an owner with an empty hash", promoted)
+	if renamed.Name != newName || renamed.PasswordHash != "" {
+		t.Fatalf("renamed user = %+v, want the new name with an empty hash", renamed)
 	}
 
 	// A deactivation takes the guarded path, which reads the subject row in
@@ -872,21 +698,6 @@ func assertListedWithoutHash(t *testing.T, name string, users []auth.User, userI
 	if present != wantPresent {
 		t.Fatalf("%s: user %d present = %v, want %v", name, userID, present, wantPresent)
 	}
-}
-
-// seedOwner inserts an active owner with a password, so tests that need the
-// last-owner guard to pass have a second owner to count.
-func seedOwner(t *testing.T, ctx context.Context, pool *pgxpool.Pool, email string) int64 {
-	t.Helper()
-	var id int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, name, password_hash, role)
-		VALUES ($1, $1, 'password-hash', 'owner')
-		RETURNING id
-	`, email).Scan(&id); err != nil {
-		t.Fatalf("seed owner %s: %v", email, err)
-	}
-	return id
 }
 
 func TestSessionDirectoryListsOnlyTheUsersLiveSessionsMostRecentFirst(t *testing.T) {
@@ -966,5 +777,55 @@ func TestSessionDirectoryDeletesASessionOnlyForItsOwner(t *testing.T) {
 	}
 	if _, _, err := repository.Sessions.FindByTokenHash(ctx, [32]byte{0x0a}); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("session after owner delete error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUserRepositoryRefusesASecondActiveOwner(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	repository := storagepostgres.NewAuthRepository(pool)
+	ctx := t.Context()
+
+	if _, err := repository.Users.Create(ctx, auth.NewUser{
+		Email: "owner@example.com", Name: "Owner", PasswordHash: "x", Role: auth.RoleOwner,
+	}); err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+
+	_, err := repository.Users.Create(ctx, auth.NewUser{
+		Email: "second-owner@example.com", Name: "Second Owner", PasswordHash: "x", Role: auth.RoleOwner,
+	})
+	if !errors.Is(err, auth.ErrOwnerExists) {
+		t.Fatalf("create second owner err = %v, want ErrOwnerExists", err)
+	}
+
+	member := createUser(t, ctx, repository.Users, "member@example.com")
+	owner := auth.RoleOwner
+	if _, err := repository.Users.Update(ctx, member.ID, auth.UserChanges{Role: &owner}); !errors.Is(err, auth.ErrOwnerExists) {
+		t.Fatalf("promote member err = %v, want ErrOwnerExists", err)
+	}
+}
+
+func TestUserRepositoryCountsOnlyActiveOwnersTowardsTheSingleOwner(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	repository := storagepostgres.NewAuthRepository(pool)
+	ctx := t.Context()
+
+	former, err := repository.Users.Create(ctx, auth.NewUser{
+		Email: "former-owner@example.com", Name: "Former Owner", PasswordHash: "x", Role: auth.RoleOwner,
+	})
+	if err != nil {
+		t.Fatalf("create former owner: %v", err)
+	}
+	mustExec(t, pool, `UPDATE users SET deactivated_at = now() WHERE id = $1`, former.ID)
+
+	if _, err := repository.Users.Create(ctx, auth.NewUser{
+		Email: "owner@example.com", Name: "Owner", PasswordHash: "x", Role: auth.RoleOwner,
+	}); err != nil {
+		t.Fatalf("create owner beside a deactivated one: %v", err)
+	}
+
+	reactivate := false
+	if _, err := repository.Users.Update(ctx, former.ID, auth.UserChanges{Deactivated: &reactivate}); !errors.Is(err, auth.ErrOwnerExists) {
+		t.Fatalf("reactivate former owner err = %v, want ErrOwnerExists", err)
 	}
 }

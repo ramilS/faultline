@@ -259,6 +259,7 @@ func TestUserCreateReportsDuplicateAndDatabaseFailuresWithoutLeakage(t *testing.
 		message string
 	}{
 		{name: "duplicate", err: errors.Join(errors.New("insert included password hash super-secret-value"), auth.ErrConflict), message: "a user with that email already exists"},
+		{name: "owner exists", err: errors.Join(errors.New("insert included password hash super-secret-value"), auth.ErrOwnerExists), message: "an owner already exists"},
 		{name: "database", err: errors.New("insert included password hash super-secret-value"), message: "could not create user"},
 	}
 

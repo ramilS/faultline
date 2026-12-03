@@ -1,22 +1,16 @@
 import { Ban, CircleCheck } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
 
-import type { ManagedUser, UserRole } from "@/api";
-import { api } from "@/apiClient";
+import type { ManagedUser } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { messageFor } from "@/errors";
 import { cn } from "@/lib/utils";
 
 interface UserRowProps {
   user: ManagedUser;
-  /** The signed-in user's own row: no role change, Deactivate or Set-password action. */
+  /** The signed-in user's own row: no Deactivate or Set-password action. */
   isSelf: boolean;
-  onRoleChanged: () => void;
   onSetPasswordRequested: (user: ManagedUser) => void;
   onDeactivateRequested: (user: ManagedUser) => void;
   onReactivateRequested: (user: ManagedUser) => void;
@@ -25,32 +19,12 @@ interface UserRowProps {
 export function UserRow({
   user,
   isSelf,
-  onRoleChanged,
   onSetPasswordRequested,
   onDeactivateRequested,
   onReactivateRequested
 }: UserRowProps) {
-  const [changingRole, setChangingRole] = useState(false);
   const deactivatedAt = user.deactivated_at;
   const isDeactivated = deactivatedAt !== null;
-
-  const changeRole = async (role: UserRole) => {
-    if (role === user.role) {
-      return;
-    }
-    setChangingRole(true);
-    try {
-      await api.patchUser(user.id, { role });
-      onRoleChanged();
-    } catch (caught) {
-      // The last-owner guard (409) and any other rejection both surface the
-      // server's own message, which already names the problem — "cannot
-      // remove the last owner" is not a generic failure.
-      toast.error(`Could not change ${user.email}'s role`, { description: messageFor(caught) });
-    } finally {
-      setChangingRole(false);
-    }
-  };
 
   return (
     <TableRow className={cn(isDeactivated && "text-muted-foreground")}>
@@ -63,25 +37,7 @@ export function UserRow({
         {user.email}
       </TableCell>
 
-      <TableCell>
-        {isSelf ? (
-          <span className="capitalize">{user.role}</span>
-        ) : (
-          <Select
-            value={user.role}
-            onValueChange={(value) => void changeRole(value as UserRole)}
-            disabled={changingRole}
-          >
-            <SelectTrigger size="sm" aria-label={`Role for ${user.email}`} className="w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="owner">Owner</SelectItem>
-              <SelectItem value="member">Member</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-      </TableCell>
+      <TableCell className="capitalize">{user.role}</TableCell>
 
       <TableCell>
         {deactivatedAt !== null ? (

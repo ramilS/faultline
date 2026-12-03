@@ -432,6 +432,23 @@ func TestCreateUserMapsConflictToConflictStatus(t *testing.T) {
 	}
 }
 
+func TestCreateUserRefusesASecondOwner(t *testing.T) {
+	handler, _ := newTestApp(t, testApp{
+		authenticatedUser: auth.User{ID: 1, Role: auth.RoleOwner},
+		createErr:         auth.ErrOwnerExists,
+	})
+
+	response := do(t, handler, jsonRequest(t, http.MethodPost, "/api/v1/users",
+		`{"email":"second@example.com","name":"Second","password":"correct horse battery","role":"owner"}`))
+
+	if response.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "only one owner") {
+		t.Fatalf("body should explain the refusal: %s", response.Body.String())
+	}
+}
+
 // TestCreateUserMapsValidationSentinelsToStatusCodes pins applyUserError's
 // mapping so a wording change to an internal/auth validation error cannot
 // silently demote a 400 into a 500: every case matches by errors.Is against

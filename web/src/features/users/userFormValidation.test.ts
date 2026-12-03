@@ -9,7 +9,7 @@ function errorsOf(result: CreateUserResult): { name?: string; email?: string; pa
 }
 
 test("accepts valid input and trims name and email", () => {
-  const result = parseCreateUserInput(" Ada Lovelace ", " ada@example.com ", "a very long password", "member");
+  const result = parseCreateUserInput(" Ada Lovelace ", " ada@example.com ", "a very long password");
   assert.deepEqual(result, {
     ok: true,
     value: { name: "Ada Lovelace", email: "ada@example.com", password: "a very long password", role: "member" }
@@ -17,15 +17,15 @@ test("accepts valid input and trims name and email", () => {
 });
 
 test("rejects an empty name", () => {
-  assert.equal(errorsOf(parseCreateUserInput("", "ada@example.com", "a very long password", "member")).name, "Enter a name.");
+  assert.equal(errorsOf(parseCreateUserInput("", "ada@example.com", "a very long password")).name, "Enter a name.");
 });
 
 test("rejects a name that is only whitespace", () => {
-  assert.equal(errorsOf(parseCreateUserInput("   ", "ada@example.com", "a very long password", "member")).name, "Enter a name.");
+  assert.equal(errorsOf(parseCreateUserInput("   ", "ada@example.com", "a very long password")).name, "Enter a name.");
 });
 
 test("rejects an empty email", () => {
-  assert.equal(errorsOf(parseCreateUserInput("Ada", "", "a very long password", "member")).email, "Enter an email address.");
+  assert.equal(errorsOf(parseCreateUserInput("Ada", "", "a very long password")).email, "Enter an email address.");
 });
 
 const invalidEmails = ["not-an-email", "missing-domain@", "@missing-local.com", "spaces in@example.com"];
@@ -33,19 +33,19 @@ const invalidEmails = ["not-an-email", "missing-domain@", "@missing-local.com", 
 for (const email of invalidEmails) {
   test(`rejects an invalid email shape: ${email}`, () => {
     assert.equal(
-      errorsOf(parseCreateUserInput("Ada", email, "a very long password", "member")).email,
+      errorsOf(parseCreateUserInput("Ada", email, "a very long password")).email,
       "Enter a valid email address."
     );
   });
 }
 
 test("rejects a password shorter than the server minimum", () => {
-  const errors = errorsOf(parseCreateUserInput("Ada", "ada@example.com", "short", "member"));
+  const errors = errorsOf(parseCreateUserInput("Ada", "ada@example.com", "short"));
   assert.equal(errors.password, `Enter at least ${PASSWORD_MINIMUM_CODE_POINTS} characters.`);
 });
 
 test("accepts a password at exactly the minimum length", () => {
-  const result = parseCreateUserInput("Ada", "ada@example.com", "x".repeat(PASSWORD_MINIMUM_CODE_POINTS), "member");
+  const result = parseCreateUserInput("Ada", "ada@example.com", "x".repeat(PASSWORD_MINIMUM_CODE_POINTS));
   assert.equal(result.ok, true);
 });
 
@@ -97,20 +97,19 @@ test("accepts exactly the minimum in multi-byte (non-surrogate-pair) characters"
 });
 
 test("reports every failing field at once so the form does not fail twice", () => {
-  const errors = errorsOf(parseCreateUserInput("", "", "short", "member"));
+  const errors = errorsOf(parseCreateUserInput("", "", "short"));
   assert.equal(errors.name, "Enter a name.");
   assert.equal(errors.email, "Enter an email address.");
   assert.equal(errors.password, `Enter at least ${PASSWORD_MINIMUM_CODE_POINTS} characters.`);
 });
 
 test("omits the error key for a field that is valid", () => {
-  const errors = errorsOf(parseCreateUserInput("", "ada@example.com", "a very long password", "member"));
+  const errors = errorsOf(parseCreateUserInput("", "ada@example.com", "a very long password"));
   assert.equal(errors.email, undefined);
   assert.equal("email" in errors, false);
 });
 
-test("preserves the requested role in a valid result", () => {
-  const result = parseCreateUserInput("Ada", "ada@example.com", "a very long password", "owner");
-  assert.equal(result.ok, true);
-  assert.equal(result.ok && result.value.role, "owner");
+test("creates every new user as a member", () => {
+  const result = parseCreateUserInput("Ada", "ada@example.com", "a very long password");
+  assert.equal(result.ok && result.value.role, "member");
 });

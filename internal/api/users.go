@@ -350,6 +350,8 @@ func (h *UserHandler) applyUserError(w http.ResponseWriter, operation string, er
 		return true
 	case errors.Is(err, auth.ErrLastOwner):
 		writeError(w, http.StatusConflict, "cannot remove the last owner")
+	case errors.Is(err, auth.ErrOwnerExists):
+		writeError(w, http.StatusConflict, "only one owner is allowed")
 	case errors.Is(err, auth.ErrSelfDeactivation):
 		writeError(w, http.StatusBadRequest, "an owner cannot deactivate their own account")
 	case errors.Is(err, auth.ErrSelfRoleChange):

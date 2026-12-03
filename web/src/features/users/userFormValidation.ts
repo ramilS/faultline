@@ -1,4 +1,4 @@
-import type { CreateUserInput, UserRole } from "@/api";
+import type { CreateUserInput } from "@/api";
 
 // Mirrors the server's password rule (internal/auth/password.go): 12 Unicode
 // code points, not UTF-16 code units, so a password containing characters
@@ -24,7 +24,7 @@ export type CreateUserResult =
  * message; the server's own text is still shown verbatim for whatever slips
  * through (see CreateUserDialog).
  */
-export function parseCreateUserInput(name: string, email: string, password: string, role: UserRole): CreateUserResult {
+export function parseCreateUserInput(name: string, email: string, password: string): CreateUserResult {
   const trimmedName = name.trim();
   const trimmedEmail = email.trim();
 
@@ -43,7 +43,7 @@ export function parseCreateUserInput(name: string, email: string, password: stri
     };
   }
 
-  return { ok: true, value: { name: trimmedName, email: trimmedEmail, password, role } };
+  return { ok: true, value: { name: trimmedName, email: trimmedEmail, password, role: "member" } };
 }
 
 function emailFieldError(email: string): string | null {

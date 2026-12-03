@@ -1,7 +1,6 @@
 import { Eye, EyeOff, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import type { UserRole } from "@/api";
 import { api } from "@/apiClient";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +14,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { messageFor } from "@/errors";
 import { parseCreateUserInput, type CreateUserFieldErrors } from "@/features/users/userFormValidation";
 
@@ -31,7 +29,6 @@ export function CreateUserDialog({ onCreated }: CreateUserDialogProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const [role, setRole] = useState<UserRole>("member");
   const [fieldErrors, setFieldErrors] = useState<CreateUserFieldErrors>(NO_FIELD_ERRORS);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -42,14 +39,13 @@ export function CreateUserDialog({ onCreated }: CreateUserDialogProps) {
     setEmail("");
     setPassword("");
     setPasswordVisible(false);
-    setRole("member");
     setFieldErrors(NO_FIELD_ERRORS);
     setSubmitError(null);
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = parseCreateUserInput(name, email, password, role);
+    const parsed = parseCreateUserInput(name, email, password);
     if (!parsed.ok) {
       setFieldErrors(parsed.errors);
       setSubmitError(null);
@@ -170,19 +166,6 @@ export function CreateUserDialog({ onCreated }: CreateUserDialogProps) {
                   At least 12 characters.
                 </p>
               )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="new-user-role">Role</Label>
-              <Select value={role} onValueChange={(value) => setRole(value as UserRole)}>
-                <SelectTrigger id="new-user-role" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="member">Member</SelectItem>
-                  <SelectItem value="owner">Owner</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
           </div>
 

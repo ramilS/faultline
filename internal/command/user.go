@@ -170,12 +170,14 @@ func runUserCreate(
 	}
 
 	creator := dependencies.newUserCreator(database.Users, database.Sessions)
-	// CLI user creation is the only path that produces an owner: the
+	// CLI user creation bootstraps the deployment's single owner: the
 	// migration's bootstrap promotion only fires when the users table is
 	// already non-empty, which a fresh install never is.
 	user, err := creator.CreateUser(ctx, options.Email, options.Name, string(password), auth.RoleOwner)
 	if err != nil {
-		if errors.Is(err, auth.ErrConflict) {
+		if errors.Is(err, auth.ErrOwnerExists) {
+			fmt.Fprintln(stderr, "faultline: an owner already exists — sign in as the owner to add users from the dashboard")
+		} else if errors.Is(err, auth.ErrConflict) {
 			fmt.Fprintln(stderr, "faultline: a user with that email already exists")
 		} else {
 			fmt.Fprintln(stderr, "faultline: could not create user")

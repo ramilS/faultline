@@ -17,6 +17,11 @@ import (
 // must not both be able to observe "another owner exists" and both proceed.
 var ErrLastOwner = errors.New("last active owner")
 
+// ErrOwnerExists reports a write that would make a second active owner: a
+// deployment has exactly one. The users table enforces it with a unique
+// index, so concurrent promotions cannot both succeed.
+var ErrOwnerExists = errors.New("an active owner already exists")
+
 // ErrSelfDeactivation reports an attempt by an actor to deactivate their own
 // account. Deactivation deletes every session for the target user, so a
 // self-deactivation would end the acting user's own session mid-request —

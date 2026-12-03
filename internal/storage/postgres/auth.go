@@ -548,11 +548,16 @@ func (repository *sessionRepository) DeleteByIDForUser(ctx context.Context, user
 	return nil
 }
 
+const singleActiveOwnerIndex = "users_single_active_owner_idx"
+
 func translateError(operation string, err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%s: %w", operation, auth.ErrNotFound)
 	}
 	if postgresError, ok := errors.AsType[*pgconn.PgError](err); ok && postgresError.Code == "23505" {
+		if postgresError.ConstraintName == singleActiveOwnerIndex {
+			return fmt.Errorf("%s: %w", operation, auth.ErrOwnerExists)
+		}
 		return fmt.Errorf("%s: %w", operation, auth.ErrConflict)
 	}
 	return fmt.Errorf("%s: %w", operation, err)

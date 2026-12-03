@@ -71,7 +71,6 @@ export function UsersPage() {
                   key={user.id}
                   user={user}
                   isSelf={user.id === selfId}
-                  onRoleChanged={() => void reload({ silent: true })}
                   onSetPasswordRequested={setPasswordTarget}
                   onDeactivateRequested={setDeactivateTarget}
                   onReactivateRequested={setReactivateTarget}

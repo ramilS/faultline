@@ -22,7 +22,6 @@ function renderRow(isSelf: boolean) {
         <UserRow
           user={OWNER}
           isSelf={isSelf}
-          onRoleChanged={vi.fn()}
           onSetPasswordRequested={vi.fn()}
           onDeactivateRequested={vi.fn()}
           onReactivateRequested={vi.fn()}
@@ -33,16 +32,13 @@ function renderRow(isSelf: boolean) {
 }
 
 describe("UserRow", () => {
-  it("shows the signed-in user's own role without a way to change it", () => {
-    renderRow(true);
+  it.each([
+    { row: "the signed-in user's own row", isSelf: true },
+    { row: "another user's row", isSelf: false }
+  ])("shows the role without a way to change it in $row", ({ isSelf }) => {
+    renderRow(isSelf);
 
-    expect(screen.queryByRole("combobox", { name: "Role for ada@example.com" })).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByText("owner")).toBeDefined();
-  });
-
-  it("lets an owner change another user's role", () => {
-    renderRow(false);
-
-    expect(screen.getByRole("combobox", { name: "Role for ada@example.com" })).toBeDefined();
   });
 });
