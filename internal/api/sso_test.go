@@ -41,6 +41,7 @@ func decodeFlowStateCookie(t *testing.T, value string) flowStateCookie {
 }
 
 type stubSSO struct {
+	name             string
 	lastState        string
 	lastNonce        string
 	lastChallenge    string
@@ -48,6 +49,13 @@ type stubSSO struct {
 	exchangeErr      error
 	exchanges        int
 	exchangeDeadline time.Time
+}
+
+func (s *stubSSO) Name() string {
+	if s.name == "" {
+		return auth.ProviderGoogle
+	}
+	return s.name
 }
 
 func (s *stubSSO) AuthCodeURL(state, nonce, challenge string) string {
@@ -62,15 +70,17 @@ func (s *stubSSO) Exchange(ctx context.Context, _, _, _ string) (auth.IdentityCl
 }
 
 type stubIdentityLogins struct {
-	user   auth.User
-	token  string
-	err    error
-	calls  int
-	client auth.SessionClient
+	provider string
+	user     auth.User
+	token    string
+	err      error
+	calls    int
+	client   auth.SessionClient
 }
 
-func (s *stubIdentityLogins) LoginWithIdentity(_ context.Context, _ string, _ auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error) {
+func (s *stubIdentityLogins) LoginWithIdentity(_ context.Context, provider string, _ auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error) {
 	s.calls++
+	s.provider = provider
 	s.client = client
 	return s.user, s.token, s.err
 }
@@ -200,6 +210,51 @@ func TestSSOCallbackSignsInAndClearsFlowCookie(t *testing.T) {
 	}
 	if logins.calls != 1 {
 		t.Fatalf("LoginWithIdentity called %d times, want 1", logins.calls)
+	}
+}
+
+func TestSSOCallbackSignsInWithTheConfiguredProvider(t *testing.T) {
+	cases := map[string]struct {
+		provider string
+		claims   auth.IdentityClaims
+		policy   auth.IdentityPolicy
+		status   int
+	}{
+		"zitadel member organization": {
+			auth.ProviderZitadel,
+			auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Organization: "org-1"},
+			auth.AllowedOrganizations{"org-1"},
+			http.StatusFound,
+		},
+		"zitadel foreign organization": {
+			auth.ProviderZitadel,
+			auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Organization: "org-2"},
+			auth.AllowedOrganizations{"org-1"},
+			http.StatusForbidden,
+		},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			provider := &stubSSO{name: testCase.provider, claims: testCase.claims}
+			logins := &stubIdentityLogins{token: "session-token"}
+			handler := api.NewSSOHandler(provider, logins, nil, testCase.policy, api.Options{})
+			cookie := startFlow(t, handler)
+
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
+			request.AddCookie(cookie)
+			recorder := httptest.NewRecorder()
+			handler.Callback(recorder, request)
+
+			if recorder.Code != testCase.status {
+				t.Fatalf("status = %d, want %d; body = %s", recorder.Code, testCase.status, recorder.Body.String())
+			}
+			if testCase.status == http.StatusFound && logins.provider != auth.ProviderZitadel {
+				t.Fatalf("identity stored under provider %q, want %q", logins.provider, auth.ProviderZitadel)
+			}
+			if testCase.status != http.StatusFound && logins.calls != 0 {
+				t.Fatal("a refused organization reached LoginWithIdentity")
+			}
+		})
 	}
 }
 

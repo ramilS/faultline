@@ -156,10 +156,12 @@ type UserRepository interface {
 	UpdatePasswordHash(context.Context, int64, string) error
 }
 
-// ProviderGoogle names the only identity provider faultline speaks to. It is
-// stored in user_identities.provider so a second provider can be added later
-// without rewriting existing rows.
-const ProviderGoogle = "google"
+// Identity providers faultline speaks to. The name is stored in
+// user_identities.provider, so a subject is unique per provider.
+const (
+	ProviderGoogle  = "google"
+	ProviderZitadel = "zitadel"
+)
 
 // NewIdentityUser is an account created from an external identity. It carries
 // no password: CreateWithIdentity writes SQL NULL, and Login refuses an

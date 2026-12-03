@@ -310,21 +310,26 @@ accepts only OAuth cannot connect.
 Event messages, stack frames and tags are written by the applications that report
 them. An assistant reads them as data; review what it proposes before acting on it.
 
-## Single sign-on (Google Workspace)
+## Single sign-on (Google Workspace or Zitadel)
 
-Optional. Members of a Google Workspace domain sign in with Google, and an
-account is created on their first sign-in. Configuration is environment-only
-and takes effect at startup — there is no UI for it.
+Optional. Members of a Google Workspace domain or of a Zitadel organization
+sign in through that provider, and an account is created on their first
+sign-in. One provider per deployment. Configuration is environment-only and
+takes effect at startup — there is no UI for it.
 
 | Variable | Meaning |
 |---|---|
 | `FAULTLINE_OIDC_CLIENT_ID` | OAuth client id. **This one is the switch**: SSO is off while it is unset. |
-| `FAULTLINE_OIDC_ISSUER` | `https://accounts.google.com` for Google. |
+| `FAULTLINE_OIDC_PROVIDER` | `google` (default) or `zitadel`. |
+| `FAULTLINE_OIDC_ISSUER` | `https://accounts.google.com` for Google; your instance URL for Zitadel, e.g. `https://auth.example.com`. |
 | `FAULTLINE_OIDC_CLIENT_SECRET` | OAuth client secret. |
 | `FAULTLINE_OIDC_REDIRECT_URL` | Where the provider sends the caller back: faultline serves the callback at `/api/v1/auth/sso/callback`, and this value must be the redirect URI registered with the provider. |
-| `FAULTLINE_OIDC_ALLOWED_HD` | Comma-separated Workspace domains permitted to sign in. |
+| `FAULTLINE_OIDC_ALLOWED_HD` | Google only. Comma-separated Workspace domains permitted to sign in. |
+| `FAULTLINE_OIDC_ALLOWED_ORGS` | Zitadel only. Comma-separated organization ids permitted to sign in. |
 
-Once `FAULTLINE_OIDC_CLIENT_ID` is set, **every other variable is required**:
+Once `FAULTLINE_OIDC_CLIENT_ID` is set, **every other variable is required**,
+except `FAULTLINE_OIDC_PROVIDER` and the allowlist of the provider you did not
+pick, which must stay empty:
 the process refuses to start if any is missing or empty, rather than falling
 back to a permissive default. `FAULTLINE_OIDC_ISSUER` and
 `FAULTLINE_OIDC_REDIRECT_URL` must be `https` (`http` is accepted only for
@@ -337,6 +342,16 @@ nothing else — not `evil-company.com`, not `eu.company.com`, and not somebody
 whose address merely ends in `@company.com`. A personal Google account carries
 no `hd` claim at all, so it can never pass, whatever its address.
 
+For Zitadel, register a Web application with a client secret and the redirect
+URI above. Faultline requests the `urn:zitadel:iam:user:resourceowner` scope
+and reads the profile from the userinfo endpoint, so the application's "User
+Info inside ID Token" option is not needed. `FAULTLINE_OIDC_ALLOWED_ORGS` is
+matched exactly against `urn:zitadel:iam:user:resourceowner:id`, the id of
+the organization that owns the user — the organization id from the Zitadel
+console, not its name or domain. A user of another organization on the same
+instance cannot pass, and neither can one whose email Zitadel has not
+verified.
+
 What a first sign-in produces:
 
 - A **member** account with no group membership. Members reach projects only
@@ -347,28 +362,30 @@ What a first sign-in produces:
 - A session that lasts **12 hours**, against 7 days for a password session.
   Faultline speaks no SCIM, so it never learns that an IdP account was
   disabled; session expiry is its only revocation mechanism, and the shorter
-  lifetime is what bounds how long a disabled Workspace account keeps working.
+  lifetime is what bounds how long a disabled IdP account keeps working.
 
 **An owner account is never linked by SSO.** Linking an identity to an existing
 account matches on the `email` claim, which Google documents as neither unique
 to an account nor stable over time — for an owner that would hand control of
 the whole deployment to whoever holds that mailbox. Owners sign in with a
 password, which is retained precisely so the team can still reach its own error
-tracker when Google is unreachable. Members are linked as normal, which is how
-an existing team migrates to SSO.
+tracker when the identity provider is unreachable. Members are linked as
+normal, which is how an existing team migrates to SSO — or from Google to
+Zitadel: identities are stored per provider, so after the switch each member
+is linked again by email on their first Zitadel sign-in.
 
 The sign-in callback is rate-limited **per source address**, not per account,
 because at that point in the flow there is no account yet to key on. If you
 terminate TLS at a reverse proxy, faultline sees the proxy's address for
 everyone, so the limit becomes deployment-wide: five sign-ins burst, then one
 every twelve seconds. A team arriving together drains that in about two
-minutes — a refused caller re-clicks the Google button — but it is worth
+minutes — a refused caller re-clicks the sign-in button — but it is worth
 knowing before you conclude SSO is broken.
 
 > **Before enabling this in production, complete one manual sign-in against
-> real Google.** The automated tests verify faultline's own OIDC handling
+> the real provider.** The automated tests verify faultline's own OIDC handling
 > against a locally signed token, with real signatures and real discovery — but
-> a test IdP cannot reproduce a Google-specific quirk. That gap is known and
+> a test IdP cannot reproduce a provider-specific quirk. That gap is known and
 > accepted; the manual sign-in is what closes it.
 
 ## Repository layout

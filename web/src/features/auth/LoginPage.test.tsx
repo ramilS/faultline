@@ -47,7 +47,7 @@ function renderLoginPage() {
   );
 }
 
-function mockProviders(value: { sso: { enabled: boolean } }) {
+function mockProviders(value: AuthProviders) {
   mockedFetchAuthProviders.mockResolvedValue(value);
 }
 
@@ -60,12 +60,30 @@ describe("LoginPage", () => {
     mockedFetchAuthProviders.mockReset();
   });
 
-  it("offers SSO when the deployment has it configured", async () => {
-    mockProviders({ sso: { enabled: true } });
+  it.each([
+    ["google", "Sign in with Google"],
+    ["zitadel", "Sign in with Zitadel"],
+    ["okta", "Sign in with SSO"],
+    [undefined, "Sign in with SSO"],
+  ])("names the configured SSO provider %s on the button", async (provider, label) => {
+    mockProviders({ sso: { enabled: true, provider } });
     renderLoginPage();
 
-    const link = await screen.findByRole("link", { name: /sign in with google/i });
+    const link = await screen.findByRole("link", { name: label });
     expect(link.getAttribute("href")).toBe("/api/v1/auth/sso/start");
+  });
+
+  it.each([
+    ["zitadel", 2],
+    ["google", 0],
+  ])("shows the Zitadel logo on the %s button only for Zitadel", async (provider, logos) => {
+    mockProviders({ sso: { enabled: true, provider } });
+    renderLoginPage();
+
+    const link = await screen.findByRole("link", { name: /sign in with/i });
+    const sources = Array.from(link.querySelectorAll("img"), (image) => image.getAttribute("src"));
+    expect(sources).toHaveLength(logos);
+    expect(sources.every((source) => source?.includes("zitadel-logo"))).toBe(true);
   });
 
   it("shows no SSO control when the deployment has none", async () => {

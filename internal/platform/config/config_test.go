@@ -288,6 +288,51 @@ func TestLoadSSOPermitsLoopbackOverHTTP(t *testing.T) {
 	}
 }
 
+func TestLoadSSOProviderAllowlists(t *testing.T) {
+	cases := map[string]struct {
+		provider, domains, organizations string
+		wantErr                          bool
+	}{
+		"google by default":            {"", "example.com", "", false},
+		"zitadel with organizations":   {"Zitadel", "", " 123 , 456 ", false},
+		"zitadel without organization": {"zitadel", "", "", true},
+		"zitadel with hosted domains":  {"zitadel", "example.com", "123", true},
+		"google with organizations":    {"google", "example.com", "123", true},
+		"unknown provider":             {"okta", "example.com", "", true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
+			t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
+			t.Setenv("FAULTLINE_OIDC_ISSUER", "https://auth.example.com")
+			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/cb")
+			t.Setenv("FAULTLINE_OIDC_PROVIDER", testCase.provider)
+			t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", testCase.domains)
+			t.Setenv("FAULTLINE_OIDC_ALLOWED_ORGS", testCase.organizations)
+
+			cfg, err := Load()
+			if testCase.wantErr {
+				if err == nil {
+					t.Fatalf("Load() accepted provider %q with hd %q and orgs %q", testCase.provider, testCase.domains, testCase.organizations)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if name == "zitadel with organizations" {
+				if cfg.SSO.Provider != SSOProviderZitadel || !slices.Equal(cfg.SSO.AllowedOrganizations, []string{"123", "456"}) {
+					t.Fatalf("SSO = %+v", cfg.SSO)
+				}
+			} else if cfg.SSO.Provider != SSOProviderGoogle {
+				t.Fatalf("Provider = %q, want google", cfg.SSO.Provider)
+			}
+		})
+	}
+}
+
 func clearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
@@ -313,6 +358,8 @@ func clearEnvironment(t *testing.T) {
 		"FAULTLINE_OIDC_ISSUER",
 		"FAULTLINE_OIDC_REDIRECT_URL",
 		"FAULTLINE_OIDC_ALLOWED_HD",
+		"FAULTLINE_OIDC_PROVIDER",
+		"FAULTLINE_OIDC_ALLOWED_ORGS",
 	} {
 		t.Setenv(key, "")
 	}

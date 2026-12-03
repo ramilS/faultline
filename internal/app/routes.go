@@ -90,10 +90,14 @@ func authRoutes(authHandler *api.AuthHandler) []route {
 // configured, so an unconfigured deployment 404s instead of redirecting to a
 // provider that is not there.
 func ssoRoutes(dependencies Dependencies) []route {
+	ssoProvider := ""
+	if dependencies.SSOHandler != nil {
+		ssoProvider = dependencies.SSOHandler.Provider()
+	}
 	routes := []route{{
 		pattern: "GET /api/v1/auth/providers",
 		gate:    gatePublic,
-		handler: api.NewProvidersHandler(dependencies.SSOHandler != nil),
+		handler: api.NewProvidersHandler(ssoProvider),
 	}}
 	if dependencies.SSOHandler == nil {
 		return routes

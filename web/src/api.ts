@@ -557,10 +557,10 @@ export interface Credentials {
 
 // The unauthenticated shape GET /api/v1/auth/providers returns. There is no
 // issuer or domain to show — just whether the deployment has SSO configured
-// at all, which is what the login page uses to decide whether to render the
-// button.
+// and which provider it signs in with, which is what the login page uses to
+// decide whether to render the button and how to label it.
 export interface AuthProviders {
-  sso: { enabled: boolean };
+  sso: { enabled: boolean; provider?: string };
 }
 
 // Standalone rather than a FaultlineApi method: it is called before sign-in,

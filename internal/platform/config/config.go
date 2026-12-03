@@ -92,15 +92,24 @@ type DurabilityConfig struct {
 }
 
 // SSOConfig controls optional OpenID Connect sign-in. SSO is off unless
-// ClientID is set; when it is set, every other field is required, and an
-// empty AllowedDomains is a startup error rather than "admit everyone".
+// ClientID is set; when it is set, every connection field is required, and
+// the provider's own allowlist — AllowedDomains for Google,
+// AllowedOrganizations for Zitadel — must be non-empty rather than "admit
+// everyone".
 type SSOConfig struct {
-	Issuer         string
-	ClientID       string
-	ClientSecret   string
-	RedirectURL    string
-	AllowedDomains []string
+	Provider             string
+	Issuer               string
+	ClientID             string
+	ClientSecret         string
+	RedirectURL          string
+	AllowedDomains       []string
+	AllowedOrganizations []string
 }
+
+const (
+	SSOProviderGoogle  = "google"
+	SSOProviderZitadel = "zitadel"
+)
 
 // Enabled reports whether an OIDC provider is configured.
 func (c SSOConfig) Enabled() bool { return c.ClientID != "" }
@@ -286,6 +295,7 @@ func loadSSO() (SSOConfig, error) {
 		return SSOConfig{}, nil
 	}
 	sso := SSOConfig{
+		Provider:     strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_PROVIDER"))),
 		Issuer:       strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ISSUER")),
 		ClientID:     clientID,
 		ClientSecret: os.Getenv("FAULTLINE_OIDC_CLIENT_SECRET"),
@@ -300,14 +310,23 @@ func loadSSO() (SSOConfig, error) {
 			return SSOConfig{}, fmt.Errorf("%s is required when FAULTLINE_OIDC_CLIENT_ID is set", name)
 		}
 	}
+	if sso.Provider == "" {
+		sso.Provider = SSOProviderGoogle
+	}
 	for domain := range strings.SplitSeq(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD"), ",") {
 		domain = strings.ToLower(strings.TrimSpace(domain))
 		if domain != "" {
 			sso.AllowedDomains = append(sso.AllowedDomains, domain)
 		}
 	}
-	if len(sso.AllowedDomains) == 0 {
-		return SSOConfig{}, fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD must list at least one domain when SSO is enabled")
+	for organization := range strings.SplitSeq(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS"), ",") {
+		organization = strings.TrimSpace(organization)
+		if organization != "" {
+			sso.AllowedOrganizations = append(sso.AllowedOrganizations, organization)
+		}
+	}
+	if err := sso.requireProviderAllowlist(); err != nil {
+		return SSOConfig{}, err
 	}
 	for name, value := range map[string]string{
 		"FAULTLINE_OIDC_ISSUER":       sso.Issuer,
@@ -318,6 +337,28 @@ func loadSSO() (SSOConfig, error) {
 		}
 	}
 	return sso, nil
+}
+
+func (c SSOConfig) requireProviderAllowlist() error {
+	switch c.Provider {
+	case SSOProviderGoogle:
+		if len(c.AllowedOrganizations) > 0 {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS applies only to FAULTLINE_OIDC_PROVIDER=zitadel")
+		}
+		if len(c.AllowedDomains) == 0 {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD must list at least one domain when SSO is enabled")
+		}
+	case SSOProviderZitadel:
+		if len(c.AllowedDomains) > 0 {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD applies only to FAULTLINE_OIDC_PROVIDER=google")
+		}
+		if len(c.AllowedOrganizations) == 0 {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS must list at least one organization id when FAULTLINE_OIDC_PROVIDER=zitadel")
+		}
+	default:
+		return fmt.Errorf("FAULTLINE_OIDC_PROVIDER must be %q or %q", SSOProviderGoogle, SSOProviderZitadel)
+	}
+	return nil
 }
 
 // requireSecureURL rejects a credential-bearing URL that is not https. The

@@ -20,9 +20,10 @@ import (
 )
 
 type testIDP struct {
-	server *httptest.Server
-	key    *rsa.PrivateKey
-	claims map[string]any
+	server   *httptest.Server
+	key      *rsa.PrivateKey
+	claims   map[string]any
+	userinfo map[string]any
 }
 
 func newTestIDP(t *testing.T, claims map[string]any) *testIDP {
@@ -42,6 +43,7 @@ func newTestIDP(t *testing.T, claims map[string]any) *testIDP {
 			"authorization_endpoint":                idp.server.URL + "/auth",
 			"token_endpoint":                        idp.server.URL + "/token",
 			"jwks_uri":                              idp.server.URL + "/jwks",
+			"userinfo_endpoint":                     idp.server.URL + "/userinfo",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 		})
 	})
@@ -54,6 +56,13 @@ func newTestIDP(t *testing.T, claims map[string]any) *testIDP {
 			"n":   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
 			"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
 		}}})
+	})
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer access" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		writeJSON(w, idp.userinfo)
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
@@ -99,7 +108,13 @@ func (idp *testIDP) signIDToken(t *testing.T) string {
 
 func newProvider(t *testing.T, idp *testIDP) *auth.OIDCProvider {
 	t.Helper()
+	return newNamedProvider(t, idp, auth.ProviderGoogle)
+}
+
+func newNamedProvider(t *testing.T, idp *testIDP, name string) *auth.OIDCProvider {
+	t.Helper()
 	provider, err := auth.NewOIDCProvider(context.Background(), auth.OIDCOptions{
+		Provider:     name,
 		Issuer:       idp.server.URL,
 		ClientID:     "client",
 		ClientSecret: "secret",
@@ -148,5 +163,57 @@ func TestAuthCodeURLCarriesPKCEAndNonce(t *testing.T) {
 		if !strings.Contains(url, want) {
 			t.Fatalf("AuthCodeURL() = %q, missing %q", url, want)
 		}
+	}
+}
+
+func TestZitadelExchangeReadsProfileAndOrganizationFromUserinfo(t *testing.T) {
+	idp := newTestIDP(t, map[string]any{"sub": "sub-1", "nonce": "nonce-1"})
+	idp.userinfo = map[string]any{
+		"sub": "sub-1", "email": "person@example.com", "email_verified": true, "name": "Person",
+		"urn:zitadel:iam:user:resourceowner:id": "312",
+	}
+	provider := newNamedProvider(t, idp, auth.ProviderZitadel)
+
+	claims, err := provider.Exchange(context.Background(), "code", "verifier", "nonce-1")
+	if err != nil {
+		t.Fatalf("Exchange() error = %v", err)
+	}
+	want := auth.IdentityClaims{Subject: "sub-1", Email: "person@example.com", EmailVerified: true, Organization: "312", Name: "Person"}
+	if claims != want {
+		t.Fatalf("claims = %+v, want %+v", claims, want)
+	}
+}
+
+func TestZitadelExchangeRejectsUserinfoForAnotherSubject(t *testing.T) {
+	idp := newTestIDP(t, map[string]any{"sub": "sub-1", "nonce": "nonce-1"})
+	idp.userinfo = map[string]any{
+		"sub": "sub-2", "email": "other@example.com", "email_verified": true,
+		"urn:zitadel:iam:user:resourceowner:id": "312",
+	}
+	provider := newNamedProvider(t, idp, auth.ProviderZitadel)
+
+	if _, err := provider.Exchange(context.Background(), "code", "verifier", "nonce-1"); err == nil {
+		t.Fatal("Exchange() accepted userinfo describing a different subject than the id token")
+	}
+}
+
+func TestAuthCodeURLRequestsTheZitadelOrganizationScopeOnlyForZitadel(t *testing.T) {
+	idp := newTestIDP(t, map[string]any{"sub": "sub-1"})
+	scope := "urn%3Azitadel%3Aiam%3Auser%3Aresourceowner"
+
+	if url := newNamedProvider(t, idp, auth.ProviderZitadel).AuthCodeURL("s", "n", "c"); !strings.Contains(url, scope) {
+		t.Fatalf("zitadel AuthCodeURL() = %q, missing the resourceowner scope", url)
+	}
+	if url := newNamedProvider(t, idp, auth.ProviderGoogle).AuthCodeURL("s", "n", "c"); strings.Contains(url, scope) {
+		t.Fatalf("google AuthCodeURL() = %q, carries a Zitadel scope", url)
+	}
+}
+
+func TestNewOIDCProviderRejectsAnUnknownProvider(t *testing.T) {
+	idp := newTestIDP(t, map[string]any{"sub": "sub-1"})
+	if _, err := auth.NewOIDCProvider(context.Background(), auth.OIDCOptions{
+		Provider: "okta", Issuer: idp.server.URL, ClientID: "client", ClientSecret: "secret", RedirectURL: "https://faultline.example/cb",
+	}); err == nil {
+		t.Fatal("NewOIDCProvider() accepted an unknown provider")
 	}
 }

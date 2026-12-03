@@ -74,6 +74,8 @@ func TestMalformedDoubleSlashPathNeverSucceeds(t *testing.T) {
 // routing tests — none of these tests ever invoke a handler.
 type stubSSOService struct{}
 
+func (stubSSOService) Name() string { return auth.ProviderGoogle }
+
 func (stubSSOService) AuthCodeURL(string, string, string) string { return "" }
 
 func (stubSSOService) Exchange(context.Context, string, string, string) (auth.IdentityClaims, error) {

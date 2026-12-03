@@ -6,12 +6,12 @@ import (
 	"strings"
 )
 
-// ErrIdentityRejected reports an identity the domain policy refuses. It is
+// ErrIdentityRejected reports an identity the sign-in policy refuses. It is
 // deliberately one error for every reason: the sign-in page must not tell a
 // caller which check failed.
 var ErrIdentityRejected = errors.New("identity rejected")
 
-// IdentityClaims is the subset of an OIDC ID token faultline acts on.
+// IdentityClaims is the subset of an OIDC identity faultline acts on.
 // HostedDomain is Google's `hd` claim, present only for accounts belonging to
 // a Workspace organization — a personal account carries none.
 type IdentityClaims struct {
@@ -19,7 +19,12 @@ type IdentityClaims struct {
 	Email         string
 	EmailVerified bool
 	HostedDomain  string
+	Organization  string
 	Name          string
+}
+
+type IdentityPolicy interface {
+	Permit(IdentityClaims) error
 }
 
 // AllowedDomains is an exact-match allowlist of Workspace hosted domains.
@@ -32,14 +37,8 @@ type AllowedDomains []string
 
 // Permit reports whether claims may sign in. The zero value permits nobody.
 func (d AllowedDomains) Permit(claims IdentityClaims) error {
-	if claims.Subject == "" {
-		return fmt.Errorf("%w: no subject", ErrIdentityRejected)
-	}
-	if claims.Email == "" {
-		return fmt.Errorf("%w: no email", ErrIdentityRejected)
-	}
-	if !claims.EmailVerified {
-		return fmt.Errorf("%w: email not verified", ErrIdentityRejected)
+	if err := requireVerifiedEmail(claims); err != nil {
+		return err
 	}
 	hostedDomain := strings.ToLower(strings.TrimSpace(claims.HostedDomain))
 	if hostedDomain == "" {
@@ -51,4 +50,35 @@ func (d AllowedDomains) Permit(claims IdentityClaims) error {
 		}
 	}
 	return fmt.Errorf("%w: hosted domain not allowed", ErrIdentityRejected)
+}
+
+type AllowedOrganizations []string
+
+func (o AllowedOrganizations) Permit(claims IdentityClaims) error {
+	if err := requireVerifiedEmail(claims); err != nil {
+		return err
+	}
+	organization := strings.TrimSpace(claims.Organization)
+	if organization == "" {
+		return fmt.Errorf("%w: no organization", ErrIdentityRejected)
+	}
+	for _, allowed := range o {
+		if organization == strings.TrimSpace(allowed) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: organization not allowed", ErrIdentityRejected)
+}
+
+func requireVerifiedEmail(claims IdentityClaims) error {
+	if claims.Subject == "" {
+		return fmt.Errorf("%w: no subject", ErrIdentityRejected)
+	}
+	if claims.Email == "" {
+		return fmt.Errorf("%w: no email", ErrIdentityRejected)
+	}
+	if !claims.EmailVerified {
+		return fmt.Errorf("%w: email not verified", ErrIdentityRejected)
+	}
+	return nil
 }

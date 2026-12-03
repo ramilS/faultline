@@ -323,6 +323,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	var ssoHandler *api.SSOHandler
 	if configuration.SSO.Enabled() {
 		provider, err := auth.NewOIDCProvider(ctx, auth.OIDCOptions{
+			Provider:     configuration.SSO.Provider,
 			Issuer:       configuration.SSO.Issuer,
 			ClientID:     configuration.SSO.ClientID,
 			ClientSecret: configuration.SSO.ClientSecret,
@@ -332,7 +333,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
 			return 1
 		}
-		ssoHandler = api.NewSSOHandler(provider, authService, loginLimiter, auth.AllowedDomains(configuration.SSO.AllowedDomains), api.Options{
+		ssoHandler = api.NewSSOHandler(provider, authService, loginLimiter, ssoPolicy(configuration.SSO), api.Options{
 			CookieSecure: configuration.CookieSecure,
 			ReportError:  reportAuthError,
 		})
@@ -413,6 +414,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 // storeSpiller adapts *spill.Store to ingest.Spiller, keeping internal/spill
 // free of an ingest import.
 type storeSpiller struct{ store *spill.Store }
+
+func ssoPolicy(sso config.SSOConfig) auth.IdentityPolicy {
+	if sso.Provider == config.SSOProviderZitadel {
+		return auth.AllowedOrganizations(sso.AllowedOrganizations)
+	}
+	return auth.AllowedDomains(sso.AllowedDomains)
+}
 
 func (s storeSpiller) Append(projectID int64, receivedAt time.Time, envelope []byte) error {
 	return s.store.Append(spill.Record{ProjectID: projectID, ReceivedAt: receivedAt, Payload: envelope})

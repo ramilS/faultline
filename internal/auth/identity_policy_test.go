@@ -77,6 +77,44 @@ func TestAllowlistWithAnEmptyEntryStillRejectsAnAbsentHostedDomain(t *testing.T)
 	}
 }
 
+func TestAllowedOrganizationsPermit(t *testing.T) {
+	allowed := auth.AllowedOrganizations{"312", " 845 "}
+	member := auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Organization: "312"}
+	mutate := func(change func(*auth.IdentityClaims)) auth.IdentityClaims {
+		claims := member
+		change(&claims)
+		return claims
+	}
+	cases := []struct {
+		name    string
+		policy  auth.AllowedOrganizations
+		claims  auth.IdentityClaims
+		allowed bool
+	}{
+		{"member", allowed, member, true},
+		{"whitespace allowlist entry", allowed, mutate(func(c *auth.IdentityClaims) { c.Organization = "845" }), true},
+		{"foreign organization", allowed, mutate(func(c *auth.IdentityClaims) { c.Organization = "999" }), false},
+		{"prefix lookalike", allowed, mutate(func(c *auth.IdentityClaims) { c.Organization = "3120" }), false},
+		{"no organization", allowed, mutate(func(c *auth.IdentityClaims) { c.Organization = "" }), false},
+		{"no organization with an empty entry", auth.AllowedOrganizations{""}, mutate(func(c *auth.IdentityClaims) { c.Organization = "" }), false},
+		{"empty allowlist", nil, member, false},
+		{"unverified email", allowed, mutate(func(c *auth.IdentityClaims) { c.EmailVerified = false }), false},
+		{"missing subject", allowed, mutate(func(c *auth.IdentityClaims) { c.Subject = "" }), false},
+		{"missing email", allowed, mutate(func(c *auth.IdentityClaims) { c.Email = "" }), false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := testCase.policy.Permit(testCase.claims)
+			if testCase.allowed && err != nil {
+				t.Fatalf("Permit() error = %v, want nil", err)
+			}
+			if !testCase.allowed && !errors.Is(err, auth.ErrIdentityRejected) {
+				t.Fatalf("Permit() error = %v, want ErrIdentityRejected", err)
+			}
+		})
+	}
+}
+
 func TestEmptyAllowedDomainsPermitsNobody(t *testing.T) {
 	err := auth.AllowedDomains(nil).Permit(auth.IdentityClaims{
 		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com",

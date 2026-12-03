@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, fetchAuthProviders, type AuthProviders } from "@/api";
+import zitadelLogoDark from "@/assets/zitadel-logo-dark.svg";
+import zitadelLogoLight from "@/assets/zitadel-logo-light.svg";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +16,21 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { safeNextPath } from "@/lib/nextPath";
 
 const DEFAULT_LANDING = "/issues";
+
+const SSO_PROVIDER_NAMES: Record<string, string> = { google: "Google", zitadel: "Zitadel" };
+
+function ssoProviderName(provider: string | undefined): string {
+  return (provider !== undefined && SSO_PROVIDER_NAMES[provider]) || "SSO";
+}
+
+function ZitadelLogo() {
+  return (
+    <>
+      <img src={zitadelLogoLight} alt="" aria-hidden="true" className="size-4 dark:hidden" />
+      <img src={zitadelLogoDark} alt="" aria-hidden="true" className="hidden size-4 dark:block" />
+    </>
+  );
+}
 
 function failureMessage(caught: unknown): string {
   if (caught instanceof ApiError) {
@@ -152,7 +169,10 @@ export function LoginPage() {
           <>
             <div className="text-muted-foreground my-6 text-center text-xs">or</div>
             <Button asChild variant="outline" className="w-full">
-              <a href="/api/v1/auth/sso/start">Sign in with Google</a>
+              <a href="/api/v1/auth/sso/start">
+                {providers.sso.provider === "zitadel" && <ZitadelLogo />}
+                Sign in with {ssoProviderName(providers.sso.provider)}
+              </a>
             </Button>
           </>
         )}

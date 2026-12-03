@@ -35,6 +35,7 @@ const (
 // provider's authorization URL and exchanging a returned code for verified
 // identity claims.
 type SSOService interface {
+	Name() string
 	AuthCodeURL(state, nonce, challenge string) string
 	Exchange(ctx context.Context, code, verifier, nonce string) (auth.IdentityClaims, error)
 }
@@ -50,7 +51,7 @@ type SSOHandler struct {
 	provider     SSOService
 	logins       IdentityLoginService
 	limiter      *auth.LoginLimiter
-	domains      auth.AllowedDomains
+	policy       auth.IdentityPolicy
 	cookieSecure bool
 	reportError  func(error)
 }
@@ -60,7 +61,7 @@ type SSOHandler struct {
 // instance the password login path uses, or nil to leave the callback
 // unlimited. A nil options.ReportError defaults to a no-op, matching
 // NewAuthHandler.
-func NewSSOHandler(provider SSOService, logins IdentityLoginService, limiter *auth.LoginLimiter, domains auth.AllowedDomains, options Options) *SSOHandler {
+func NewSSOHandler(provider SSOService, logins IdentityLoginService, limiter *auth.LoginLimiter, policy auth.IdentityPolicy, options Options) *SSOHandler {
 	reportError := options.ReportError
 	if reportError == nil {
 		reportError = func(error) {}
@@ -69,7 +70,7 @@ func NewSSOHandler(provider SSOService, logins IdentityLoginService, limiter *au
 		provider:     provider,
 		logins:       logins,
 		limiter:      limiter,
-		domains:      domains,
+		policy:       policy,
 		cookieSecure: options.CookieSecure,
 		reportError:  reportError,
 	}
@@ -120,17 +121,17 @@ func (h *SSOHandler) Start(w http.ResponseWriter, r *http.Request) {
 
 // Callback completes a sign-in attempt. It clears the flow cookie before any
 // validation so a rejected attempt leaves nothing replayable, then checks the
-// state, exchanges the code for verified claims, applies the hosted-domain
+// state, exchanges the code for verified claims, applies the identity
 // policy, and only then signs the caller in. A flow-level rejection (bad or
 // missing cookie, mismatched state, empty code, failed exchange) returns
 // "sign-in could not be verified"; an account-level rejection (foreign
-// hosted domain, unverified email, deactivated account, or an identity
+// hosted domain or organization, unverified email, deactivated account, or an identity
 // refused because it would link into an owner account) returns "this
 // account is not allowed to sign in". Those account-level reasons are
 // indistinguishable from each other in both the response and its status
 // code, which is what prevents a caller from enumerating who belongs to the
 // organization — reaching that message at all already requires a real
-// Google grant for the caller's own account.
+// provider grant for the caller's own account.
 //
 // The exchange is rate-limited per client address and given its own
 // deadline, because it is the only outbound call this codebase makes from an
@@ -171,12 +172,12 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "sign-in could not be verified")
 		return
 	}
-	if err := h.domains.Permit(claims); err != nil {
+	if err := h.policy.Permit(claims); err != nil {
 		h.reportError(fmt.Errorf("sso permit: %w", err))
 		writeError(w, http.StatusForbidden, "this account is not allowed to sign in")
 		return
 	}
-	_, token, err := h.logins.LoginWithIdentity(r.Context(), auth.ProviderGoogle, claims, auth.SessionClient{UserAgent: r.UserAgent()})
+	_, token, err := h.logins.LoginWithIdentity(r.Context(), h.provider.Name(), claims, auth.SessionClient{UserAgent: r.UserAgent()})
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		writeError(w, http.StatusForbidden, "this account is not allowed to sign in")
 		return
@@ -198,6 +199,8 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	setSessionCookie(w, token, sessionCookieMaxAge(auth.SSOSessionLifetime), h.cookieSecure)
 	http.Redirect(w, r, "/", http.StatusFound)
 }
+
+func (h *SSOHandler) Provider() string { return h.provider.Name() }
 
 // readFlowState reads and decodes the flow cookie set by Start. It reports
 // ok=false for a missing cookie, malformed encoding, or any empty field —
