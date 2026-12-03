@@ -21,6 +21,7 @@ import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
 import { KeysPage } from "@/features/settings/KeysPage";
 import { NotificationsPage } from "@/features/settings/NotificationsPage";
 import { ProjectGeneralPage } from "@/features/settings/ProjectGeneralPage";
+import { ProjectSettingsLayout } from "@/features/settings/ProjectSettingsLayout";
 import { UsersPage } from "@/features/users/UsersPage";
 
 /**
@@ -78,24 +79,26 @@ export function AppRouter() {
               own; landing on them from a trimmed link should reach the nearest
               real one rather than a not-found page. */}
           <Route path="/:slug" element={<Navigate to="issues" replace />} />
-          <Route path="/:slug/settings" element={<Navigate to="keys" replace />} />
           <Route path="/:slug/issues" element={<IssueStreamPage />} />
           <Route path="/:slug/issues/:issueId" element={<IssueDetailPage />} />
           <Route path="/:slug/issues/:issueId/events" element={<IssueEventsPage />} />
-          <Route path="/:slug/settings/general" element={<ProjectGeneralPage />} />
-          <Route path="/:slug/settings/keys" element={<KeysPage />} />
-          <Route path="/:slug/settings/artifact-tokens" element={<ArtifactTokensPage />} />
-          <Route path="/:slug/settings/artifacts" element={<ArtifactsPage />} />
-          <Route path="/:slug/settings/grouping" element={<GroupingRulesPage />} />
-          <Route path="/:slug/settings/data-scrubbing" element={<DataScrubbingPage />} />
-          <Route
-            path="/:slug/settings/notifications"
-            element={
-              <RequireOwner subject="notifications">
-                <NotificationsPage />
-              </RequireOwner>
-            }
-          />
+          <Route path="/:slug/settings" element={<ProjectSettingsLayout />}>
+            <Route index element={<Navigate to="keys" replace />} />
+            <Route path="general" element={<ProjectGeneralPage />} />
+            <Route path="keys" element={<KeysPage />} />
+            <Route path="artifact-tokens" element={<ArtifactTokensPage />} />
+            <Route path="artifacts" element={<ArtifactsPage />} />
+            <Route path="grouping" element={<GroupingRulesPage />} />
+            <Route path="data-scrubbing" element={<DataScrubbingPage />} />
+            <Route
+              path="notifications"
+              element={
+                <RequireOwner subject="notifications">
+                  <NotificationsPage />
+                </RequireOwner>
+              }
+            />
+          </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

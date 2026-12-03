@@ -1,21 +1,49 @@
 import { Menu } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-import { globalNavItems, projectNavItems } from "@/app/navItems";
+import { administrationNavItems, globalNavItems, projectNavItems, type NavItem } from "@/app/navItems";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import { useSession } from "@/features/auth/SessionProvider";
 
 interface MobileNavProps {
   readonly slug: string | null;
 }
 
+interface MenuGroupProps {
+  readonly label?: string;
+  readonly items: readonly NavItem[];
+}
+
+function MenuGroup({ label, items }: MenuGroupProps) {
+  const navigate = useNavigate();
+  return (
+    <DropdownMenuGroup>
+      {label !== undefined && (
+        <DropdownMenuLabel className="text-muted-foreground truncate text-xs font-medium">{label}</DropdownMenuLabel>
+      )}
+      {items.map((item) => (
+        <DropdownMenuItem key={item.to} onSelect={() => void navigate(item.to)}>
+          <item.icon className="size-4" aria-hidden="true" />
+          {item.label}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuGroup>
+  );
+}
+
 export function MobileNav({ slug }: MobileNavProps) {
   const { session } = useSession();
-  const navigate = useNavigate();
-  const global = session.state === "authenticated" ? globalNavItems(session.user.role) : [];
-  const scoped = slug === null || session.state !== "authenticated" ? [] : projectNavItems(slug, session.user.role);
-  const items = [...global, ...scoped];
+  const scoped = slug === null ? [] : projectNavItems(slug);
+  const administration = session.state === "authenticated" ? administrationNavItems(session.user.role) : [];
 
   return (
     <DropdownMenu>
@@ -25,12 +53,19 @@ export function MobileNav({ slug }: MobileNavProps) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        {items.map((item) => (
-          <DropdownMenuItem key={item.to} onSelect={() => void navigate(item.to)}>
-            <item.icon className="size-4" aria-hidden="true" />
-            {item.label}
-          </DropdownMenuItem>
-        ))}
+        <MenuGroup items={globalNavItems()} />
+        {scoped.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <MenuGroup label="Project" items={scoped} />
+          </>
+        )}
+        {administration.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <MenuGroup label="Administration" items={administration} />
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

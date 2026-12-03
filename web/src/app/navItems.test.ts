@@ -1,41 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { globalNavItems, projectNavItems } from "./navItems.ts";
+import { administrationNavItems, globalNavItems, projectNavItems, projectSettingsNavItems } from "./navItems.ts";
 
-test("the users entry is owner-only", () => {
+test("everyday navigation is the same for both roles", () => {
   assert.deepEqual(
-    globalNavItems("member").map((item) => item.to),
+    globalNavItems().map((item) => item.to),
     ["/issues", "/projects"]
-  );
-  assert.deepEqual(
-    globalNavItems("owner").map((item) => item.to),
-    ["/issues", "/projects", "/settings/users", "/settings/groups", "/settings/data-scrubbing"]
   );
 });
 
 // With no grandfathering group, a member reaches nothing until an owner
 // builds one for them — so a member must never see a link to the one screen
 // that builds them (no link to a screen the server will 403).
-test("the groups entry is owner-only", () => {
-  assert.equal(
-    globalNavItems("member").some((item) => item.to === "/settings/groups"),
-    false
-  );
-  assert.equal(
-    globalNavItems("owner").some((item) => item.to === "/settings/groups"),
-    true
+test("administration is owner-only", () => {
+  assert.deepEqual(administrationNavItems("member"), []);
+  assert.deepEqual(
+    administrationNavItems("owner").map((item) => item.to),
+    ["/settings/users", "/settings/groups", "/settings/data-scrubbing"]
   );
 });
 
-test("the instance-wide scrubbing entry is owner-only and says it covers all projects", () => {
-  assert.equal(
-    globalNavItems("member").some((item) => item.to === "/settings/data-scrubbing"),
-    false
-  );
-  assert.equal(
-    globalNavItems("owner").find((item) => item.to === "/settings/data-scrubbing")?.label,
-    "Scrubbing (all projects)"
+test("a project offers its issues and one settings entry", () => {
+  assert.deepEqual(
+    projectNavItems("shop").map((item) => item.to),
+    ["/shop/issues", "/shop/settings"]
   );
 });
 
@@ -43,18 +32,18 @@ test("the instance-wide scrubbing entry is owner-only and says it covers all pro
 // webhook URL can itself be a credential.
 test("the project notifications entry is owner-only and sits before General", () => {
   assert.equal(
-    projectNavItems("shop", "member").some((item) => item.to === "/shop/settings/notifications"),
+    projectSettingsNavItems("shop", "member").some((item) => item.to === "/shop/settings/notifications"),
     false
   );
   assert.deepEqual(
-    projectNavItems("shop", "owner").slice(-2).map((item) => item.to),
+    projectSettingsNavItems("shop", "owner").slice(-2).map((item) => item.to),
     ["/shop/settings/notifications", "/shop/settings/general"]
   );
 });
 
 test("artifacts are discoverable beside artifact tokens for owners and members", () => {
   for (const role of ["owner", "member"] as const) {
-    const paths = projectNavItems("shop", role).map((item) => item.to);
+    const paths = projectSettingsNavItems("shop", role).map((item) => item.to);
     assert.equal(paths.indexOf("/shop/settings/artifacts"), paths.indexOf("/shop/settings/artifact-tokens") + 1);
   }
 });

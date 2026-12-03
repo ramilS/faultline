@@ -6,6 +6,7 @@ import {
   KeyRound,
   LayoutGrid,
   ListFilter,
+  Settings,
   Settings2,
   ShieldCheck,
   Users,
@@ -25,32 +26,45 @@ export interface NavItem {
   readonly end?: boolean;
 }
 
-/**
- * Navigation outside any project. Filtered by role rather than left to a
- * failed request: a member must never see a link to a screen the server will
- * 403.
- */
-export function globalNavItems(role: UserRole): readonly NavItem[] {
-  const items: NavItem[] = [
+export function globalNavItems(): readonly NavItem[] {
+  return [
     { to: "/issues", label: "All issues", icon: Bug, end: true },
     { to: "/projects", label: "Projects", icon: LayoutGrid, end: true }
   ];
-  if (role === "owner") {
-    items.push({ to: "/settings/users", label: "Users", icon: Users });
-    items.push({ to: "/settings/groups", label: "Groups", icon: UsersRound });
-    items.push({ to: "/settings/data-scrubbing", label: INSTANCE_SCRUBBING_LABEL, icon: ShieldCheck });
+}
+
+/**
+ * Instance-wide screens. Filtered by role rather than left to a failed
+ * request: a member must never see a link to a screen the server will 403.
+ */
+export function administrationNavItems(role: UserRole): readonly NavItem[] {
+  if (role !== "owner") {
+    return [];
   }
-  return items;
+  return [
+    { to: "/settings/users", label: "Users", icon: Users },
+    { to: "/settings/groups", label: "Groups", icon: UsersRound },
+    { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck }
+  ];
 }
 
 /**
  * Navigation scoped to a project. Shared by the desktop sidebar and the
- * mobile menu so the two cannot drift apart. Notifications is owner-only on
- * the server, reads included, so a member gets no link to it.
+ * mobile menu so the two cannot drift apart.
  */
-export function projectNavItems(slug: string, role: UserRole): readonly NavItem[] {
-  const items: NavItem[] = [
+export function projectNavItems(slug: string): readonly NavItem[] {
+  return [
     { to: `/${slug}/issues`, label: "Issues", icon: Bug },
+    { to: `/${slug}/settings`, label: "Settings", icon: Settings }
+  ];
+}
+
+/**
+ * The project settings screens. Notifications is owner-only on the server,
+ * reads included, so a member gets no link to it.
+ */
+export function projectSettingsNavItems(slug: string, role: UserRole): readonly NavItem[] {
+  const items: NavItem[] = [
     { to: `/${slug}/settings/keys`, label: "Ingest keys", icon: KeyRound },
     { to: `/${slug}/settings/artifact-tokens`, label: "Artifact tokens", icon: FileKey },
     { to: `/${slug}/settings/artifacts`, label: "Artifacts", icon: Boxes },

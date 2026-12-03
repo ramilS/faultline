@@ -58,4 +58,18 @@ describe("AppShell", () => {
     expect(within(nav).queryByRole("link", { name: "Account" })).toBeNull();
     expect(screen.getByRole("button", { name: /Owner/ })).toBeDefined();
   });
+
+  it("groups an owner's instance-wide screens under Administration", () => {
+    render(
+      <MemoryRouter initialEntries={["/issues"]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const heading = within(nav).getByText("Administration");
+    const group = within(heading.parentElement ?? nav);
+    expect(group.getByRole("link", { name: "Users" }).getAttribute("href")).toBe("/settings/users");
+    expect(group.getByRole("link", { name: "Data scrubbing" }).getAttribute("href")).toBe("/settings/data-scrubbing");
+  });
 });
