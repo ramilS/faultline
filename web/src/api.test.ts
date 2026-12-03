@@ -980,3 +980,57 @@ test("revokeOtherSessions posts to revoke-others", async () => {
   assert.equal(calls[0].url, "/api/v1/auth/sessions/revoke-others");
   assert.equal(calls[0].init.method, "POST");
 });
+
+test("listApiTokens reads the caller's own tokens", async () => {
+  const token = {
+    id: 4,
+    name: "claude code",
+    token_prefix: "AbCdEfGhIjKl",
+    created_at: "2026-12-01T10:00:00Z",
+    last_used_at: null,
+    expires_at: "2027-03-01T10:00:00Z",
+    revoked_at: null
+  };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { tokens: [token] }));
+  const api = createApi(fetch);
+
+  const tokens = await api.listApiTokens();
+
+  assert.equal(calls[0].url, "/api/v1/auth/tokens");
+  assert.equal(calls[0].init.method, "GET");
+  assert.deepEqual(tokens, [token]);
+});
+
+test("createApiToken posts the name and returns the one-time raw token", async () => {
+  const created = {
+    token: {
+      id: 5,
+      name: "cursor",
+      token_prefix: "x",
+      created_at: "2026-12-03T10:00:00Z",
+      last_used_at: null,
+      expires_at: null,
+      revoked_at: null
+    },
+    raw_token: "fl_pat_secret"
+  };
+  const { fetch, calls } = recordingFetch(jsonResponse(201, created));
+  const api = createApi(fetch);
+
+  const result = await api.createApiToken("cursor", 90);
+
+  assert.equal(calls[0].url, "/api/v1/auth/tokens");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { name: "cursor", expires_in_days: 90 });
+  assert.equal(result.raw_token, "fl_pat_secret");
+});
+
+test("revokeApiToken posts to the token's revoke path", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+  const api = createApi(fetch);
+
+  await api.revokeApiToken(9);
+
+  assert.equal(calls[0].url, "/api/v1/auth/tokens/9/revoke");
+  assert.equal(calls[0].init.method, "POST");
+});

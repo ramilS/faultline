@@ -120,6 +120,10 @@ func SameOrigin(r *http.Request) bool {
 	default:
 		return true
 	}
+	return originMatchesRequest(r)
+}
+
+func originMatchesRequest(r *http.Request) bool {
 	origins := r.Header.Values("Origin")
 	if len(origins) != 1 || origins[0] == "" {
 		return false

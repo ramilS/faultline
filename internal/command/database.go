@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/artifactauth"
 	"github.com/ramilS/faultline/internal/artifactcatalog"
 	"github.com/ramilS/faultline/internal/auth"
@@ -42,6 +43,7 @@ type runtimeDatabase struct {
 	Issues           issue.Repository
 	Access           access.Repository
 	ArtifactTokens   artifactauth.Repository
+	APITokens        apitoken.Repository
 	DigestLinks      digestlink.Repository
 	ArtifactCatalog  artifactcatalog.Repository
 	Groups           group.Repository
@@ -137,6 +139,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Issues:               issues,
 		Access:               storagepostgres.NewAccessRepository(pool),
 		ArtifactTokens:       storagepostgres.NewArtifactTokenRepository(pool),
+		APITokens:            storagepostgres.NewAPITokenRepository(pool),
 		DigestLinks:          storagepostgres.NewDigestLinkRepository(pool),
 		ArtifactCatalog:      storagepostgres.NewArtifactCatalogRepository(pool),
 		Groups:               storagepostgres.NewGroupRepository(pool),

@@ -127,6 +127,37 @@ func userRoutes(dependencies Dependencies) []route {
 	}
 }
 
+func apiTokenRoutes(dependencies Dependencies) []route {
+	if dependencies.APITokenService == nil {
+		return nil
+	}
+	handler := api.NewAPITokenHandler(dependencies.APITokenService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/auth/tokens", gate: gateSession, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/auth/tokens", gate: gateSession, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "POST /api/v1/auth/tokens/{id}/revoke", gate: gateSession, handler: http.HandlerFunc(handler.Revoke)},
+	}
+}
+
+// mcpRoutes mounts the MCP endpoint. It is gatePublic because it
+// authenticates on a personal API token, never on a session; every method is
+// routed to it so the transport answers GET and DELETE itself instead of the
+// dashboard serving HTML.
+func mcpRoutes(dependencies Dependencies) []route {
+	if dependencies.APITokenService == nil {
+		return nil
+	}
+	handler := api.NewMCPHandler(api.MCPDependencies{
+		Tokens:   dependencies.APITokenService,
+		Scopes:   dependencies.ScopeResolver,
+		Issues:   dependencies.IssueService,
+		Projects: dependencies.ProjectService,
+	}, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "/mcp", gate: gatePublic, handler: handler},
+	}
+}
+
 // projectRoutes covers project and ingest-key management.
 func projectRoutes(dependencies Dependencies) []route {
 	projectHandler := api.NewProjectHandler(dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})

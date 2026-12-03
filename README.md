@@ -47,6 +47,9 @@ into the binary; there is no separate service, queue, or worker to run.
   browser stack traces symbolicated from uploaded source maps, and Android stack
   traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
   symbolicated from uploaded dSYMs.
+- **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
+  read issues through `/mcp`, with the same project access as the signed-in user
+  (see [MCP](#mcp)).
 - **Explicit operations** — no implicit migrations, no implicit accounts.
 
 ## Quickstart
@@ -257,6 +260,55 @@ is made on the address a hostname resolves to when each request is sent, so a
 name that later re-resolves inside is caught too; a refused delivery is not
 retried, and the reason is shown on the channel. Webhook requests ignore
 `HTTPS_PROXY`, since through a proxy only the proxy's address could be checked.
+
+## MCP
+
+Faultline serves the [Model Context Protocol](https://modelcontextprotocol.io) at
+`/mcp` (Streamable HTTP, stateless), so an AI assistant can look up the errors it
+is asked to fix. The tools only read:
+
+- `list_projects` — the projects you can read;
+- `search_issues` — the issue stream, with the dashboard's filters (status, level,
+  environment, release, assignee, tags, period) and cursor paging;
+- `get_issue` — one issue as the Markdown digest the dashboard copies for an AI
+  assistant: trend, regression, tag breakdown and one event (the latest by default)
+  with its stack trace, tags, contexts and breadcrumbs;
+- `get_issue_stats` — the issue's event counts over 24 hours, 14 or 90 days;
+- `list_issue_events` — the issue's events, by environment and period, with cursor paging;
+- `get_event` — one event by id, with its full payload.
+
+A client authenticates with a personal API token. Create one under *Account →
+API tokens*, valid for 30 days, 90 days (the default), a year, or without expiry;
+it is shown once. The token acts as you: it reads exactly the projects your role
+and groups give you, stops working when it expires, is revoked or your account is
+deactivated, and cannot sign in to the dashboard. *Account → Connect an AI
+assistant* shows the settings below for your instance. For Claude Code:
+
+```bash
+claude mcp add --transport http faultline https://faultline.example.com/mcp --header "Authorization: Bearer fl_pat_…"
+```
+
+For VS Code, `.mcp.json` in the workspace root, with the token in the
+`FAULTLINE_TOKEN` environment variable:
+
+```json
+{
+  "mcpServers": {
+    "faultline": {
+      "type": "http",
+      "url": "https://faultline.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${FAULTLINE_TOKEN}" }
+    }
+  }
+}
+```
+
+Other clients take the same URL and `Authorization` header in their MCP
+configuration. Faultline does not offer OAuth sign-in for MCP yet, so a client that
+accepts only OAuth cannot connect.
+
+Event messages, stack frames and tags are written by the applications that report
+them. An assistant reads them as data; review what it proposes before acting on it.
 
 ## Single sign-on (Google Workspace)
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/ramilS/faultline/internal/access"
 	"github.com/ramilS/faultline/internal/api"
+	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/artifactauth"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
@@ -234,6 +235,7 @@ func startServerForMemberOfWebOnly(t *testing.T) (*httptest.Server, *memberFixtu
 		UserAdminService:     auth.NewAdministration(authRepositories.Users, authRepositories.Sessions, auth.ServiceOptions{}),
 		ProjectService:       project.NewService(projectRepositories.Projects, projectRepositories.Keys),
 		ArtifactService:      artifactauth.NewService(storagepostgres.NewArtifactTokenRepository(pool), artifactauth.Options{}),
+		APITokenService:      apitoken.NewService(storagepostgres.NewAPITokenRepository(pool), apitoken.Options{}),
 		ArtifactCatalog:      storagepostgres.NewArtifactCatalogRepository(pool),
 		SourceMaps:           storagepostgres.NewSourceMapRepository(pool),
 		IssueService:         issue.NewService(storagepostgres.NewIssueRepository(pool)),

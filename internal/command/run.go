@@ -14,6 +14,7 @@ import (
 
 	"github.com/ramilS/faultline/internal/access"
 	"github.com/ramilS/faultline/internal/api"
+	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/app"
 	"github.com/ramilS/faultline/internal/artifactauth"
 	"github.com/ramilS/faultline/internal/auth"
@@ -378,6 +379,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		AuthService:                authService,
 		UserAdminService:           userAdminService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
+		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),
 		ProjectService:             projectService,
 		ArtifactService:            artifactService,
 		ArtifactCatalog:            database.ArtifactCatalog,

@@ -1,0 +1,114 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/apiClient", () => ({
+  api: { listApiTokens: vi.fn(), createApiToken: vi.fn(), revokeApiToken: vi.fn() }
+}));
+
+import type { ApiToken } from "@/api";
+import { api } from "@/apiClient";
+
+import { ApiTokensSection } from "./ApiTokensSection";
+import { claudeCodeCommand, vsCodeConfig } from "./mcpConnection";
+
+const listApiTokens = vi.mocked(api.listApiTokens);
+const createApiToken = vi.mocked(api.createApiToken);
+const revokeApiToken = vi.mocked(api.revokeApiToken);
+
+const laptop: ApiToken = {
+  id: 4,
+  name: "Claude Code",
+  token_prefix: "AbCdEfGhIjKlMnOp",
+  created_at: "2026-12-01T10:00:00Z",
+  last_used_at: null,
+  expires_at: "2099-03-01T10:00:00Z",
+  revoked_at: null
+};
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("claudeCodeCommand", () => {
+  it("adds the instance's MCP endpoint with the token as a bearer header", () => {
+    expect(claudeCodeCommand("https://faultline.example.com", "fl_pat_x_y")).toBe(
+      'claude mcp add --transport http faultline https://faultline.example.com/mcp --header "Authorization: Bearer fl_pat_x_y"'
+    );
+  });
+});
+
+describe("vsCodeConfig", () => {
+  it("declares an HTTP server whose bearer token comes from the environment", () => {
+    expect(JSON.parse(vsCodeConfig("https://faultline.example.com"))).toEqual({
+      mcpServers: {
+        faultline: {
+          type: "http",
+          url: "https://faultline.example.com/mcp",
+          headers: { Authorization: "Bearer ${FAULTLINE_TOKEN}" }
+        }
+      }
+    });
+  });
+});
+
+describe("ApiTokensSection", () => {
+  it("shows a new token once, with the command that connects Claude Code", async () => {
+    listApiTokens.mockResolvedValueOnce([]).mockResolvedValueOnce([laptop]);
+    createApiToken.mockResolvedValue({ token: laptop, raw_token: "fl_pat_secret_value" });
+    render(<ApiTokensSection />);
+
+    await screen.findByText("You have no API tokens.");
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "  Claude Code  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+
+    expect((await screen.findByLabelText("API token")).textContent).toBe("fl_pat_secret_value");
+    expect(screen.getByLabelText("Claude Code command").textContent).toBe(
+      `claude mcp add --transport http faultline ${window.location.origin}/mcp --header "Authorization: Bearer fl_pat_secret_value"`
+    );
+    expect(createApiToken).toHaveBeenCalledWith("Claude Code", 90);
+    await screen.findByRole("list", { name: "API tokens" });
+
+    fireEvent.click(screen.getByRole("button", { name: "I have stored it" }));
+    expect(screen.queryByLabelText("API token")).toBeNull();
+  });
+
+  it("asks for a name instead of creating an unnamed token", async () => {
+    listApiTokens.mockResolvedValue([]);
+    render(<ApiTokensSection />);
+
+    await screen.findByText("You have no API tokens.");
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Name it for the client that will use it, such as Claude Code."
+    );
+    expect(createApiToken).not.toHaveBeenCalled();
+  });
+
+  it("revokes a token only after confirmation", async () => {
+    listApiTokens
+      .mockResolvedValueOnce([laptop])
+      .mockResolvedValueOnce([{ ...laptop, revoked_at: "2026-12-03T10:00:00Z" }]);
+    revokeApiToken.mockResolvedValue();
+    render(<ApiTokensSection />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke Claude Code" }));
+    expect(revokeApiToken).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke token" }));
+
+    await waitFor(() => expect(revokeApiToken).toHaveBeenCalledWith(4));
+    const list = await screen.findByRole("list", { name: "API tokens" });
+    await waitFor(() => expect(within(list).getByText("Revoked")).toBeDefined());
+    expect(within(list).queryByRole("button", { name: "Revoke Claude Code" })).toBeNull();
+  });
+
+  it("marks an expired token and offers no revoke for it", async () => {
+    listApiTokens.mockResolvedValue([{ ...laptop, expires_at: "2020-01-01T00:00:00Z" }]);
+    render(<ApiTokensSection />);
+
+    const list = await screen.findByRole("list", { name: "API tokens" });
+    expect(within(list).getByText("Expired")).toBeDefined();
+    expect(within(list).queryByRole("button", { name: "Revoke Claude Code" })).toBeNull();
+  });
+});

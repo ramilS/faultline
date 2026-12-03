@@ -288,12 +288,12 @@ func toArtifactTokenResponse(source artifactauth.Token) artifactTokenResponse {
 		Name:        source.Name,
 		TokenPrefix: source.TokenPrefix,
 		CreatedAt:   source.CreatedAt.Format(time.RFC3339),
-		LastUsedAt:  formatArtifactTokenTime(source.LastUsedAt),
-		RevokedAt:   formatArtifactTokenTime(source.RevokedAt),
+		LastUsedAt:  formatOptionalTime(source.LastUsedAt),
+		RevokedAt:   formatOptionalTime(source.RevokedAt),
 	}
 }
 
-func formatArtifactTokenTime(value *time.Time) *string {
+func formatOptionalTime(value *time.Time) *string {
 	if value == nil {
 		return nil
 	}

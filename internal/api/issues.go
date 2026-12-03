@@ -582,6 +582,8 @@ func validStatus(value string) bool {
 	return issue.ValidateStatus(issue.Status(value))
 }
 
+const statusParam = "status"
+
 // predicateParams lists the simple query parameters that fold directly into
 // one field via collectPredicate. tag is handled separately because its
 // values must be grouped by key first.
@@ -590,7 +592,7 @@ var predicateParams = []struct {
 	field    issue.Field
 	validate func(string) bool
 }{
-	{"status", issue.FieldStatus, validStatus},
+	{statusParam, issue.FieldStatus, validStatus},
 	{"level", issue.FieldLevel, validLevel},
 	{"environment", issue.FieldEnvironment, nil},
 	{"release", issue.FieldRelease, nil},
@@ -604,9 +606,12 @@ var predicateParams = []struct {
 // UserFromContext by the handler, never from the request itself — so
 // resolveAssignee can substitute it for the `me` sentinel.
 func parseListFilters(r *http.Request, sessionEmail string, hasSession bool) (issue.ListFilters, error) {
-	query := r.URL.Query()
+	return parseListQuery(r.PathValue("slug"), r.URL.Query(), sessionEmail, hasSession)
+}
+
+func parseListQuery(projectSlug string, query url.Values, sessionEmail string, hasSession bool) (issue.ListFilters, error) {
 	filters := issue.ListFilters{
-		ProjectSlug: r.PathValue("slug"),
+		ProjectSlug: projectSlug,
 		Text:        query.Get("query"),
 		Sort:        issue.Sort(query.Get("sort")),
 	}
@@ -657,7 +662,7 @@ func parseListFilters(r *http.Request, sessionEmail string, hasSession bool) (is
 		}
 		filters.Window.End = parsed
 	}
-	if err := applyCursor(r, &filters); err != nil {
+	if err := applyCursor(query, &filters); err != nil {
 		return issue.ListFilters{}, err
 	}
 	return filters, nil
@@ -715,8 +720,7 @@ func collectTagPredicates(pairs []string) ([]issue.Predicate, error) {
 // place. The cursor is authoritative for continuation: it dictates the sort a
 // paged request must keep using, regardless of the sort query param, so sort
 // validation runs after it is applied.
-func applyCursor(r *http.Request, filters *issue.ListFilters) error {
-	query := r.URL.Query()
+func applyCursor(query url.Values, filters *issue.ListFilters) error {
 	if raw := query.Get("limit"); raw != "" {
 		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 0 {

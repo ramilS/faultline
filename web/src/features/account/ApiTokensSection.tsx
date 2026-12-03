@@ -1,0 +1,260 @@
+import { Check, Copy, TriangleAlert } from "lucide-react";
+import { useCallback, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+
+import { type ApiToken, ApiError } from "@/api";
+import { api } from "@/apiClient";
+import { ErrorState } from "@/components/ErrorState";
+import { RelativeTime } from "@/components/RelativeTime";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { messageFor } from "@/errors";
+import { tokenPrefixLabel } from "@/features/settings/artifactTokenLabel";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+import { copyToClipboard } from "@/lib/clipboard";
+import { absoluteTime } from "@/lib/time";
+
+import { claudeCodeCommand, mcpEndpoint } from "./mcpConnection";
+
+/** The server's limit on a token name. */
+const MAX_NAME_LENGTH = 100;
+
+const NO_EXPIRY = "never";
+const DEFAULT_LIFETIME = "90";
+/** The server accepts 1 to 365 days, or no expiry. */
+const LIFETIMES = [
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "365", label: "1 year" },
+  { value: NO_EXPIRY, label: "No expiry" }
+] as const;
+
+function expiresInDays(lifetime: string): number | null {
+  return lifetime === NO_EXPIRY ? null : Number(lifetime);
+}
+
+function isExpired(token: ApiToken, now: Date): boolean {
+  return token.expires_at !== null && new Date(token.expires_at) <= now;
+}
+
+function RevealedApiToken({ rawToken, onDismiss }: { rawToken: string; onDismiss: () => void }) {
+  const command = claudeCodeCommand(window.location.origin, rawToken);
+  return (
+    <Alert className="border-level-warning/40 bg-level-warning-surface">
+      <TriangleAlert className="text-level-warning" aria-hidden="true" />
+      <AlertTitle>New API token created</AlertTitle>
+      <AlertDescription>
+        <p>
+          Copy it now: it is shown once and cannot be retrieved later. Anyone holding it can read every project you can
+          read until it is revoked.
+        </p>
+        <div className="mt-3 flex w-full items-center gap-2">
+          <code
+            aria-label="API token"
+            className="bg-muted min-w-0 flex-1 rounded-md px-3 py-2 font-mono text-xs break-all select-all"
+          >
+            {rawToken}
+          </code>
+          <Button type="button" variant="outline" size="sm" onClick={() => void copyToClipboard(rawToken, "API token")}>
+            <Copy aria-hidden="true" />
+            Copy
+          </Button>
+        </div>
+        <p className="mt-3 text-xs">
+          Connect Claude Code with the MCP endpoint{" "}
+          <code className="font-mono break-all">{mcpEndpoint(window.location.origin)}</code>:
+        </p>
+        <div className="mt-1 flex w-full items-center gap-2">
+          <code
+            aria-label="Claude Code command"
+            className="bg-muted min-w-0 flex-1 rounded-md px-3 py-2 font-mono text-xs break-all select-all"
+          >
+            {command}
+          </code>
+          <Button type="button" variant="outline" size="sm" onClick={() => void copyToClipboard(command, "Command")}>
+            <Copy aria-hidden="true" />
+            Copy
+          </Button>
+        </div>
+        <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={onDismiss}>
+          <Check aria-hidden="true" />
+          I have stored it
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+interface TokenRowProps {
+  token: ApiToken;
+  busy: boolean;
+  onRevoke: (token: ApiToken) => void;
+}
+
+function TokenRow({ token, busy, onRevoke }: TokenRowProps) {
+  const revoked = token.revoked_at !== null;
+  const expired = !revoked && isExpired(token, new Date());
+  return (
+    <li className="flex items-start justify-between gap-4 py-3">
+      <div className="min-w-0 space-y-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          <span className="break-all">{token.name}</span>
+          <span className="text-muted-foreground font-mono text-xs">{tokenPrefixLabel(token.token_prefix)}</span>
+          {revoked && <Badge variant="secondary">Revoked</Badge>}
+          {expired && <Badge variant="secondary">Expired</Badge>}
+        </p>
+        <p className="text-muted-foreground text-xs">
+          {token.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={token.last_used_at} /></>} ·
+          created <RelativeTime iso={token.created_at} /> ·{" "}
+          {token.expires_at === null ? "no expiry" : `expires ${absoluteTime(token.expires_at)}`}
+        </p>
+      </div>
+      {!revoked && !expired && (
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => onRevoke(token)} aria-label={`Revoke ${token.name}`}>
+          Revoke
+        </Button>
+      )}
+    </li>
+  );
+}
+
+export function ApiTokensSection() {
+  const { state, reload } = useAsyncResource<ApiToken[]>(useCallback(() => api.listApiTokens(), []));
+  const [name, setName] = useState("");
+  const [lifetime, setLifetime] = useState<string>(DEFAULT_LIFETIME);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<ApiToken | null>(null);
+
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      setNameError("Name it for the client that will use it, such as Claude Code.");
+      return;
+    }
+    if (trimmed.length > MAX_NAME_LENGTH) {
+      setNameError(`Keep the name to ${MAX_NAME_LENGTH} characters.`);
+      return;
+    }
+    setNameError(null);
+    setPending(true);
+    try {
+      const created = await api.createApiToken(trimmed, expiresInDays(lifetime));
+      setRevealed(created.raw_token);
+      setName("");
+      await reload({ silent: true });
+    } catch (caught) {
+      setNameError(messageFor(caught));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const revoke = async (token: ApiToken) => {
+    setRevokeTarget(null);
+    setPending(true);
+    try {
+      await api.revokeApiToken(token.id);
+      toast.success(`Revoked ${token.name}.`);
+    } catch (caught) {
+      if (!(caught instanceof ApiError && caught.status === 404)) {
+        toast.error(messageFor(caught));
+      }
+    } finally {
+      setPending(false);
+      await reload({ silent: true });
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {revealed !== null && <RevealedApiToken rawToken={revealed} onDismiss={() => setRevealed(null)} />}
+
+      <form onSubmit={(event) => void create(event)} noValidate className="space-y-2">
+        <Label htmlFor="api-token-name">Token name</Label>
+        <div className="flex gap-2">
+          <Input
+            id="api-token-name"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setNameError(null);
+            }}
+            placeholder="Claude Code"
+            aria-invalid={nameError !== null}
+            aria-describedby={nameError === null ? undefined : "api-token-name-error"}
+          />
+          <Select value={lifetime} onValueChange={setLifetime}>
+            <SelectTrigger aria-label="Token lifetime" className="w-32 shrink-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {LIFETIMES.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button type="submit" size="sm" disabled={pending}>
+            Create token
+          </Button>
+        </div>
+        {nameError !== null && (
+          <p id="api-token-name-error" role="alert" className="text-destructive text-sm">
+            {nameError}
+          </p>
+        )}
+      </form>
+
+      {state.status === "loading" && <Skeleton className="h-12 w-full" />}
+      {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
+      {state.status === "ready" &&
+        (state.value.length === 0 ? (
+          <p className="text-muted-foreground text-sm">You have no API tokens.</p>
+        ) : (
+          <ul className="divide-border divide-y" aria-label="API tokens">
+            {state.value.map((token) => (
+              <TokenRow key={token.id} token={token} busy={pending} onRevoke={setRevokeTarget} />
+            ))}
+          </ul>
+        ))}
+
+      <Dialog open={revokeTarget !== null} onOpenChange={(open) => !open && setRevokeTarget(null)}>
+        {revokeTarget !== null && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Revoke {revokeTarget.name}?</DialogTitle>
+              <DialogDescription>
+                Clients using this token stop working at once. Revoking cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRevokeTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" disabled={pending} onClick={() => void revoke(revokeTarget)}>
+                Revoke token
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+    </div>
+  );
+}

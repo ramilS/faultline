@@ -1,6 +1,8 @@
 import { useState } from "react";
 
 import { PageHeader } from "@/components/PageHeader";
+import { ApiTokensSection } from "@/features/account/ApiTokensSection";
+import { ConnectAssistant } from "@/features/account/ConnectAssistant";
 import { ChangePasswordForm } from "@/features/account/ChangePasswordForm";
 import { SessionsSection } from "@/features/account/SessionsSection";
 import { useSession } from "@/features/auth/SessionProvider";
@@ -11,8 +13,8 @@ const MEMBER_ROLE_EXPLANATION =
 
 /**
  * Every signed-in user's own account screen: read-only identity, the role
- * and what it permits, self-service password change, and the account's
- * sessions. Reachable by both
+ * and what it permits, self-service password change, the account's
+ * sessions and its API tokens. Reachable by both
  * roles (`globalNavItems`) and carries no owner-only control to hide — the
  * "hide or explain" rule for owner-only screens is satisfied here by stating, for a member, what
  * the role does and does not permit, which is what makes the *absence* of
@@ -77,6 +79,24 @@ export function AccountPage() {
             Every browser signed in to your account. Signing one out ends it on its next request.
           </p>
           <SessionsSection key={passwordChanges} />
+        </section>
+
+        <section className="space-y-3" aria-labelledby="api-tokens-heading">
+          <h2 id="api-tokens-heading" className="text-sm font-medium">
+            API tokens
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            Tokens let AI assistants and scripts read issues as you, through the MCP endpoint. They see exactly the
+            projects you see.
+          </p>
+          <ApiTokensSection />
+        </section>
+
+        <section className="space-y-3" aria-labelledby="connect-assistant-heading">
+          <h2 id="connect-assistant-heading" className="text-sm font-medium">
+            Connect an AI assistant
+          </h2>
+          <ConnectAssistant />
         </section>
       </div>
     </>

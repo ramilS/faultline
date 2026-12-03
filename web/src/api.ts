@@ -511,6 +511,22 @@ export interface AccountSession {
   current: boolean;
 }
 
+// The server returns the raw token only once, in CreatedApiToken.
+export interface ApiToken {
+  id: number;
+  name: string;
+  token_prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface CreatedApiToken {
+  token: ApiToken;
+  raw_token: string;
+}
+
 // AssignableUser mirrors the server's deliberately narrow
 // /users/assignable shape. It must never gain `role` or `deactivated_at`:
 // those are administrative facts a member must not learn about every user,
@@ -642,6 +658,9 @@ export interface FaultlineApi {
   listSessions(): Promise<AccountSession[]>;
   revokeSession(id: number): Promise<void>;
   revokeOtherSessions(): Promise<void>;
+  listApiTokens(): Promise<ApiToken[]>;
+  createApiToken(name: string, expiresInDays: number | null): Promise<CreatedApiToken>;
+  revokeApiToken(id: number): Promise<void>;
   listGroups(): Promise<Group[]>;
   getGroup(id: number): Promise<GroupDetail>;
   createGroup(input: CreateGroupInput): Promise<Group>;
@@ -921,6 +940,19 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     revokeOtherSessions: async () => {
       await request<void>(fetchImpl, `${sessionsPath}/revoke-others`, { method: "POST", expectNoContent: true });
     },
+    listApiTokens: async () => {
+      const body = await request<{ tokens: ApiToken[] }>(fetchImpl, apiTokensPath, { method: "GET" });
+      return body.tokens;
+    },
+    createApiToken: async (name, expiresInDays) => {
+      return request<CreatedApiToken>(fetchImpl, apiTokensPath, {
+        method: "POST",
+        json: { name, expires_in_days: expiresInDays }
+      });
+    },
+    revokeApiToken: async (id) => {
+      await request<void>(fetchImpl, `${apiTokensPath}/${id}/revoke`, { method: "POST", expectNoContent: true });
+    },
     listGroups: async () => {
       const body = await request<{ groups: Group[] }>(fetchImpl, groupsPath, { method: "GET" });
       return body.groups;
@@ -1008,6 +1040,7 @@ async function errorMessage(response: Response): Promise<string> {
 
 const usersPath = "/api/v1/users";
 const sessionsPath = "/api/v1/auth/sessions";
+const apiTokensPath = "/api/v1/auth/tokens";
 const globalScrubbingPath = "/api/v1/settings/data-scrubbing";
 const groupsPath = "/api/v1/groups";
 
