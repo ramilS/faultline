@@ -214,7 +214,8 @@ needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true`, and one on loopback is refused.
 The password is stored like the bot token and shown masked.
 
 Set `FAULTLINE_PUBLIC_URL` (for example `https://faultline.example.com`) to put a
-link to the issue in each message; without it messages carry no link.
+link to the issue in each message; without it messages carry no link. The same
+setting turns on OAuth sign-in for MCP clients (see [MCP](#mcp)).
 
 Delivery is at least once. The notification is queued in the same transaction
 that creates or reopens the issue, then sent in the background and retried with
@@ -277,7 +278,38 @@ is asked to fix. The tools only read:
 - `list_issue_events` — the issue's events, by environment and period, with cursor paging;
 - `get_event` — one event by id, with its full payload.
 
-A client authenticates with a personal API token. Create one under *Account →
+### Sign in with the browser (OAuth)
+
+When `FAULTLINE_PUBLIC_URL` is an `https` URL with no path, for example
+`https://faultline.example.com` (or `http` on `localhost`, `127.0.0.1` or `[::1]`
+for local use), `/mcp` is an OAuth protected resource and Faultline is its own
+authorization server, following the MCP authorization spec. A client then needs
+only the URL:
+
+```bash
+claude mcp add --transport http faultline https://faultline.example.com/mcp
+```
+
+The same URL works as a Claude.ai custom connector. The client opens Faultline in
+the browser; you sign in as usual (password, Google or Zitadel) and approve it on a
+consent page that names the app, the host it returns to, and whether it identified
+itself with a metadata document or registered itself. Nothing is issued without
+your click, and the page is shown on every authorization. The client gets a
+read-only access token (`mcp:read`) for one hour and a refresh token it rotates on
+every use; a grant left unused for 30 days expires. Tokens act as you, like a
+personal token, and stop working when you revoke the app under *Account → API
+access → Connected apps* or your account is deactivated.
+
+Clients identify themselves with a metadata document at an `https` URL or register
+at `/oauth/register`; only public clients with PKCE (`S256`) and redirects to
+`https` or a loopback address are accepted. Faultline fetches metadata documents
+from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` says. With
+any other `FAULTLINE_PUBLIC_URL`, or none, OAuth is off, the server logs why at
+startup, and clients connect with a personal API token.
+
+### Personal API tokens
+
+A client can also authenticate with a personal API token. Create one under *Account →
 API tokens*, valid for 30 days, 90 days (the default), a year, or without expiry;
 it is shown once. The token acts as you: it reads exactly the projects your role
 and groups give you, stops working when it expires, is revoked or your account is
@@ -304,8 +336,7 @@ For VS Code, `.mcp.json` in the workspace root, with the token in the
 ```
 
 Other clients take the same URL and `Authorization` header in their MCP
-configuration. Faultline does not offer OAuth sign-in for MCP yet, so a client that
-accepts only OAuth cannot connect.
+configuration.
 
 Event messages, stack frames and tags are written by the applications that report
 them. An assistant reads them as data; review what it proposes before acting on it.

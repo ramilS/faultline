@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ type flowStateCookie struct {
 	State    string `json:"state"`
 	Nonce    string `json:"nonce"`
 	Verifier string `json:"verifier"`
+	Next     string `json:"next"`
 }
 
 func decodeFlowStateCookie(t *testing.T, value string) flowStateCookie {
@@ -210,6 +212,48 @@ func TestSSOCallbackSignsInAndClearsFlowCookie(t *testing.T) {
 	}
 	if logins.calls != 1 {
 		t.Fatalf("LoginWithIdentity called %d times, want 1", logins.calls)
+	}
+}
+
+func TestSSOCallbackReturnsToAValidatedNextPath(t *testing.T) {
+	cases := map[string]struct {
+		next         string
+		wantLocation string
+	}{
+		"consent page":          {"/oauth/authorize?rid=abc", "/oauth/authorize?rid=abc"},
+		"no next":               {"", "/"},
+		"protocol-relative":     {"//evil.example/x", "/"},
+		"backslash":             {"/\\evil.example", "/"},
+		"dot then backslash":    {"/./\\evil.example", "/"},
+		"dotdot then backslash": {"/../\\evil.example", "/"},
+		"absolute url":          {"https://evil.example/", "/"},
+		"control character":     {"/issues\nx", "/"},
+		"longer than 512 chars": {"/" + strings.Repeat("a", 512), "/"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			provider := &stubSSO{claims: auth.IdentityClaims{Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com"}}
+			handler := api.NewSSOHandler(provider, &stubIdentityLogins{token: "session-token"}, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+			start := httptest.NewRecorder()
+			handler.Start(start, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start?next="+url.QueryEscape(testCase.next), http.NoBody))
+			cookie := start.Result().Cookies()[0]
+			wantStored := testCase.wantLocation
+			if wantStored == "/" {
+				wantStored = ""
+			}
+			if stored := decodeFlowStateCookie(t, cookie.Value).Next; stored != wantStored {
+				t.Fatalf("flow cookie next = %q, want %q", stored, wantStored)
+			}
+
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
+			request.AddCookie(cookie)
+			recorder := httptest.NewRecorder()
+			handler.Callback(recorder, request)
+
+			if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != testCase.wantLocation {
+				t.Fatalf("callback = %d to %q, want 302 to %q", recorder.Code, recorder.Header().Get("Location"), testCase.wantLocation)
+			}
+		})
 	}
 }
 

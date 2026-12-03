@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const testBotToken = "123456789:AAEhBP0av28fsJz-2kqEs_a1b2c3d4e5f6g"
@@ -44,7 +46,7 @@ func recordingServer(t *testing.T, status int, reply string, header http.Header)
 // the very address the production webhook client refuses. Everything else
 // about the client (timeout, no redirects) matches production.
 func loopbackSender(options SenderOptions) *Sender {
-	options.Client = newClient(http.DefaultTransport)
+	options.Client = netguard.NewClient(http.DefaultTransport, sendTimeout)
 	return NewSender(options)
 }
 

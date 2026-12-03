@@ -17,6 +17,7 @@ import (
 	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/oauth"
 )
 
 const mcpBodyLimit = 64 << 10
@@ -28,9 +29,15 @@ const mcpInstructions = "Faultline groups error events reported by Sentry SDKs i
 
 type MCPDependencies struct {
 	Tokens   APITokenService
+	OAuth    MCPOAuth
 	Scopes   ScopeResolver
 	Issues   IssueService
 	Projects ProjectService
+}
+
+type MCPOAuth interface {
+	Issuer() string
+	Authenticate(ctx context.Context, raw string) (auth.User, error)
 }
 
 type MCPHandler struct {
@@ -73,16 +80,16 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, ok := bearerToken(r)
 	if !ok {
-		refuseMCPToken(w)
+		h.refuseToken(w, false)
 		return
 	}
-	user, err := h.dependencies.Tokens.Authenticate(r.Context(), raw)
-	if errors.Is(err, apitoken.ErrUnauthorized) {
-		refuseMCPToken(w)
+	user, err := h.authenticate(r.Context(), raw)
+	if errors.Is(err, apitoken.ErrUnauthorized) || errors.Is(err, oauth.ErrUnauthorized) {
+		h.refuseToken(w, true)
 		return
 	}
 	if err != nil {
-		h.reportError(fmt.Errorf("authenticate api token: %w", err))
+		h.reportError(fmt.Errorf("authenticate mcp token: %w", err))
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
@@ -96,8 +103,25 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.transport.ServeHTTP(w, r.WithContext(ctx))
 }
 
-func refuseMCPToken(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="faultline"`)
+func (h *MCPHandler) authenticate(ctx context.Context, raw string) (auth.User, error) {
+	if !oauth.IsAccessToken(raw) {
+		return h.dependencies.Tokens.Authenticate(ctx, raw)
+	}
+	if h.dependencies.OAuth == nil {
+		return auth.User{}, oauth.ErrUnauthorized
+	}
+	return h.dependencies.OAuth.Authenticate(ctx, raw)
+}
+
+func (h *MCPHandler) refuseToken(w http.ResponseWriter, tokenSent bool) {
+	challenge := `Bearer realm="faultline"`
+	if h.dependencies.OAuth != nil {
+		challenge = fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, resourceMetadataURL(h.dependencies.OAuth.Issuer()), oauth.ScopeRead)
+		if tokenSent {
+			challenge += `, error="invalid_token"`
+		}
+	}
+	w.Header().Set("WWW-Authenticate", challenge)
 	writeError(w, http.StatusUnauthorized, "invalid api token")
 }
 

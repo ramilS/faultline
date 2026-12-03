@@ -16,6 +16,7 @@ import (
 	"github.com/ramilS/faultline/internal/issue"
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/oauth"
 	"github.com/ramilS/faultline/internal/platform/config"
 	platformpostgres "github.com/ramilS/faultline/internal/platform/postgres"
 	"github.com/ramilS/faultline/internal/proguard"
@@ -44,6 +45,7 @@ type runtimeDatabase struct {
 	Access           access.Repository
 	ArtifactTokens   artifactauth.Repository
 	APITokens        apitoken.Repository
+	OAuth            oauth.Repository
 	DigestLinks      digestlink.Repository
 	ArtifactCatalog  artifactcatalog.Repository
 	Groups           group.Repository
@@ -140,6 +142,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Access:               storagepostgres.NewAccessRepository(pool),
 		ArtifactTokens:       storagepostgres.NewArtifactTokenRepository(pool),
 		APITokens:            storagepostgres.NewAPITokenRepository(pool),
+		OAuth:                storagepostgres.NewOAuthRepository(pool),
 		DigestLinks:          storagepostgres.NewDigestLinkRepository(pool),
 		ArtifactCatalog:      storagepostgres.NewArtifactCatalogRepository(pool),
 		Groups:               storagepostgres.NewGroupRepository(pool),

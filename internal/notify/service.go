@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const (
@@ -241,10 +243,10 @@ func refuseInsideHost(field, host string, allowPrivate bool) error {
 	}
 	address, parseErr := netip.ParseAddr(host)
 	isLiteralAddress := parseErr == nil
-	if !isLiteralAddress || allowedAddress(address, allowPrivate) {
+	if !isLiteralAddress || netguard.AllowedAddress(address, allowPrivate) {
 		return nil
 	}
-	if allowedAddress(address, true) {
+	if netguard.AllowedAddress(address, true) {
 		return invalid(field + " points at a private network address; set FAULTLINE_NOTIFY_ALLOW_PRIVATE=true on the server to allow it")
 	}
 	return invalid(field + " must not point at a loopback, link-local or multicast address")

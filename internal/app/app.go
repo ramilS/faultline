@@ -29,6 +29,7 @@ type Dependencies struct {
 	UserAdminService           api.UserAdminService
 	AccountSessionService      api.AccountSessionService
 	APITokenService            api.APITokenService
+	OAuthService               api.OAuthService
 	ProjectService             api.ProjectService
 	ArtifactService            api.ArtifactService
 	ArtifactCatalog            artifactcatalog.Repository
@@ -111,6 +112,7 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, userRoutes(dependencies)...)
 	routes = append(routes, apiTokenRoutes(dependencies)...)
 	routes = append(routes, mcpRoutes(dependencies)...)
+	routes = append(routes, oauthRoutes(dependencies)...)
 	routes = append(routes, projectRoutes(dependencies)...)
 	routes = append(routes, artifactRoutes(dependencies)...)
 	routes = append(routes, groupingRuleRoutes(dependencies)...)
@@ -149,6 +151,8 @@ func New(dependencies Dependencies) http.Handler {
 			}
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		_, _ = w.Write(dashboard.Index())
 	})
 	return guardAPIBoundary(mux)

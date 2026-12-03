@@ -26,6 +26,7 @@ import (
 	"github.com/ramilS/faultline/internal/issue"
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/oauth"
 	"github.com/ramilS/faultline/internal/pipeline"
 	"github.com/ramilS/faultline/internal/platform/config"
 	"github.com/ramilS/faultline/internal/platform/httpserver"
@@ -370,6 +371,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		}()
 	}
 
+	var oauthService api.OAuthService
+	switch {
+	case !configuration.OAuth.Enabled():
+		fmt.Fprintf(stderr, "faultline: mcp oauth is off: %s\n", configuration.OAuth.DisabledReason)
+	case database.OAuth != nil:
+		oauthService = oauth.NewService(database.OAuth, oauth.Options{Issuer: configuration.OAuth.Issuer})
+	}
+
 	var digestLinkService api.DigestLinkService
 	if database.DigestLinks != nil {
 		digestLinkService = digestlink.NewService(database.DigestLinks, digestlink.Options{})
@@ -381,6 +390,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		UserAdminService:           userAdminService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
 		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),
+		OAuthService:               oauthService,
 		ProjectService:             projectService,
 		ArtifactService:            artifactService,
 		ArtifactCatalog:            database.ArtifactCatalog,

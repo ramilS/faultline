@@ -5,6 +5,7 @@ package app
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -24,6 +25,8 @@ import (
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/oauth"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/storage"
@@ -114,6 +117,8 @@ func TestIssueListOmitsForeignIssues(t *testing.T) {
 // the session cookie the login route issued, and the ids of the rows the case
 // table refers to by placeholder.
 type memberFixture struct {
+	pool               *pgxpool.Pool
+	memberID           int64
 	cookie             *http.Cookie
 	localIssue         int64
 	foreignIssue       int64
@@ -210,6 +215,16 @@ const memberPassword = "correct-horse-battery"
 // SQL, so a stubbed repository would assert nothing about it.
 func startServerForMemberOfWebOnly(t *testing.T) (*httptest.Server, *memberFixture) {
 	t.Helper()
+	return startMemberServer(t, memberServerOptions{})
+}
+
+type memberServerOptions struct {
+	oauth              bool
+	notifyAllowPrivate bool
+}
+
+func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Server, *memberFixture) {
+	t.Helper()
 	pool := testdatabase.Migrated(t)
 	ctx := t.Context()
 
@@ -229,7 +244,22 @@ func startServerForMemberOfWebOnly(t *testing.T) (*httptest.Server, *memberFixtu
 	}
 	grantThroughGroup(t, pool, member.ID, localProject)
 
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	var oauthService api.OAuthService
+	if options.oauth {
+		oauthService = oauth.NewService(storagepostgres.NewOAuthRepository(pool), oauth.Options{Issuer: "http://" + listener.Addr().String()})
+	}
+	var notificationService api.NotificationService
+	if options.notifyAllowPrivate {
+		notificationService = notify.NewService(storagepostgres.NewNotificationChannelRepository(pool),
+			notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: true}), notify.ServiceOptions{AllowPrivateNetworks: true})
+	}
 	handler := New(Dependencies{
+		OAuthService:         oauthService,
+		NotificationService:  notificationService,
 		Database:             pool,
 		AuthService:          authService,
 		UserAdminService:     auth.NewAdministration(authRepositories.Users, authRepositories.Sessions, auth.ServiceOptions{}),
@@ -249,10 +279,13 @@ func startServerForMemberOfWebOnly(t *testing.T) (*httptest.Server, *memberFixtu
 	})
 	// The server is the fixture's own resource, so it closes it: a t.Fatalf
 	// in signIn below happens before any caller could defer a Close of its own.
-	server := httptest.NewServer(handler)
+	server := &httptest.Server{Listener: listener, Config: &http.Server{Handler: handler}}
+	server.Start()
 	t.Cleanup(server.Close)
 
 	return server, &memberFixture{
+		pool:               pool,
+		memberID:           member.ID,
 		cookie:             signIn(t, server, "member@example.com", memberPassword),
 		localIssue:         localIssue,
 		foreignIssue:       foreignIssue,

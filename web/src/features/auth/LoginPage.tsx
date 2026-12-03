@@ -59,7 +59,10 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [providers, setProviders] = useState<AuthProviders | null>(null);
 
-  const destination = safeNextPath(searchParams.get("next")) ?? DEFAULT_LANDING;
+  const requestedNext = safeNextPath(searchParams.get("next"));
+  const destination = requestedNext ?? DEFAULT_LANDING;
+  const ssoStart =
+    requestedNext === null ? "/api/v1/auth/sso/start" : `/api/v1/auth/sso/start?next=${encodeURIComponent(requestedNext)}`;
 
   // A failed request must leave `providers` at null rather than some partial
   // or error state: null already means "render no SSO control", which is the
@@ -169,7 +172,7 @@ export function LoginPage() {
           <>
             <div className="text-muted-foreground my-6 text-center text-xs">or</div>
             <Button asChild variant="outline" className="w-full">
-              <a href="/api/v1/auth/sso/start">
+              <a href={ssoStart}>
                 {providers.sso.provider === "zitadel" && <ZitadelLogo />}
                 Sign in with {ssoProviderName(providers.sso.provider)}
               </a>

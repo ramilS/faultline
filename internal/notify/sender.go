@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const (
@@ -45,7 +47,7 @@ func (e *SendError) Error() string { return e.Message }
 type SenderOptions struct {
 	// AllowPrivateNetworks lets webhooks and Telegram proxies reach private
 	// ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10). Loopback and
-	// link-local stay refused regardless; see allowedAddress.
+	// link-local stay refused regardless; see netguard.AllowedAddress.
 	AllowPrivateNetworks bool
 	// Client replaces both the Telegram and the guarded webhook client. Only
 	// tests set it, to reach an httptest server on loopback.
@@ -67,13 +69,13 @@ func NewSender(options SenderOptions) *Sender {
 	sender := &Sender{
 		telegramClient: options.Client,
 		webhookClient:  options.Client,
-		proxyTransport: func() *http.Transport { return guardedTransport(options.AllowPrivateNetworks) },
+		proxyTransport: func() *http.Transport { return netguard.Transport(options.AllowPrivateNetworks) },
 		telegramAPI:    options.TelegramAPI,
 		now:            options.Now,
 	}
 	if options.Client == nil {
-		sender.telegramClient = newClient(http.DefaultTransport)
-		sender.webhookClient = newClient(guardedTransport(options.AllowPrivateNetworks))
+		sender.telegramClient = netguard.NewClient(http.DefaultTransport, sendTimeout)
+		sender.webhookClient = netguard.NewClient(netguard.Transport(options.AllowPrivateNetworks), sendTimeout)
 	}
 	if sender.telegramAPI == "" {
 		sender.telegramAPI = defaultTelegramAPI
@@ -161,7 +163,7 @@ func (s *Sender) telegramClientFor(proxy string) (*http.Client, error) {
 	transport := s.proxyTransport()
 	transport.Proxy = http.ProxyURL(proxyURL)
 	transport.DisableKeepAlives = true
-	return newClient(transport), nil
+	return netguard.NewClient(transport, sendTimeout), nil
 }
 
 func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) error {
@@ -229,7 +231,7 @@ func transportError(prefix string, err error) *SendError {
 	if urlError, ok := errors.AsType[*url.Error](err); ok {
 		err = urlError.Err
 	}
-	if refused, ok := errors.AsType[*refusedDestinationError](err); ok {
+	if refused, ok := errors.AsType[*netguard.RefusedDestinationError](err); ok {
 		return &SendError{Message: prefix + ": " + refused.Error(), Permanent: true}
 	}
 	return &SendError{Message: prefix + ": " + truncate(err.Error(), maxErrorRunes)}

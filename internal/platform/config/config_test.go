@@ -454,6 +454,40 @@ func TestLoadPublicURL(t *testing.T) {
 	}
 }
 
+func TestLoadDerivesOAuthFromThePublicURL(t *testing.T) {
+	cases := map[string]struct {
+		value      string
+		wantIssuer string
+		wantReason string
+	}{
+		"https root":               {"https://faultline.example/", "https://faultline.example", ""},
+		"http on loopback":         {"http://127.0.0.1:8080", "http://127.0.0.1:8080", ""},
+		"http on localhost":        {"http://localhost:8080", "http://localhost:8080", ""},
+		"http on ipv6 loopback":    {"http://[::1]:8080", "http://[::1]:8080", ""},
+		"unset":                    {"", "", "FAULTLINE_PUBLIC_URL is not set"},
+		"a path":                   {"https://example.com/faultline", "", "FAULTLINE_PUBLIC_URL has a path, query or credentials; MCP OAuth needs Faultline at the root of its host"},
+		"plain http on a hostname": {"http://faultline.internal", "", "FAULTLINE_PUBLIC_URL is plain http on a non-loopback host; MCP OAuth needs https"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_PUBLIC_URL", testCase.value)
+
+			got, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if got.OAuth.Issuer != testCase.wantIssuer || got.OAuth.DisabledReason != testCase.wantReason {
+				t.Fatalf("OAuth = %+v, want issuer %q reason %q", got.OAuth, testCase.wantIssuer, testCase.wantReason)
+			}
+			if got.OAuth.Enabled() != (testCase.wantIssuer != "") {
+				t.Fatalf("Enabled() = %v", got.OAuth.Enabled())
+			}
+		})
+	}
+}
+
 func TestLoadNotifyAllowPrivate(t *testing.T) {
 	cases := map[string]struct {
 		value   string

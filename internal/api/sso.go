@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/ramilS/faultline/internal/auth"
@@ -21,6 +23,7 @@ const (
 	ssoStatePath       = "/api/v1/auth/sso"
 	ssoStateMaxAge     = 600
 	ssoRandomBytes     = 32
+	maxNextPathLength  = 512
 
 	// ssoExchangeTimeout bounds the callback's outbound token exchange.
 	// Callback is the only unauthenticated route that blocks on egress, and
@@ -86,6 +89,7 @@ type flowState struct {
 	State    string `json:"state"`
 	Nonce    string `json:"nonce"`
 	Verifier string `json:"verifier"`
+	Next     string `json:"next,omitempty"`
 }
 
 // Start begins a sign-in attempt: it mints fresh state, nonce and PKCE
@@ -99,6 +103,7 @@ func (h *SSOHandler) Start(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
+	flow.Next = safeNextPath(r.URL.Query().Get("next"))
 	encoded, err := json.Marshal(flow)
 	if err != nil {
 		h.reportError(fmt.Errorf("sso start: %w", err))
@@ -197,7 +202,31 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setSessionCookie(w, token, sessionCookieMaxAge(auth.SSOSessionLifetime), h.cookieSecure)
-	http.Redirect(w, r, "/", http.StatusFound)
+	destination := "/"
+	if next := safeNextPath(flow.Next); next != "" {
+		destination = next
+	}
+	http.Redirect(w, r, destination, http.StatusFound)
+}
+
+// safeNextPath mirrors web/src/lib/nextPath.ts: it returns raw when it is a
+// same-origin absolute path and "" otherwise.
+func safeNextPath(raw string) string {
+	if raw == "" || len(raw) > maxNextPathLength {
+		return ""
+	}
+	for index := range len(raw) {
+		if raw[index] < 0x20 || raw[index] == 0x7f {
+			return ""
+		}
+	}
+	for _, candidate := range []string{raw, path.Clean(raw)} {
+		normalised := strings.ReplaceAll(candidate, "\\", "/")
+		if !strings.HasPrefix(normalised, "/") || strings.HasPrefix(normalised, "//") {
+			return ""
+		}
+	}
+	return raw
 }
 
 func (h *SSOHandler) Provider() string { return h.provider.Name() }

@@ -1,9 +1,13 @@
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+
+import { fetchAuthProviders } from "@/api";
 
 import { PageHeader } from "@/components/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiTokensSection } from "@/features/account/ApiTokensSection";
 import { ConnectAssistant } from "@/features/account/ConnectAssistant";
+import { ConnectedAppsSection } from "@/features/account/ConnectedAppsSection";
 import { ChangePasswordForm } from "@/features/account/ChangePasswordForm";
 import { SessionsSection } from "@/features/account/SessionsSection";
 import { useSession } from "@/features/auth/SessionProvider";
@@ -19,12 +23,27 @@ function isAccountTab(value: string | null): value is AccountTab {
   return ACCOUNT_TABS.some((tab) => tab === value);
 }
 
+function useMcpOAuthEnabled(): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchAuthProviders()
+      .then((providers) => active && setEnabled(providers.mcp_oauth?.enabled === true))
+      .catch(() => active && setEnabled(false));
+    return () => {
+      active = false;
+    };
+  }, []);
+  return enabled;
+}
+
 export function AccountPage() {
   const { session } = useSession();
   useDocumentTitle("Account");
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const activeTab: AccountTab = isAccountTab(requestedTab) ? requestedTab : "profile";
+  const oauthEnabled = useMcpOAuthEnabled();
 
   if (session.state !== "authenticated") {
     // AccountPage only ever renders inside RequireSession, so this is
@@ -108,11 +127,23 @@ export function AccountPage() {
             <ApiTokensSection />
           </section>
 
+          {oauthEnabled && (
+            <section className="space-y-3" aria-labelledby="connected-apps-heading">
+              <h2 id="connected-apps-heading" className="text-sm font-medium">
+                Connected apps
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                Apps you approved in the browser. They read issues as you until you disconnect them.
+              </p>
+              <ConnectedAppsSection />
+            </section>
+          )}
+
           <section className="space-y-3" aria-labelledby="connect-assistant-heading">
             <h2 id="connect-assistant-heading" className="text-sm font-medium">
               Connect an AI assistant
             </h2>
-            <ConnectAssistant />
+            <ConnectAssistant oauthEnabled={oauthEnabled} />
           </section>
         </TabsContent>
       </Tabs>

@@ -15,6 +15,7 @@ import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectsProvider } from "@/features/projects/ProjectsProvider";
 import { ArtifactTokensPage } from "@/features/settings/ArtifactTokensPage";
 import { ArtifactsPage } from "@/features/artifacts/ArtifactsPage";
+import { ConsentPage } from "@/features/oauth/ConsentPage";
 import { DataScrubbingPage } from "@/features/settings/DataScrubbingPage";
 import { GlobalDataScrubbingPage } from "@/features/settings/GlobalDataScrubbingPage";
 import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
@@ -25,7 +26,7 @@ import { ProjectSettingsLayout } from "@/features/settings/ProjectSettingsLayout
 import { UsersPage } from "@/features/users/UsersPage";
 
 /**
- * `/login` is the only unguarded route. Everything else renders inside
+ * `/login` and `/oauth/authorize` are the unguarded routes. Everything else renders inside
  * `RequireSession` and the shell.
  *
  * Filters live in the query string rather than component state, so a filtered
@@ -37,6 +38,7 @@ export function AppRouter() {
       <ScrollToTop />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/oauth/authorize" element={<ConsentPage />} />
         <Route
           element={
             <RequireSession>

@@ -561,6 +561,7 @@ export interface Credentials {
 // decide whether to render the button and how to label it.
 export interface AuthProviders {
   sso: { enabled: boolean; provider?: string };
+  mcp_oauth?: { enabled: boolean };
 }
 
 // Standalone rather than a FaultlineApi method: it is called before sign-in,
@@ -568,6 +569,35 @@ export interface AuthProviders {
 // global fetch like the rest of this module's request() calls do.
 export async function fetchAuthProviders(): Promise<AuthProviders> {
   return request<AuthProviders>(fetch, "/api/v1/auth/providers", { method: "GET" });
+}
+
+export async function startOAuthRequest(query: string): Promise<string> {
+  const body = await request<{ rid: string }>(fetch, oauthRequestsPath, { method: "POST", json: { query } });
+  return body.rid;
+}
+
+export interface OAuthConsent {
+  client_name: string;
+  client_host: string | null;
+  verified: boolean;
+  redirect_host: string;
+  redirect_host_differs: boolean;
+  loopback_redirect: boolean;
+}
+
+export interface OAuthRequestState {
+  consent?: OAuthConsent;
+  refusal?: { message: string };
+  redirect?: string;
+}
+
+export interface ConnectedApp {
+  id: number;
+  client_name: string;
+  client_host: string | null;
+  verified: boolean;
+  created_at: string;
+  last_used_at: string | null;
 }
 
 // Group is the /api/v1/groups list shape: metadata plus counts. An empty
@@ -661,6 +691,10 @@ export interface FaultlineApi {
   listApiTokens(): Promise<ApiToken[]>;
   createApiToken(name: string, expiresInDays: number | null): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
+  describeOAuthRequest(rid: string): Promise<OAuthRequestState>;
+  decideOAuthRequest(rid: string, approve: boolean): Promise<OAuthRequestState>;
+  listConnectedApps(): Promise<ConnectedApp[]>;
+  revokeConnectedApp(id: number): Promise<void>;
   listGroups(): Promise<Group[]>;
   getGroup(id: number): Promise<GroupDetail>;
   createGroup(input: CreateGroupInput): Promise<Group>;
@@ -953,6 +987,20 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     revokeApiToken: async (id) => {
       await request<void>(fetchImpl, `${apiTokensPath}/${id}/revoke`, { method: "POST", expectNoContent: true });
     },
+    describeOAuthRequest: async (rid) =>
+      request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}`, { method: "GET" }),
+    decideOAuthRequest: async (rid, approve) =>
+      request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}/decision`, {
+        method: "POST",
+        json: { approve }
+      }),
+    listConnectedApps: async () => {
+      const body = await request<{ grants: ConnectedApp[] }>(fetchImpl, connectedAppsPath, { method: "GET" });
+      return body.grants;
+    },
+    revokeConnectedApp: async (id) => {
+      await request<void>(fetchImpl, `${connectedAppsPath}/${id}/revoke`, { method: "POST", expectNoContent: true });
+    },
     listGroups: async () => {
       const body = await request<{ groups: Group[] }>(fetchImpl, groupsPath, { method: "GET" });
       return body.groups;
@@ -1041,6 +1089,8 @@ async function errorMessage(response: Response): Promise<string> {
 const usersPath = "/api/v1/users";
 const sessionsPath = "/api/v1/auth/sessions";
 const apiTokensPath = "/api/v1/auth/tokens";
+const oauthRequestsPath = "/api/v1/oauth/requests";
+const connectedAppsPath = "/api/v1/oauth/grants";
 const globalScrubbingPath = "/api/v1/settings/data-scrubbing";
 const groupsPath = "/api/v1/groups";
 

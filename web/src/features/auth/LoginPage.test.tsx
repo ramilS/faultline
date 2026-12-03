@@ -37,9 +37,9 @@ import { LoginPage } from "./LoginPage";
 
 const mockedFetchAuthProviders = vi.mocked(fetchAuthProviders);
 
-function renderLoginPage() {
+function renderLoginPage(entry = "/login") {
   return render(
-    <MemoryRouter initialEntries={["/login"]}>
+    <MemoryRouter initialEntries={[entry]}>
       <SessionProvider>
         <LoginPage />
       </SessionProvider>
@@ -71,6 +71,17 @@ describe("LoginPage", () => {
 
     const link = await screen.findByRole("link", { name: label });
     expect(link.getAttribute("href")).toBe("/api/v1/auth/sso/start");
+  });
+
+  it.each([
+    ["/oauth/authorize?rid=abc", "/api/v1/auth/sso/start?next=%2Foauth%2Fauthorize%3Frid%3Dabc"],
+    ["//evil.example", "/api/v1/auth/sso/start"]
+  ])("carries a safe next path %s through SSO", async (next, href) => {
+    mockProviders({ sso: { enabled: true, provider: "zitadel" } });
+    renderLoginPage(`/login?next=${encodeURIComponent(next)}`);
+
+    const link = await screen.findByRole("link", { name: "Sign in with Zitadel" });
+    expect(link.getAttribute("href")).toBe(href);
   });
 
   it.each([

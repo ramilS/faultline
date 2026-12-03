@@ -97,7 +97,7 @@ func ssoRoutes(dependencies Dependencies) []route {
 	routes := []route{{
 		pattern: "GET /api/v1/auth/providers",
 		gate:    gatePublic,
-		handler: api.NewProvidersHandler(ssoProvider),
+		handler: api.NewProvidersHandler(ssoProvider, dependencies.OAuthService != nil),
 	}}
 	if dependencies.SSOHandler == nil {
 		return routes
@@ -151,14 +151,44 @@ func mcpRoutes(dependencies Dependencies) []route {
 	if dependencies.APITokenService == nil {
 		return nil
 	}
+	var oauthTokens api.MCPOAuth
+	if dependencies.OAuthService != nil {
+		oauthTokens = dependencies.OAuthService
+	}
 	handler := api.NewMCPHandler(api.MCPDependencies{
 		Tokens:   dependencies.APITokenService,
+		OAuth:    oauthTokens,
 		Scopes:   dependencies.ScopeResolver,
 		Issues:   dependencies.IssueService,
 		Projects: dependencies.ProjectService,
 	}, api.Options{ReportError: dependencies.ReportError})
 	return []route{
 		{pattern: "/mcp", gate: gatePublic, handler: handler},
+	}
+}
+
+func oauthRoutes(dependencies Dependencies) []route {
+	if dependencies.OAuthService == nil {
+		off := http.HandlerFunc(api.OAuthNotEnabled)
+		return []route{
+			{pattern: api.ProtectedResourceMetadataPath, gate: gatePublic, handler: off},
+			{pattern: api.AuthorizationServerMetadataPath, gate: gatePublic, handler: off},
+			{pattern: api.OAuthTokenPath, gate: gatePublic, handler: off},
+			{pattern: api.OAuthRegisterPath, gate: gatePublic, handler: off},
+			{pattern: "/api/v1/oauth/", gate: gatePublic, handler: off},
+		}
+	}
+	handler := api.NewOAuthHandler(dependencies.OAuthService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: api.ProtectedResourceMetadataPath, gate: gatePublic, handler: handler.ProtectedResourceMetadata()},
+		{pattern: api.AuthorizationServerMetadataPath, gate: gatePublic, handler: http.HandlerFunc(handler.AuthorizationServerMetadata)},
+		{pattern: api.OAuthTokenPath, gate: gatePublic, handler: http.HandlerFunc(handler.Token)},
+		{pattern: api.OAuthRegisterPath, gate: gatePublic, handler: http.HandlerFunc(handler.Register)},
+		{pattern: "POST /api/v1/oauth/requests", gate: gatePublic, handler: http.HandlerFunc(handler.StartRequest)},
+		{pattern: "GET /api/v1/oauth/requests/{rid}", gate: gateSession, handler: http.HandlerFunc(handler.DescribeRequest)},
+		{pattern: "POST /api/v1/oauth/requests/{rid}/decision", gate: gateSession, handler: http.HandlerFunc(handler.Decide)},
+		{pattern: "GET /api/v1/oauth/grants", gate: gateSession, handler: http.HandlerFunc(handler.ListGrants)},
+		{pattern: "POST /api/v1/oauth/grants/{id}/revoke", gate: gateSession, handler: http.HandlerFunc(handler.RevokeGrant)},
 	}
 }
 

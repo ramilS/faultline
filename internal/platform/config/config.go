@@ -126,6 +126,7 @@ type Config struct {
 	// outside caller cannot, so an owner-supplied URL must not open that by
 	// default.
 	NotifyAllowPrivate bool
+	OAuth              OAuthConfig
 	Database           DatabaseConfig
 	Durability         DurabilityConfig
 	SSO                SSOConfig
@@ -248,6 +249,7 @@ func Load() (Config, error) {
 		CookieSecure:       cookieSecure,
 		PublicURL:          publicURL,
 		NotifyAllowPrivate: notifyAllowPrivate,
+		OAuth:              oauthFor(publicURL),
 		Database: DatabaseConfig{
 			URL:                databaseURL,
 			MaxConns:           maxConns,
@@ -280,10 +282,40 @@ func loadPublicURL() (string, error) {
 		return "", nil
 	}
 	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+	if err != nil || (parsed.Scheme != schemeHTTPS && parsed.Scheme != "http") || parsed.Host == "" {
 		return "", fmt.Errorf("FAULTLINE_PUBLIC_URL must be an absolute http or https URL")
 	}
 	return raw, nil
+}
+
+const schemeHTTPS = "https"
+
+type OAuthConfig struct {
+	Issuer         string
+	DisabledReason string
+}
+
+func (c OAuthConfig) Enabled() bool { return c.Issuer != "" }
+
+func oauthFor(publicURL string) OAuthConfig {
+	if publicURL == "" {
+		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is not set"}
+	}
+	parsed, err := url.Parse(publicURL)
+	if err != nil {
+		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is not a valid URL"}
+	}
+	if parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
+		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL has a path, query or credentials; MCP OAuth needs Faultline at the root of its host"}
+	}
+	if parsed.Scheme != schemeHTTPS && !isLoopbackHost(parsed.Hostname()) {
+		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is plain http on a non-loopback host; MCP OAuth needs https"}
+	}
+	return OAuthConfig{Issuer: parsed.Scheme + "://" + parsed.Host}
+}
+
+func isLoopbackHost(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 // loadSSO reads optional OIDC settings from the environment. It returns a

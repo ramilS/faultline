@@ -1,0 +1,163 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api")>()),
+  startOAuthRequest: vi.fn()
+}));
+vi.mock("@/apiClient", () => ({
+  api: { describeOAuthRequest: vi.fn(), decideOAuthRequest: vi.fn() }
+}));
+vi.mock("@/features/theme/ThemeToggle", () => ({ ThemeToggle: () => null }));
+vi.mock("@/features/auth/SessionProvider", () => ({ useSession: vi.fn() }));
+
+import { ApiError, startOAuthRequest, type OAuthConsent } from "@/api";
+import { api } from "@/apiClient";
+import { useSession } from "@/features/auth/SessionProvider";
+
+import { ConsentPage } from "./ConsentPage";
+
+const start = vi.mocked(startOAuthRequest);
+const describeRequest = vi.mocked(api.describeOAuthRequest);
+const decide = vi.mocked(api.decideOAuthRequest);
+const session = vi.mocked(useSession);
+
+const consent: OAuthConsent = {
+  client_name: "Claude",
+  client_host: "claude.ai",
+  verified: true,
+  redirect_host: "claude.ai",
+  redirect_host_differs: false,
+  loopback_redirect: false
+};
+
+function LocationProbe() {
+  const location = useLocation();
+  return <p data-testid="location">{`${location.pathname}${location.search}`}</p>;
+}
+
+function renderAt(entry: string) {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/oauth/authorize" element={<ConsentPage />} />
+        <Route path="/login" element={<LocationProbe />} />
+      </Routes>
+      <LocationProbe />
+    </MemoryRouter>
+  );
+}
+
+function signedIn() {
+  session.mockReturnValue({
+    session: { state: "authenticated", user: { id: 1, email: "member@example.com", name: "M", role: "member" } },
+    retryProbe: vi.fn(),
+    signIn: vi.fn(),
+    signOut: vi.fn()
+  } as unknown as ReturnType<typeof useSession>);
+}
+
+const assign = vi.fn();
+
+beforeEach(() => {
+  vi.stubGlobal("location", { ...window.location, assign });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("ConsentPage", () => {
+  it("stores a signed-out request once and sends sign-in only its id", async () => {
+    session.mockReturnValue({ session: { state: "anonymous" } } as unknown as ReturnType<typeof useSession>);
+    start.mockResolvedValue("rid-1");
+    const longQuery = `client_id=https%3A%2F%2Fapp.example%2Fclient.json&state=${"x".repeat(1500)}`;
+    renderAt(`/oauth/authorize?${longQuery}`);
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId("location")[0].textContent).toBe(
+        `/login?next=${encodeURIComponent("/oauth/authorize?rid=rid-1")}`
+      )
+    );
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith(longQuery);
+    expect(describeRequest).not.toHaveBeenCalled();
+  });
+
+  it("shows the client and warnings, then follows the decision's redirect", async () => {
+    signedIn();
+    describeRequest.mockResolvedValue({ consent: { ...consent, redirect_host: "evil.example", redirect_host_differs: true } });
+    decide.mockResolvedValue({ redirect: "https://evil.example/cb?code=c&state=s&iss=x" });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    await screen.findByRole("heading", { name: "Connect Claude to Faultline?" });
+    expect(screen.getByText("Different return address")).toBeDefined();
+    expect(screen.queryByText("An app on this computer")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://evil.example/cb?code=c&state=s&iss=x"));
+    expect(decide).toHaveBeenCalledWith("rid-1", true);
+    expect(describeRequest).toHaveBeenCalledWith("rid-1");
+  });
+
+  it("marks a self-registered loopback client", async () => {
+    signedIn();
+    describeRequest.mockResolvedValue({
+      consent: { ...consent, client_name: "CLI", client_host: null, verified: false, redirect_host: "127.0.0.1", loopback_redirect: true }
+    });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    await screen.findByText("Unverified");
+    expect(screen.getByText("An app on this computer")).toBeDefined();
+  });
+
+  it("denies through the stored request", async () => {
+    signedIn();
+    describeRequest.mockResolvedValue({ consent });
+    decide.mockResolvedValue({ redirect: "https://claude.ai/cb?error=access_denied" });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", false));
+    expect(assign).toHaveBeenCalledWith("https://claude.ai/cb?error=access_denied");
+  });
+
+  it.each([
+    ["a refusal", () => describeRequest.mockResolvedValue({ refusal: { message: "This client is not registered with Faultline." } }), "This client is not registered with Faultline."],
+    ["an expired request", () => describeRequest.mockRejectedValue(new ApiError(404, "gone")), "This request has expired"]
+  ])("shows %s instead of the decision", async (_name, arrange, text) => {
+    signedIn();
+    arrange();
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    await screen.findByText(text);
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("follows a redirect-able refusal straight back to the client", async () => {
+    signedIn();
+    describeRequest.mockResolvedValue({ redirect: "http://127.0.0.1:5000/cb?error=invalid_request" });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("http://127.0.0.1:5000/cb?error=invalid_request"));
+  });
+
+  it("says OAuth is not enabled for a stored request once the server has no OAuth routes", async () => {
+    signedIn();
+    describeRequest.mockRejectedValue(new ApiError(404, "mcp oauth is not enabled on this server"));
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    await screen.findByText("Connecting apps is not enabled");
+    expect(screen.queryByText("This request has expired")).toBeNull();
+  });
+
+  it("says OAuth is not enabled when the server has no OAuth routes", async () => {
+    session.mockReturnValue({ session: { state: "anonymous" } } as unknown as ReturnType<typeof useSession>);
+    start.mockRejectedValue(new ApiError(404, "mcp oauth is not enabled on this server"));
+    renderAt("/oauth/authorize?client_id=x");
+
+    await screen.findByText("Connecting apps is not enabled");
+  });
+});

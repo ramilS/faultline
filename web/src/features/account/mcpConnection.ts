@@ -2,6 +2,10 @@ export function mcpEndpoint(origin: string): string {
   return `${origin}/mcp`;
 }
 
+export function claudeCodeOAuthCommand(origin: string): string {
+  return `claude mcp add --transport http faultline ${mcpEndpoint(origin)}`;
+}
+
 export function claudeCodeCommand(origin: string, token: string): string {
   return `claude mcp add --transport http faultline ${mcpEndpoint(origin)} --header "Authorization: Bearer ${token}"`;
 }
