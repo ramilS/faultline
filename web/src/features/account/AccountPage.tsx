@@ -1,5 +1,8 @@
+import { useState } from "react";
+
 import { PageHeader } from "@/components/PageHeader";
 import { ChangePasswordForm } from "@/features/account/ChangePasswordForm";
+import { SessionsSection } from "@/features/account/SessionsSection";
 import { useSession } from "@/features/auth/SessionProvider";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 
@@ -8,7 +11,8 @@ const MEMBER_ROLE_EXPLANATION =
 
 /**
  * Every signed-in user's own account screen: read-only identity, the role
- * and what it permits, and self-service password change. Reachable by both
+ * and what it permits, self-service password change, and the account's
+ * sessions. Reachable by both
  * roles (`globalNavItems`) and carries no owner-only control to hide — the
  * "hide or explain" rule for owner-only screens is satisfied here by stating, for a member, what
  * the role does and does not permit, which is what makes the *absence* of
@@ -17,6 +21,7 @@ const MEMBER_ROLE_EXPLANATION =
 export function AccountPage() {
   const { session } = useSession();
   useDocumentTitle("Account");
+  const [passwordChanges, setPasswordChanges] = useState(0);
 
   if (session.state !== "authenticated") {
     // AccountPage only ever renders inside RequireSession, so this is
@@ -61,7 +66,17 @@ export function AccountPage() {
           <p className="text-muted-foreground text-sm">
             Changing your password signs you out everywhere else. This session stays open.
           </p>
-          <ChangePasswordForm />
+          <ChangePasswordForm onChanged={() => setPasswordChanges((count) => count + 1)} />
+        </section>
+
+        <section className="space-y-3" aria-labelledby="sessions-heading">
+          <h2 id="sessions-heading" className="text-sm font-medium">
+            Sessions
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            Every browser signed in to your account. Signing one out ends it on its next request.
+          </p>
+          <SessionsSection key={passwordChanges} />
         </section>
       </div>
     </>

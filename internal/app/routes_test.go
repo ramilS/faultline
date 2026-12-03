@@ -82,7 +82,7 @@ func (stubSSOService) Exchange(context.Context, string, string, string) (auth.Id
 
 type stubIdentityLoginService struct{}
 
-func (stubIdentityLoginService) LoginWithIdentity(context.Context, string, auth.IdentityClaims) (auth.User, string, error) {
+func (stubIdentityLoginService) LoginWithIdentity(context.Context, string, auth.IdentityClaims, auth.SessionClient) (auth.User, string, error) {
 	return auth.User{}, "", nil
 }
 

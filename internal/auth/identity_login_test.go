@@ -76,7 +76,7 @@ func TestLoginWithIdentityProvisionsMemberOnFirstSignIn(t *testing.T) {
 	sessions := &fakeSessions{}
 	service := newIdentityService(users, identities, sessions)
 
-	user, token, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims)
+	user, token, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -104,7 +104,7 @@ func TestLoginWithIdentitySecondSignInCreatesNoAccount(t *testing.T) {
 	identities := &fakeIdentities{bySubject: map[string]User{"sub-1": {ID: 7, Email: "person@example.com"}}}
 	service := newIdentityService(&fakeUsers{findErr: ErrNotFound}, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims)
+	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -121,7 +121,7 @@ func TestLoginWithIdentityLinksExistingAccountByEmail(t *testing.T) {
 	identities := &fakeIdentities{}
 	service := newIdentityService(users, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims)
+	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -153,7 +153,7 @@ func TestLoginWithIdentityRefusesToLinkAnOwnerAccount(t *testing.T) {
 		ReportError: func(err error) { reported = append(reported, err) },
 	})
 
-	_, token, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims)
+	_, token, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
 	if !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("LoginWithIdentity() error = %v, want ErrInvalidCredentials", err)
 	}
@@ -179,7 +179,7 @@ func TestLoginWithIdentityRefusesDeactivatedAccount(t *testing.T) {
 	identities := &fakeIdentities{bySubject: map[string]User{"sub-1": {ID: 7, DeactivatedAt: &deactivated}}}
 	service := newIdentityService(&fakeUsers{findErr: ErrNotFound}, identities, &fakeSessions{})
 
-	if _, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("LoginWithIdentity() error = %v, want ErrInvalidCredentials", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestLoginWithIdentityWithoutIdentitiesRepositoryErrors(t *testing.T) {
 		Entropy: bytes.NewReader(bytes.Repeat([]byte{9}, 256)),
 	})
 
-	if _, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims); !errors.Is(err, ErrSSONotConfigured) {
+	if _, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{}); !errors.Is(err, ErrSSONotConfigured) {
 		t.Fatalf("LoginWithIdentity() error = %v, want ErrSSONotConfigured", err)
 	}
 }
@@ -208,7 +208,7 @@ func TestLoginWithIdentityResolvesConcurrentLinkConflict(t *testing.T) {
 	}
 	service := newIdentityService(users, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims)
+	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -234,7 +234,7 @@ func TestLoginWithIdentityResolvesConcurrentFirstSignIn(t *testing.T) {
 	}
 	service := newIdentityService(&fakeUsers{findErr: ErrNotFound}, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims)
+	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}

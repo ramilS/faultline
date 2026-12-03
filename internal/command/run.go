@@ -377,6 +377,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		Database:                   database.Pool,
 		AuthService:                authService,
 		UserAdminService:           userAdminService,
+		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
 		ProjectService:             projectService,
 		ArtifactService:            artifactService,
 		ArtifactCatalog:            database.ArtifactCatalog,

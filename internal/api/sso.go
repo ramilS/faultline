@@ -42,7 +42,7 @@ type SSOService interface {
 // IdentityLoginService signs in the account behind a verified identity,
 // provisioning or linking one as needed.
 type IdentityLoginService interface {
-	LoginWithIdentity(ctx context.Context, provider string, claims auth.IdentityClaims) (auth.User, string, error)
+	LoginWithIdentity(ctx context.Context, provider string, claims auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error)
 }
 
 // SSOHandler serves the corporate single sign-on flow.
@@ -176,7 +176,7 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "this account is not allowed to sign in")
 		return
 	}
-	_, token, err := h.logins.LoginWithIdentity(r.Context(), auth.ProviderGoogle, claims)
+	_, token, err := h.logins.LoginWithIdentity(r.Context(), auth.ProviderGoogle, claims, auth.SessionClient{UserAgent: r.UserAgent()})
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		writeError(w, http.StatusForbidden, "this account is not allowed to sign in")
 		return

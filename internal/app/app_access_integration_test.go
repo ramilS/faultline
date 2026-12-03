@@ -264,6 +264,11 @@ func startServerForMemberOfWebOnly(t *testing.T) (*httptest.Server, *memberFixtu
 // resolves for itself.
 func signIn(t *testing.T, server *httptest.Server, email, password string) *http.Cookie {
 	t.Helper()
+	return signInFrom(t, server, email, password, "")
+}
+
+func signInFrom(t *testing.T, server *httptest.Server, email, password, userAgent string) *http.Cookie {
+	t.Helper()
 	body := strings.NewReader(`{"email":"` + email + `","password":"` + password + `"}`)
 	request, err := http.NewRequest(http.MethodPost, server.URL+"/api/v1/auth/login", body)
 	if err != nil {
@@ -271,6 +276,9 @@ func signIn(t *testing.T, server *httptest.Server, email, password string) *http
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", server.URL)
+	if userAgent != "" {
+		request.Header.Set("User-Agent", userAgent)
+	}
 	response, err := server.Client().Do(request)
 	if err != nil {
 		t.Fatalf("login: %v", err)

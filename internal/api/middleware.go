@@ -14,7 +14,7 @@ import (
 
 type userContextKey struct{}
 
-type sessionTokenHashContextKey struct{}
+type sessionContextKey struct{}
 
 func ContextWithUser(ctx context.Context, user auth.User) context.Context {
 	return context.WithValue(ctx, userContextKey{}, user)
@@ -25,20 +25,13 @@ func UserFromContext(ctx context.Context) (auth.User, bool) {
 	return user, ok
 }
 
-// ContextWithSessionTokenHash carries the identifier of the session a request
-// authenticated with — the value the sessions table stores in token_hash,
-// read back from the row by AuthService.Authenticate rather than re-derived
-// from the cookie here. A handler that revokes a user's sessions while
-// sparing the acting one (UserHandler.ChangeOwnPassword) needs to name that
-// session; nothing else does. It is a one-way hash of the token, never the
-// bearer token itself, so it cannot be replayed as a credential.
-func ContextWithSessionTokenHash(ctx context.Context, hash [32]byte) context.Context {
-	return context.WithValue(ctx, sessionTokenHashContextKey{}, hash)
+func ContextWithSession(ctx context.Context, session auth.Session) context.Context {
+	return context.WithValue(ctx, sessionContextKey{}, session)
 }
 
-func SessionTokenHashFromContext(ctx context.Context) ([32]byte, bool) {
-	hash, ok := ctx.Value(sessionTokenHashContextKey{}).([32]byte)
-	return hash, ok
+func SessionFromContext(ctx context.Context) (auth.Session, bool) {
+	session, ok := ctx.Value(sessionContextKey{}).(auth.Session)
+	return session, ok
 }
 
 func (h *AuthHandler) RequireSession(next http.Handler) http.Handler {
@@ -72,7 +65,7 @@ func (h *AuthHandler) RequireSession(next http.Handler) http.Handler {
 			return
 		}
 		ctx := access.ContextWithScope(
-			ContextWithSessionTokenHash(ContextWithUser(r.Context(), user), session.TokenHash),
+			ContextWithSession(ContextWithUser(r.Context(), user), session),
 			scope,
 		)
 		next.ServeHTTP(w, r.WithContext(ctx))

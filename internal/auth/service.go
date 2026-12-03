@@ -170,7 +170,7 @@ func validateEmail(email string) error {
 	return nil
 }
 
-func (s *Service) Login(ctx context.Context, email, password string) (User, string, error) {
+func (s *Service) Login(ctx context.Context, email, password string, client SessionClient) (User, string, error) {
 	user, err := s.users.FindByEmail(ctx, NormalizeEmail(email))
 	passwordHash := user.PasswordHash
 	unknownUser := false
@@ -199,7 +199,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (User, stri
 		return User{}, "", ErrInvalidCredentials
 	}
 
-	token, err := s.issueSession(ctx, user, SessionLifetime)
+	token, err := s.issueSession(ctx, user, SessionLifetime, client)
 	if err != nil {
 		return User{}, "", err
 	}
@@ -213,7 +213,7 @@ func (s *Service) verifyLoginPassword(passwordHash, password string) (bool, erro
 // LoginWithIdentity signs in the account behind an identity-provider subject,
 // creating it on first sign-in. The caller has already applied the domain
 // policy: this method trusts claims and does not re-check them.
-func (s *Service) LoginWithIdentity(ctx context.Context, provider string, claims IdentityClaims) (User, string, error) {
+func (s *Service) LoginWithIdentity(ctx context.Context, provider string, claims IdentityClaims, client SessionClient) (User, string, error) {
 	if s.identities == nil {
 		return User{}, "", ErrSSONotConfigured
 	}
@@ -224,7 +224,7 @@ func (s *Service) LoginWithIdentity(ctx context.Context, provider string, claims
 	if !user.IsActive() {
 		return User{}, "", ErrInvalidCredentials
 	}
-	token, err := s.issueSession(ctx, user, SSOSessionLifetime)
+	token, err := s.issueSession(ctx, user, SSOSessionLifetime, client)
 	if err != nil {
 		return User{}, "", err
 	}
@@ -310,8 +310,9 @@ func identityName(claims IdentityClaims) string {
 
 // issueSession mints a new session token for user, valid for lifetime. Both
 // the password and SSO login paths call this; only the lifetime differs.
-func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Duration) (string, error) {
+func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Duration, client SessionClient) (string, error) {
 	now := s.clock.Now()
+	userAgent := client.storedUserAgent()
 	for range sessionCreationAttempts {
 		rawToken := make([]byte, sessionTokenBytes)
 		if _, err := io.ReadFull(s.entropy, rawToken); err != nil {
@@ -324,6 +325,7 @@ func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Dur
 			CreatedAt:  now,
 			ExpiresAt:  now.Add(lifetime),
 			LastSeenAt: now,
+			UserAgent:  userAgent,
 		}
 		if err := s.sessions.Create(ctx, session); err != nil {
 			if errors.Is(err, ErrConflict) {

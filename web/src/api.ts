@@ -502,6 +502,15 @@ export interface ManagedUser {
   created_at: string;
 }
 
+export interface AccountSession {
+  id: number;
+  user_agent: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
 // AssignableUser mirrors the server's deliberately narrow
 // /users/assignable shape. It must never gain `role` or `deactivated_at`:
 // those are administrative facts a member must not learn about every user,
@@ -630,6 +639,9 @@ export interface FaultlineApi {
   patchUser(id: number, changes: UserChanges): Promise<ManagedUser>;
   setUserPassword(id: number, password: string): Promise<void>;
   changeOwnPassword(currentPassword: string, newPassword: string): Promise<void>;
+  listSessions(): Promise<AccountSession[]>;
+  revokeSession(id: number): Promise<void>;
+  revokeOtherSessions(): Promise<void>;
   listGroups(): Promise<Group[]>;
   getGroup(id: number): Promise<GroupDetail>;
   createGroup(input: CreateGroupInput): Promise<Group>;
@@ -899,6 +911,16 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
         expectNoContent: true
       });
     },
+    listSessions: async () => {
+      const body = await request<{ sessions: AccountSession[] }>(fetchImpl, sessionsPath, { method: "GET" });
+      return body.sessions;
+    },
+    revokeSession: async (id) => {
+      await request<void>(fetchImpl, `${sessionsPath}/${id}`, { method: "DELETE", expectNoContent: true });
+    },
+    revokeOtherSessions: async () => {
+      await request<void>(fetchImpl, `${sessionsPath}/revoke-others`, { method: "POST", expectNoContent: true });
+    },
     listGroups: async () => {
       const body = await request<{ groups: Group[] }>(fetchImpl, groupsPath, { method: "GET" });
       return body.groups;
@@ -985,6 +1007,7 @@ async function errorMessage(response: Response): Promise<string> {
 }
 
 const usersPath = "/api/v1/users";
+const sessionsPath = "/api/v1/auth/sessions";
 const globalScrubbingPath = "/api/v1/settings/data-scrubbing";
 const groupsPath = "/api/v1/groups";
 

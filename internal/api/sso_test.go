@@ -62,14 +62,16 @@ func (s *stubSSO) Exchange(ctx context.Context, _, _, _ string) (auth.IdentityCl
 }
 
 type stubIdentityLogins struct {
-	user  auth.User
-	token string
-	err   error
-	calls int
+	user   auth.User
+	token  string
+	err    error
+	calls  int
+	client auth.SessionClient
 }
 
-func (s *stubIdentityLogins) LoginWithIdentity(_ context.Context, _ string, _ auth.IdentityClaims) (auth.User, string, error) {
+func (s *stubIdentityLogins) LoginWithIdentity(_ context.Context, _ string, _ auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error) {
 	s.calls++
+	s.client = client
 	return s.user, s.token, s.err
 }
 
@@ -160,11 +162,15 @@ func TestSSOCallbackSignsInAndClearsFlowCookie(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
 	request.AddCookie(cookie)
+	request.Header.Set("User-Agent", "Mozilla/5.0 Safari/605.1")
 	recorder := httptest.NewRecorder()
 	handler.Callback(recorder, request)
 
 	if recorder.Code != http.StatusFound {
 		t.Fatalf("status = %d, want 302", recorder.Code)
+	}
+	if logins.client.UserAgent != "Mozilla/5.0 Safari/605.1" {
+		t.Fatalf("login client = %+v, want the callback request's User-Agent", logins.client)
 	}
 	var session, flow *http.Cookie
 	for _, set := range recorder.Result().Cookies() {

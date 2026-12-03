@@ -48,7 +48,7 @@ type authServiceStub struct {
 	authErr  error
 }
 
-func (*authServiceStub) Login(context.Context, string, string) (auth.User, string, error) {
+func (*authServiceStub) Login(context.Context, string, string, auth.SessionClient) (auth.User, string, error) {
 	return auth.User{}, "", auth.ErrInvalidCredentials
 }
 func (s *authServiceStub) Authenticate(context.Context, string) (auth.Session, auth.User, error) {

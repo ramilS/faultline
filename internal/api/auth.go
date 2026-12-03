@@ -22,7 +22,7 @@ const (
 
 // AuthService is the authentication behavior required by the HTTP layer.
 type AuthService interface {
-	Login(context.Context, string, string) (auth.User, string, error)
+	Login(context.Context, string, string, auth.SessionClient) (auth.User, string, error)
 	Authenticate(context.Context, string) (auth.Session, auth.User, error)
 	Logout(context.Context, string) error
 }
@@ -98,7 +98,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	user, token, err := h.service.Login(r.Context(), input.Email, input.Password)
+	user, token, err := h.service.Login(r.Context(), input.Email, input.Password, auth.SessionClient{UserAgent: r.UserAgent()})
 	if errors.Is(err, auth.ErrAuthenticationBusy) {
 		w.Header().Set("Retry-After", "1")
 		writeError(w, http.StatusTooManyRequests, "authentication temporarily unavailable")

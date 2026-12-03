@@ -196,7 +196,7 @@ func TestServiceLoginCreatesOpaqueSevenDaySession(t *testing.T) {
 	}
 	service := newServiceForTest(users, sessions, bytes.NewReader(tokenBytes), nil)
 
-	user, token, err := service.Login(t.Context(), " ADMIN@example.com ", "correct horse")
+	user, token, err := service.Login(t.Context(), " ADMIN@example.com ", "correct horse", SessionClient{})
 	if err != nil {
 		t.Fatalf("Login() error = %v", err)
 	}
@@ -230,7 +230,7 @@ func TestServiceLoginUsesGenericCredentialsErrorAndDummyHash(t *testing.T) {
 		verifiedHash = hash
 		return false, nil
 	}
-	_, _, err := service.Login(t.Context(), "missing@example.com", "anything")
+	_, _, err := service.Login(t.Context(), "missing@example.com", "anything", SessionClient{})
 	if !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Login() error = %v, want ErrInvalidCredentials", err)
 	}
@@ -241,7 +241,7 @@ func TestServiceLoginUsesGenericCredentialsErrorAndDummyHash(t *testing.T) {
 	users.findErr = nil
 	users.user = User{Email: "admin@example.com", PasswordHash: dummyPasswordHash}
 	service.verifyPassword = func(_, _ string) (bool, error) { return false, errors.New("malformed hash") }
-	_, _, err = service.Login(t.Context(), "admin@example.com", "wrong password")
+	_, _, err = service.Login(t.Context(), "admin@example.com", "wrong password", SessionClient{})
 	if !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Login() malformed hash error = %v, want generic credentials error", err)
 	}
@@ -265,7 +265,7 @@ func TestServiceLoginBoundsPasswordVerificationConcurrency(t *testing.T) {
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {
-			_, _, err := service.Login(t.Context(), "admin@example.com", "password")
+			_, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
 			results <- err
 		}()
 	}
@@ -277,7 +277,7 @@ func TestServiceLoginBoundsPasswordVerificationConcurrency(t *testing.T) {
 		}
 	}
 
-	_, _, err := service.Login(t.Context(), "admin@example.com", "password")
+	_, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
 	if !errors.Is(err, ErrAuthenticationBusy) {
 		t.Fatalf("Login() while saturated error = %v, want ErrAuthenticationBusy", err)
 	}
@@ -294,7 +294,7 @@ func TestServiceLoginBoundsPasswordVerificationConcurrency(t *testing.T) {
 
 	recovered := make(chan error, 1)
 	go func() {
-		_, _, err := service.Login(t.Context(), "admin@example.com", "password")
+		_, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
 		recovered <- err
 	}()
 	select {
@@ -331,7 +331,7 @@ func TestServiceLoginUsesDefaultFourPasswordVerificationSlotsForRealAndDummyUser
 			email = "missing@example.com"
 		}
 		go func() {
-			_, _, err := service.Login(t.Context(), email, "password")
+			_, _, err := service.Login(t.Context(), email, "password", SessionClient{})
 			results <- err
 		}()
 	}
@@ -342,7 +342,7 @@ func TestServiceLoginUsesDefaultFourPasswordVerificationSlotsForRealAndDummyUser
 			t.Fatal("default verification slot was not entered")
 		}
 	}
-	_, _, err := service.Login(t.Context(), "missing@example.com", "password")
+	_, _, err := service.Login(t.Context(), "missing@example.com", "password", SessionClient{})
 	if !errors.Is(err, ErrAuthenticationBusy) {
 		t.Fatalf("fifth Login() error = %v, want ErrAuthenticationBusy", err)
 	}
@@ -367,7 +367,7 @@ func TestServiceLoginReleasesPasswordVerificationSlotAfterErrorAndPanic(t *testi
 	service.verifyPassword = func(_, _ string) (bool, error) {
 		return false, errors.New("verifier failed")
 	}
-	if _, _, err := service.Login(t.Context(), "admin@example.com", "password"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Login() verifier error = %v, want ErrInvalidCredentials", err)
 	}
 
@@ -378,11 +378,11 @@ func TestServiceLoginReleasesPasswordVerificationSlotAfterErrorAndPanic(t *testi
 				t.Fatalf("Login() panic = %v, want verifier panic", recovered)
 			}
 		}()
-		_, _, _ = service.Login(t.Context(), "admin@example.com", "password")
+		_, _, _ = service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
 	}()
 
 	service.verifyPassword = func(_, _ string) (bool, error) { return false, nil }
-	if _, _, err := service.Login(t.Context(), "admin@example.com", "password"); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Login() after verifier panic = %v, want ErrInvalidCredentials", err)
 	}
 }
@@ -427,7 +427,7 @@ func TestServiceLoginReleasesVerificationSlotBeforeSessionCreate(t *testing.T) {
 
 	firstResult := make(chan error, 1)
 	go func() {
-		_, _, err := service.Login(t.Context(), "admin@example.com", "password")
+		_, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
 		firstResult <- err
 	}()
 	select {
@@ -443,7 +443,7 @@ func TestServiceLoginReleasesVerificationSlotBeforeSessionCreate(t *testing.T) {
 
 	secondResult := make(chan error, 1)
 	go func() {
-		_, _, err := service.Login(t.Context(), "admin@example.com", "password")
+		_, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
 		secondResult <- err
 	}()
 	select {
@@ -489,7 +489,7 @@ func TestServiceLoginReadsTokenEntropyAcrossShortChunks(t *testing.T) {
 	service := newServiceForTest(users, sessions, oneByteReader{value: 0x5a}, nil)
 	service.verifyPassword = func(_, _ string) (bool, error) { return true, nil }
 
-	_, token, err := service.Login(t.Context(), "admin@example.com", "correct horse")
+	_, token, err := service.Login(t.Context(), "admin@example.com", "correct horse", SessionClient{})
 	if err != nil {
 		t.Fatalf("Login() error = %v", err)
 	}
@@ -505,7 +505,7 @@ func TestServiceLoginRetriesTokenConflictsExactlyThreeTimes(t *testing.T) {
 	service := newServiceForTest(users, sessions, bytes.NewReader(make([]byte, 96)), nil)
 	service.verifyPassword = func(_, _ string) (bool, error) { return true, nil }
 
-	_, token, err := service.Login(t.Context(), "admin@example.com", "correct horse")
+	_, token, err := service.Login(t.Context(), "admin@example.com", "correct horse", SessionClient{})
 	if err == nil || errors.Is(err, ErrConflict) {
 		t.Fatalf("Login() = token %q, error %v; want internal collision error", token, err)
 	}
@@ -522,7 +522,7 @@ func TestIssueSessionAppliesTheGivenLifetime(t *testing.T) {
 		Entropy: bytes.NewReader(bytes.Repeat([]byte{7}, 64)),
 	})
 
-	if _, err := service.issueSession(context.Background(), User{ID: 42}, SSOSessionLifetime); err != nil {
+	if _, err := service.issueSession(context.Background(), User{ID: 42}, SSOSessionLifetime, SessionClient{}); err != nil {
 		t.Fatalf("issueSession() error = %v", err)
 	}
 	if len(sessions.creates) != 1 {
@@ -664,7 +664,7 @@ func TestLoginRejectsDeactivatedUser(t *testing.T) {
 	}}
 	service := newServiceForTest(users, &fakeSessions{}, bytes.NewReader(make([]byte, 32)), nil)
 
-	_, _, err = service.Login(t.Context(), "gone@example.com", "correct-horse-battery")
+	_, _, err = service.Login(t.Context(), "gone@example.com", "correct-horse-battery", SessionClient{})
 
 	// The password is correct. Only deactivation may reject it, and it must
 	// reject it as invalid credentials — a distinguishable error would let an
@@ -681,7 +681,7 @@ func TestServiceLoginReportsCleanupFailureWithoutFailing(t *testing.T) {
 	var reported error
 	service := newServiceForTest(users, sessions, bytes.NewReader(make([]byte, 32)), func(err error) { reported = err })
 	service.verifyPassword = func(_, _ string) (bool, error) { return true, nil }
-	if _, _, err := service.Login(t.Context(), "admin@example.com", "correct horse"); err != nil {
+	if _, _, err := service.Login(t.Context(), "admin@example.com", "correct horse", SessionClient{}); err != nil {
 		t.Fatalf("Login() error = %v", err)
 	}
 	if !errors.Is(reported, cleanupErr) {
@@ -701,7 +701,7 @@ func TestLoginRejectsAccountWithoutPassword(t *testing.T) {
 		return false, nil
 	}
 
-	_, _, err := service.Login(context.Background(), "sso@example.com", "any-password")
+	_, _, err := service.Login(context.Background(), "sso@example.com", "any-password", SessionClient{})
 	if !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Login() error = %v, want ErrInvalidCredentials", err)
 	}

@@ -150,7 +150,7 @@ func TestMigrate(t *testing.T) {
 			  AND a.attnum > 0
 			  AND NOT a.attisdropped
 		`).Scan(&columns)
-		wantColumns := "id:bigint:true,user_id:bigint:true,token_hash:bytea:true,created_at:timestamp with time zone:true,expires_at:timestamp with time zone:true,last_seen_at:timestamp with time zone:true"
+		wantColumns := "id:bigint:true,user_id:bigint:true,token_hash:bytea:true,created_at:timestamp with time zone:true,expires_at:timestamp with time zone:true,last_seen_at:timestamp with time zone:true,user_agent:text:true"
 		if err != nil || columns != wantColumns {
 			t.Fatalf("sessions columns = %q, error = %v", columns, err)
 		}

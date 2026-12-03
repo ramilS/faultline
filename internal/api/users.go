@@ -281,7 +281,7 @@ func (h *UserHandler) SetPassword(w http.ResponseWriter, r *http.Request) {
 // same way Login reports it: 429 with Retry-After, not folded into the
 // generic error mapping below.
 //
-// The acting session's token hash comes from the context RequireSession
+// The acting session comes from the context RequireSession
 // populated, so the service can revoke the account's other sessions while
 // keeping this one alive. Its absence means the route was mounted outside
 // RequireSession, which is a wiring mistake rather than a caller error:
@@ -293,9 +293,9 @@ func (h *UserHandler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	keepSession, ok := SessionTokenHashFromContext(r.Context())
+	keepSession, ok := SessionFromContext(r.Context())
 	if !ok {
-		h.reportError(errors.New("change own password: request carries no session token hash"))
+		h.reportError(errors.New("change own password: request carries no session"))
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
@@ -315,7 +315,7 @@ func (h *UserHandler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	err := h.service.ChangeOwnPassword(r.Context(), actor.ID, input.CurrentPassword, input.NewPassword, keepSession)
+	err := h.service.ChangeOwnPassword(r.Context(), actor.ID, input.CurrentPassword, input.NewPassword, keepSession.TokenHash)
 	if errors.Is(err, auth.ErrAuthenticationBusy) {
 		w.Header().Set("Retry-After", "1")
 		writeError(w, http.StatusTooManyRequests, "authentication temporarily unavailable")

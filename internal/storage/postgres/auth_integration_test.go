@@ -888,3 +888,83 @@ func seedOwner(t *testing.T, ctx context.Context, pool *pgxpool.Pool, email stri
 	}
 	return id
 }
+
+func TestSessionDirectoryListsOnlyTheUsersLiveSessionsMostRecentFirst(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	repository := storagepostgres.NewAuthRepository(pool)
+	ctx := t.Context()
+
+	owner, err := repository.Users.Create(ctx, auth.NewUser{Email: "lister@example.com", Name: "Lister", PasswordHash: "x", Role: auth.RoleMember})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	other, err := repository.Users.Create(ctx, auth.NewUser{Email: "other@example.com", Name: "Other", PasswordHash: "x", Role: auth.RoleMember})
+	if err != nil {
+		t.Fatalf("create other user: %v", err)
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, session := range []auth.NewSession{
+		{UserID: owner.ID, TokenHash: [32]byte{0x01}, CreatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(time.Hour), LastSeenAt: now.Add(-time.Hour), UserAgent: "older"},
+		{UserID: owner.ID, TokenHash: [32]byte{0x02}, CreatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour), LastSeenAt: now, UserAgent: "newer"},
+		{UserID: owner.ID, TokenHash: [32]byte{0x03}, CreatedAt: now.Add(-3 * time.Hour), ExpiresAt: now, LastSeenAt: now.Add(-2 * time.Hour), UserAgent: "expired"},
+		{UserID: other.ID, TokenHash: [32]byte{0x04}, CreatedAt: now, ExpiresAt: now.Add(time.Hour), LastSeenAt: now, UserAgent: "someone else"},
+	} {
+		if err := repository.Sessions.Create(ctx, session); err != nil {
+			t.Fatalf("create session %q: %v", session.UserAgent, err)
+		}
+	}
+
+	sessions, err := repository.SessionDirectory.ListActiveByUserID(ctx, owner.ID, now)
+	if err != nil {
+		t.Fatalf("list sessions: %v", err)
+	}
+	var agents []string
+	for _, session := range sessions {
+		agents = append(agents, session.UserAgent)
+	}
+	if want := []string{"newer", "older"}; !reflect.DeepEqual(agents, want) {
+		t.Fatalf("listed user agents = %q, want %q", agents, want)
+	}
+	if sessions[0].TokenHash != [32]byte{0x02} || !sessions[0].LastSeenAt.Equal(now) {
+		t.Fatalf("first session = %+v, want token hash 02 last seen %v", sessions[0], now)
+	}
+}
+
+func TestSessionDirectoryDeletesASessionOnlyForItsOwner(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	repository := storagepostgres.NewAuthRepository(pool)
+	ctx := t.Context()
+
+	owner, err := repository.Users.Create(ctx, auth.NewUser{Email: "holder@example.com", Name: "Holder", PasswordHash: "x", Role: auth.RoleMember})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	intruder, err := repository.Users.Create(ctx, auth.NewUser{Email: "intruder@example.com", Name: "Intruder", PasswordHash: "x", Role: auth.RoleMember})
+	if err != nil {
+		t.Fatalf("create intruder: %v", err)
+	}
+	now := time.Now().UTC()
+	if err := repository.Sessions.Create(ctx, auth.NewSession{UserID: owner.ID, TokenHash: [32]byte{0x0a}, CreatedAt: now, ExpiresAt: now.Add(time.Hour), LastSeenAt: now}); err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	sessions, err := repository.SessionDirectory.ListActiveByUserID(ctx, owner.ID, now)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("list sessions = %v, %v, want one", sessions, err)
+	}
+	sessionID := sessions[0].ID
+
+	if err := repository.SessionDirectory.DeleteByIDForUser(ctx, intruder.ID, sessionID); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("intruder delete error = %v, want ErrNotFound", err)
+	}
+	if _, _, err := repository.Sessions.FindByTokenHash(ctx, [32]byte{0x0a}); err != nil {
+		t.Fatalf("session after intruder delete: %v, want it to survive", err)
+	}
+
+	if err := repository.SessionDirectory.DeleteByIDForUser(ctx, owner.ID, sessionID); err != nil {
+		t.Fatalf("owner delete: %v", err)
+	}
+	if _, _, err := repository.Sessions.FindByTokenHash(ctx, [32]byte{0x0a}); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("session after owner delete error = %v, want ErrNotFound", err)
+	}
+}

@@ -18,9 +18,10 @@ import (
 // connection pool. Separate adapters are required because both domain
 // interfaces define Create methods with different signatures.
 type AuthRepository struct {
-	Users      auth.UserRepository
-	Sessions   auth.SessionRepository
-	Identities auth.IdentityRepository
+	Users            auth.UserRepository
+	Sessions         auth.SessionRepository
+	SessionDirectory auth.SessionDirectory
+	Identities       auth.IdentityRepository
 }
 
 type userRepository struct {
@@ -34,14 +35,17 @@ type sessionRepository struct {
 var (
 	_ auth.UserRepository    = (*userRepository)(nil)
 	_ auth.SessionRepository = (*sessionRepository)(nil)
+	_ auth.SessionDirectory  = (*sessionRepository)(nil)
 )
 
 // NewAuthRepository returns authentication adapters backed by pool.
 func NewAuthRepository(pool *pgxpool.Pool) *AuthRepository {
+	sessions := &sessionRepository{pool: pool}
 	return &AuthRepository{
-		Users:      &userRepository{pool: pool},
-		Sessions:   &sessionRepository{pool: pool},
-		Identities: &identityRepository{pool: pool},
+		Users:            &userRepository{pool: pool},
+		Sessions:         sessions,
+		SessionDirectory: sessions,
+		Identities:       &identityRepository{pool: pool},
 	}
 }
 
@@ -369,9 +373,9 @@ func (repository *userRepository) UpdatePasswordHash(ctx context.Context, id int
 
 func (repository *sessionRepository) Create(ctx context.Context, input auth.NewSession) error {
 	_, err := repository.pool.Exec(ctx, `
-		INSERT INTO sessions (user_id, token_hash, created_at, expires_at, last_seen_at)
-		VALUES ($1, $2, $3, $4, $5)
-	`, input.UserID, input.TokenHash[:], input.CreatedAt, input.ExpiresAt, input.LastSeenAt)
+		INSERT INTO sessions (user_id, token_hash, created_at, expires_at, last_seen_at, user_agent)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`, input.UserID, input.TokenHash[:], input.CreatedAt, input.ExpiresAt, input.LastSeenAt, input.UserAgent)
 	if err != nil {
 		return translateError("create session", err)
 	}
@@ -482,6 +486,64 @@ func (repository *sessionRepository) DeleteByUserIDExcept(ctx context.Context, u
 	`, userID, keep[:])
 	if err != nil {
 		return translateError("delete sessions by user id except one", err)
+	}
+	return nil
+}
+
+func (repository *sessionRepository) ListActiveByUserID(ctx context.Context, userID int64, now time.Time) ([]auth.Session, error) {
+	rows, err := repository.pool.Query(ctx, `
+		SELECT id, user_id, token_hash, created_at, expires_at, last_seen_at, user_agent
+		FROM sessions
+		WHERE user_id = $1 AND expires_at > $2
+		ORDER BY last_seen_at DESC, id DESC
+	`, userID, now)
+	if err != nil {
+		return nil, translateError("list sessions by user id", err)
+	}
+	defer rows.Close()
+
+	sessions := []auth.Session{}
+	for rows.Next() {
+		var (
+			session       auth.Session
+			storedHashRaw []byte
+		)
+		if err := rows.Scan(
+			&session.ID,
+			&session.UserID,
+			&storedHashRaw,
+			&session.CreatedAt,
+			&session.ExpiresAt,
+			&session.LastSeenAt,
+			&session.UserAgent,
+		); err != nil {
+			return nil, translateError("scan session", err)
+		}
+		if len(storedHashRaw) != len(session.TokenHash) {
+			return nil, fmt.Errorf("list sessions by user id: stored token hash length is %d", len(storedHashRaw))
+		}
+		copy(session.TokenHash[:], storedHashRaw)
+		session.CreatedAt = session.CreatedAt.UTC()
+		session.ExpiresAt = session.ExpiresAt.UTC()
+		session.LastSeenAt = session.LastSeenAt.UTC()
+		sessions = append(sessions, session)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, translateError("list sessions by user id", err)
+	}
+	return sessions, nil
+}
+
+func (repository *sessionRepository) DeleteByIDForUser(ctx context.Context, userID, sessionID int64) error {
+	result, err := repository.pool.Exec(ctx, `
+		DELETE FROM sessions
+		WHERE id = $1 AND user_id = $2
+	`, sessionID, userID)
+	if err != nil {
+		return translateError("delete session by id", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("delete session by id: %w", auth.ErrNotFound)
 	}
 	return nil
 }

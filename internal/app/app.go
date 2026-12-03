@@ -27,6 +27,7 @@ type Dependencies struct {
 	Database                   storage.HealthChecker
 	AuthService                api.AuthService
 	UserAdminService           api.UserAdminService
+	AccountSessionService      api.AccountSessionService
 	ProjectService             api.ProjectService
 	ArtifactService            api.ArtifactService
 	ArtifactCatalog            artifactcatalog.Repository

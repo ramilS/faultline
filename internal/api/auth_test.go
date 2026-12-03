@@ -24,10 +24,12 @@ type authServiceStub struct {
 	authTokens  []string
 	logoutErr   error
 	logout      []string
+	loginClient auth.SessionClient
 }
 
-func (s *authServiceStub) Login(context.Context, string, string) (auth.User, string, error) {
+func (s *authServiceStub) Login(_ context.Context, _, _ string, client auth.SessionClient) (auth.User, string, error) {
 	s.loginCalls++
+	s.loginClient = client
 	return s.loginUser, s.loginToken, s.loginErr
 }
 func (s *authServiceStub) Authenticate(_ context.Context, token string) (auth.Session, auth.User, error) {
@@ -299,4 +301,17 @@ func (c testClock) Now() time.Time { return c.now }
 
 func newTestLimiter() *auth.LoginLimiter {
 	return auth.NewLoginLimiter(testClock{now: time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)})
+}
+
+func TestLoginPassesTheRequestsUserAgentToTheSession(t *testing.T) {
+	service := &authServiceStub{loginUser: auth.User{ID: 1, Email: "admin@example.com", Role: auth.RoleOwner}, loginToken: "token"}
+	handler := NewAuthHandler(service, newTestLimiter(), &scopeResolverStub{scope: access.Unrestricted()}, Options{})
+	request := validLoginRequest()
+	request.Header.Set("User-Agent", "Mozilla/5.0 Firefox/133.0")
+
+	handler.Login(httptest.NewRecorder(), request)
+
+	if service.loginClient.UserAgent != "Mozilla/5.0 Firefox/133.0" {
+		t.Fatalf("login client = %+v, want the request's User-Agent", service.loginClient)
+	}
 }

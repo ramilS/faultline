@@ -941,3 +941,42 @@ test("revokeDigestLinks deletes every link of the issue", async () => {
   assert.equal(calls[0].url, "/api/v1/issues/5/digest-links");
   assert.equal(calls[0].init.method, "DELETE");
 });
+
+test("listSessions reads the caller's sessions", async () => {
+  const session = {
+    id: 3,
+    user_agent: "Mozilla/5.0 Firefox/133.0",
+    created_at: "2026-12-01T10:00:00Z",
+    last_seen_at: "2026-12-03T09:00:00Z",
+    expires_at: "2026-12-08T10:00:00Z",
+    current: true
+  };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { sessions: [session] }));
+  const api = createApi(fetch);
+
+  const sessions = await api.listSessions();
+
+  assert.equal(calls[0].url, "/api/v1/auth/sessions");
+  assert.equal(calls[0].init.method, "GET");
+  assert.deepEqual(sessions, [session]);
+});
+
+test("revokeSession deletes one session by id", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+  const api = createApi(fetch);
+
+  await api.revokeSession(7);
+
+  assert.equal(calls[0].url, "/api/v1/auth/sessions/7");
+  assert.equal(calls[0].init.method, "DELETE");
+});
+
+test("revokeOtherSessions posts to revoke-others", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+  const api = createApi(fetch);
+
+  await api.revokeOtherSessions();
+
+  assert.equal(calls[0].url, "/api/v1/auth/sessions/revoke-others");
+  assert.equal(calls[0].init.method, "POST");
+});

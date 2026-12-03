@@ -111,10 +111,14 @@ func userRoutes(dependencies Dependencies) []route {
 	// throttling), keyed per user id rather than per email+IP — see
 	// api.NewUserHandler's doc comment.
 	userHandler := api.NewUserHandler(dependencies.UserAdminService, dependencies.LoginLimiter, api.Options{ReportError: dependencies.ReportError})
+	sessionHandler := api.NewSessionHandler(dependencies.AccountSessionService, api.Options{ReportError: dependencies.ReportError})
 	return []route{
 		// Self-service password change: any signed-in user, acting on themselves.
 		// Deliberately not under RequireOwner — see UserHandler.ChangeOwnPassword.
 		{pattern: "POST /api/v1/auth/password", gate: gateSession, handler: http.HandlerFunc(userHandler.ChangeOwnPassword)},
+		{pattern: "GET /api/v1/auth/sessions", gate: gateSession, handler: http.HandlerFunc(sessionHandler.List)},
+		{pattern: "DELETE /api/v1/auth/sessions/{id}", gate: gateSession, handler: http.HandlerFunc(sessionHandler.Revoke)},
+		{pattern: "POST /api/v1/auth/sessions/revoke-others", gate: gateSession, handler: http.HandlerFunc(sessionHandler.RevokeOthers)},
 		{pattern: "GET /api/v1/users", gate: gateOwner, handler: http.HandlerFunc(userHandler.ListUsers)},
 		{pattern: "POST /api/v1/users", gate: gateOwner, handler: http.HandlerFunc(userHandler.CreateUser)},
 		{pattern: "PATCH /api/v1/users/{id}", gate: gateOwner, handler: http.HandlerFunc(userHandler.PatchUser)},

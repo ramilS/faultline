@@ -74,6 +74,7 @@ type Session struct {
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 	LastSeenAt time.Time
+	UserAgent  string
 }
 
 type NewSession struct {
@@ -82,6 +83,7 @@ type NewSession struct {
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 	LastSeenAt time.Time
+	UserAgent  string
 }
 
 // UserChanges is a partial update to a user. Pointer fields distinguish "not
