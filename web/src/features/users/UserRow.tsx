@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 interface UserRowProps {
   user: ManagedUser;
-  /** The signed-in user's own row: no Deactivate or Set-password action. */
+  /** The signed-in user's own row: no role change, Deactivate or Set-password action. */
   isSelf: boolean;
   onRoleChanged: () => void;
   onSetPasswordRequested: (user: ManagedUser) => void;
@@ -64,15 +64,23 @@ export function UserRow({
       </TableCell>
 
       <TableCell>
-        <Select value={user.role} onValueChange={(value) => void changeRole(value as UserRole)} disabled={changingRole}>
-          <SelectTrigger size="sm" aria-label={`Role for ${user.email}`} className="w-28">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="owner">Owner</SelectItem>
-            <SelectItem value="member">Member</SelectItem>
-          </SelectContent>
-        </Select>
+        {isSelf ? (
+          <span className="capitalize">{user.role}</span>
+        ) : (
+          <Select
+            value={user.role}
+            onValueChange={(value) => void changeRole(value as UserRole)}
+            disabled={changingRole}
+          >
+            <SelectTrigger size="sm" aria-label={`Role for ${user.email}`} className="w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="owner">Owner</SelectItem>
+              <SelectItem value="member">Member</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
       </TableCell>
 
       <TableCell>

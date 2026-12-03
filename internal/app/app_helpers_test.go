@@ -81,7 +81,7 @@ func (s *appUserAdminServiceStub) Create(context.Context, string, string, string
 func (*appUserAdminServiceStub) Rename(context.Context, int64, string) (auth.User, error) {
 	return auth.User{}, nil
 }
-func (*appUserAdminServiceStub) SetRole(context.Context, int64, auth.Role) (auth.User, error) {
+func (*appUserAdminServiceStub) SetRole(context.Context, int64, int64, auth.Role) (auth.User, error) {
 	return auth.User{}, nil
 }
 func (*appUserAdminServiceStub) SetDeactivated(context.Context, int64, int64, bool) (auth.User, error) {

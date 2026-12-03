@@ -25,6 +25,11 @@ var ErrLastOwner = errors.New("last active owner")
 // plain actorID == id comparison), so it belongs entirely in the service.
 var ErrSelfDeactivation = errors.New("cannot deactivate own account")
 
+// ErrSelfRoleChange reports an attempt by an actor to change their own role.
+// Only an owner can change roles, so the only change this refuses is an
+// owner demoting themselves out of the administration they are using.
+var ErrSelfRoleChange = errors.New("cannot change own role")
+
 // Administration is the administrative write path for user accounts:
 // creating users, changing roles, deactivating accounts, and resetting
 // passwords. It is kept separate from Service (the authentication path
@@ -125,9 +130,14 @@ func (a *Administration) Rename(ctx context.Context, id int64, name string) (Use
 	return updated, nil
 }
 
-// SetRole changes a user's role, refusing to demote the last active owner.
-// UserRepository.Update enforces this atomically; see ErrLastOwner.
-func (a *Administration) SetRole(ctx context.Context, id int64, role Role) (User, error) {
+// SetRole changes a user's role on behalf of actorID. It refuses an actor
+// changing their own role (ErrSelfRoleChange), checked first since it needs
+// no database read, and demoting the last active owner (ErrLastOwner,
+// enforced atomically by UserRepository.Update).
+func (a *Administration) SetRole(ctx context.Context, actorID, id int64, role Role) (User, error) {
+	if actorID == id {
+		return User{}, fmt.Errorf("set role: %w", ErrSelfRoleChange)
+	}
 	role, err := ParseRole(string(role))
 	if err != nil {
 		return User{}, err

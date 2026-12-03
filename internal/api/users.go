@@ -22,7 +22,7 @@ type UserAdminService interface {
 	ListAssignable(ctx context.Context, scope auth.ProjectScope, projectSlug string) ([]auth.User, error)
 	Create(ctx context.Context, email, name, password string, role auth.Role) (auth.User, error)
 	Rename(ctx context.Context, id int64, name string) (auth.User, error)
-	SetRole(ctx context.Context, id int64, role auth.Role) (auth.User, error)
+	SetRole(ctx context.Context, actorID, id int64, role auth.Role) (auth.User, error)
 	SetDeactivated(ctx context.Context, actorID, id int64, deactivated bool) (auth.User, error)
 	SetPassword(ctx context.Context, id int64, password string) error
 	ChangeOwnPassword(ctx context.Context, id int64, current, next string, keepSession [32]byte) error
@@ -173,9 +173,10 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 // PatchUser applies a partial update: rename, role change, or
-// deactivate/reactivate. Owner-only. Deactivation reads the acting user from
-// the session context — never from the request body — because a
-// caller-supplied actor would make the self-deactivation guard a formality.
+// deactivate/reactivate. Owner-only. A role change and a deactivation read the
+// acting user from the session context — never from the request body —
+// because a caller-supplied actor would make the self-change guards a
+// formality.
 func (h *UserHandler) PatchUser(w http.ResponseWriter, r *http.Request) {
 	id, ok := userIDFromPath(w, r)
 	if !ok {
@@ -206,7 +207,12 @@ func (h *UserHandler) PatchUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if input.Role != nil {
-		updated, err = h.service.SetRole(r.Context(), id, auth.Role(*input.Role))
+		actor, ok := UserFromContext(r.Context())
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		updated, err = h.service.SetRole(r.Context(), actor.ID, id, auth.Role(*input.Role))
 		if !h.applyUserError(w, "set user role", err) {
 			return
 		}
@@ -346,6 +352,8 @@ func (h *UserHandler) applyUserError(w http.ResponseWriter, operation string, er
 		writeError(w, http.StatusConflict, "cannot remove the last owner")
 	case errors.Is(err, auth.ErrSelfDeactivation):
 		writeError(w, http.StatusBadRequest, "an owner cannot deactivate their own account")
+	case errors.Is(err, auth.ErrSelfRoleChange):
+		writeError(w, http.StatusBadRequest, "an owner cannot change their own role")
 	case errors.Is(err, auth.ErrCurrentPasswordMismatch):
 		writeError(w, http.StatusForbidden, "current password is incorrect")
 	case errors.Is(err, auth.ErrNotFound):

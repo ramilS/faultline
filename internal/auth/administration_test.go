@@ -16,7 +16,7 @@ func TestSetRoleRefusesToDemoteTheLastOwner(t *testing.T) {
 	users := &fakeUserRepository{byID: map[int64]auth.User{1: owner}, activeOwners: 1}
 	admin := auth.NewAdministration(users, &fakeSessionRepository{}, auth.ServiceOptions{})
 
-	_, err := admin.SetRole(t.Context(), 1, auth.RoleMember)
+	_, err := admin.SetRole(t.Context(), 2, 1, auth.RoleMember)
 
 	if !errors.Is(err, auth.ErrLastOwner) {
 		t.Fatalf("err = %v, want ErrLastOwner", err)
@@ -33,7 +33,7 @@ func TestSetRoleDemotesAnOwnerWhenAnotherRemains(t *testing.T) {
 	}
 	admin := auth.NewAdministration(users, &fakeSessionRepository{}, auth.ServiceOptions{})
 
-	updated, err := admin.SetRole(t.Context(), 1, auth.RoleMember)
+	updated, err := admin.SetRole(t.Context(), 2, 1, auth.RoleMember)
 
 	if err != nil {
 		t.Fatalf("SetRole: %v", err)
@@ -47,11 +47,28 @@ func TestSetRoleRejectsAnInvalidRole(t *testing.T) {
 	users := &fakeUserRepository{byID: map[int64]auth.User{1: {ID: 1, Role: auth.RoleMember}}}
 	admin := auth.NewAdministration(users, &fakeSessionRepository{}, auth.ServiceOptions{})
 
-	if _, err := admin.SetRole(t.Context(), 1, auth.Role("admin")); err == nil {
+	if _, err := admin.SetRole(t.Context(), 2, 1, auth.Role("admin")); err == nil {
 		t.Fatal("SetRole() error = nil, want validation error")
 	}
 	if users.updateCalls != 0 {
 		t.Fatalf("updateCalls = %d, want 0 for an invalid role", users.updateCalls)
+	}
+}
+
+func TestSetRoleRefusesTheActorsOwnRole(t *testing.T) {
+	users := &fakeUserRepository{
+		byID:         map[int64]auth.User{1: {ID: 1, Role: auth.RoleOwner}, 2: {ID: 2, Role: auth.RoleOwner}},
+		activeOwners: 2,
+	}
+	admin := auth.NewAdministration(users, &fakeSessionRepository{}, auth.ServiceOptions{})
+
+	_, err := admin.SetRole(t.Context(), 1, 1, auth.RoleMember)
+
+	if !errors.Is(err, auth.ErrSelfRoleChange) {
+		t.Fatalf("err = %v, want ErrSelfRoleChange", err)
+	}
+	if users.updateCalls != 0 {
+		t.Fatalf("updateCalls = %d, want 0 — the self-check must run before the write", users.updateCalls)
 	}
 }
 

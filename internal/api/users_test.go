@@ -63,8 +63,8 @@ type renameUserCall struct {
 }
 
 type setRoleUserCall struct {
-	id   int64
-	role auth.Role
+	actorID, id int64
+	role        auth.Role
 }
 
 type setDeactivatedUserCall struct {
@@ -103,8 +103,8 @@ func (s *userAdminServiceStub) Rename(_ context.Context, id int64, name string) 
 	return s.renamed, s.renameErr
 }
 
-func (s *userAdminServiceStub) SetRole(_ context.Context, id int64, role auth.Role) (auth.User, error) {
-	s.setRoleCalls = append(s.setRoleCalls, setRoleUserCall{id, role})
+func (s *userAdminServiceStub) SetRole(_ context.Context, actorID, id int64, role auth.Role) (auth.User, error) {
+	s.setRoleCalls = append(s.setRoleCalls, setRoleUserCall{actorID, id, role})
 	return s.roleUpdated, s.setRoleErr
 }
 
@@ -492,7 +492,7 @@ func TestPatchUserReturnsConflictForTheLastOwner(t *testing.T) {
 		setRoleErr:        auth.ErrLastOwner,
 	})
 
-	response := do(t, handler, jsonRequest(t, http.MethodPatch, "/api/v1/users/1", `{"role":"member"}`))
+	response := do(t, handler, jsonRequest(t, http.MethodPatch, "/api/v1/users/2", `{"role":"member"}`))
 
 	if response.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409", response.Code)
@@ -515,6 +515,39 @@ func TestPatchUserMapsSelfDeactivationToBadRequest(t *testing.T) {
 	}
 	if !strings.Contains(response.Body.String(), "own account") {
 		t.Fatalf("body should explain the refusal: %s", response.Body.String())
+	}
+}
+
+func TestPatchUserMapsSelfRoleChangeToBadRequest(t *testing.T) {
+	handler, _ := newTestApp(t, testApp{
+		authenticatedUser: auth.User{ID: 1, Role: auth.RoleOwner},
+		setRoleErr:        auth.ErrSelfRoleChange,
+	})
+
+	response := do(t, handler, jsonRequest(t, http.MethodPatch, "/api/v1/users/1", `{"role":"member"}`))
+
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "own role") {
+		t.Fatalf("body should explain the refusal: %s", response.Body.String())
+	}
+}
+
+func TestPatchUserRoleChangeUsesTheSessionActor(t *testing.T) {
+	handler, service := newTestApp(t, testApp{authenticatedUser: auth.User{ID: 1, Role: auth.RoleOwner}})
+
+	response := do(t, handler, jsonRequest(t, http.MethodPatch, "/api/v1/users/2", `{"role":"member"}`))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", response.Code, response.Body.String())
+	}
+	if len(service.setRoleCalls) != 1 {
+		t.Fatalf("setRoleCalls = %d, want 1", len(service.setRoleCalls))
+	}
+	call := service.setRoleCalls[0]
+	if call.actorID != 1 || call.id != 2 || call.role != auth.RoleMember {
+		t.Fatalf("setRole call = %+v, want actorID=1 id=2 role=member", call)
 	}
 }
 
