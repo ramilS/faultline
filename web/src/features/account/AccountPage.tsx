@@ -124,7 +124,7 @@ export function AccountPage() {
               Tokens let AI assistants and scripts read issues as you, through the MCP endpoint. They see exactly the
               projects you see.
             </p>
-            <ApiTokensSection />
+            <ApiTokensSection oauthEnabled={oauthEnabled} />
           </section>
 
           {oauthEnabled && (

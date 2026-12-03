@@ -131,7 +131,11 @@ function TokenRow({ token, busy, onRevoke }: TokenRowProps) {
   );
 }
 
-export function ApiTokensSection() {
+interface ApiTokensSectionProps {
+  oauthEnabled: boolean;
+}
+
+export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
   const { state, reload } = useAsyncResource<ApiToken[]>(useCallback(() => api.listApiTokens(), []));
   const [name, setName] = useState("");
   const [lifetime, setLifetime] = useState<string>(DEFAULT_LIFETIME);
@@ -183,6 +187,14 @@ export function ApiTokensSection() {
 
   return (
     <div className="space-y-3">
+      {oauthEnabled && (
+        <p className="text-muted-foreground text-sm">
+          Clients that support MCP sign-in, such as Claude.ai connectors and Claude Code, need no token: give them{" "}
+          <code className="font-mono break-all">{mcpEndpoint(window.location.origin)}</code> and approve them in the
+          browser. See Connect an AI assistant below.
+        </p>
+      )}
+
       {revealed !== null && <RevealedApiToken rawToken={revealed} onDismiss={() => setRevealed(null)} />}
 
       <form onSubmit={(event) => void create(event)} noValidate className="space-y-2">

@@ -53,10 +53,25 @@ describe("vsCodeConfig", () => {
 });
 
 describe("ApiTokensSection", () => {
+  it("points to MCP sign-in as the alternative to a token when OAuth is on", async () => {
+    listApiTokens.mockResolvedValue([]);
+    render(<ApiTokensSection oauthEnabled />);
+
+    expect(await screen.findByText(/need no token/)).toBeTruthy();
+  });
+
+  it("says nothing about MCP sign-in when OAuth is off", async () => {
+    listApiTokens.mockResolvedValue([]);
+    render(<ApiTokensSection oauthEnabled={false} />);
+
+    await screen.findByText("You have no API tokens.");
+    expect(screen.queryByText(/need no token/)).toBeNull();
+  });
+
   it("shows a new token once, with the command that connects Claude Code", async () => {
     listApiTokens.mockResolvedValueOnce([]).mockResolvedValueOnce([laptop]);
     createApiToken.mockResolvedValue({ token: laptop, raw_token: "fl_pat_secret_value" });
-    render(<ApiTokensSection />);
+    render(<ApiTokensSection oauthEnabled={false} />);
 
     await screen.findByText("You have no API tokens.");
     fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "  Claude Code  " } });
@@ -75,7 +90,7 @@ describe("ApiTokensSection", () => {
 
   it("asks for a name instead of creating an unnamed token", async () => {
     listApiTokens.mockResolvedValue([]);
-    render(<ApiTokensSection />);
+    render(<ApiTokensSection oauthEnabled={false} />);
 
     await screen.findByText("You have no API tokens.");
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
@@ -91,7 +106,7 @@ describe("ApiTokensSection", () => {
       .mockResolvedValueOnce([laptop])
       .mockResolvedValueOnce([{ ...laptop, revoked_at: "2026-12-03T10:00:00Z" }]);
     revokeApiToken.mockResolvedValue();
-    render(<ApiTokensSection />);
+    render(<ApiTokensSection oauthEnabled={false} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Revoke Claude Code" }));
     expect(revokeApiToken).not.toHaveBeenCalled();
@@ -105,7 +120,7 @@ describe("ApiTokensSection", () => {
 
   it("marks an expired token and offers no revoke for it", async () => {
     listApiTokens.mockResolvedValue([{ ...laptop, expires_at: "2020-01-01T00:00:00Z" }]);
-    render(<ApiTokensSection />);
+    render(<ApiTokensSection oauthEnabled={false} />);
 
     const list = await screen.findByRole("list", { name: "API tokens" });
     expect(within(list).getByText("Expired")).toBeDefined();
