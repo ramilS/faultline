@@ -8,7 +8,6 @@ import {
   ListFilter,
   Settings2,
   ShieldCheck,
-  UserCircle,
   Users,
   UsersRound,
   type LucideIcon
@@ -29,14 +28,12 @@ export interface NavItem {
 /**
  * Navigation outside any project. Filtered by role rather than left to a
  * failed request: a member must never see a link to a screen the server will
- * 403. The account screen carries no such restriction — every
- * signed-in user may change their own password — so it is never filtered.
+ * 403.
  */
 export function globalNavItems(role: UserRole): readonly NavItem[] {
   const items: NavItem[] = [
     { to: "/issues", label: "All issues", icon: Bug, end: true },
-    { to: "/projects", label: "Projects", icon: LayoutGrid, end: true },
-    { to: "/settings/account", label: "Account", icon: UserCircle }
+    { to: "/projects", label: "Projects", icon: LayoutGrid, end: true }
   ];
   if (role === "owner") {
     items.push({ to: "/settings/users", label: "Users", icon: Users });

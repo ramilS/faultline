@@ -162,7 +162,7 @@ export function LoginPage() {
         </p>
       </div>
       <div className="absolute top-4 right-4">
-        <ThemeToggle variant="icon" />
+        <ThemeToggle />
       </div>
     </main>
   );

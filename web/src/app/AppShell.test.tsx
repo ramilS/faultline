@@ -23,7 +23,7 @@ vi.mock("@/features/projects/ProjectsProvider", () => ({
 
 vi.mock("@/features/auth/SessionProvider", () => ({
   useSession: () => ({
-    session: { state: "authenticated", user: { id: 1, role: "owner", email: "owner@example.com" } },
+    session: { state: "authenticated", user: { id: 1, name: "Owner", role: "owner", email: "owner@example.com" } },
     signOut: vi.fn()
   })
 }));
@@ -45,5 +45,17 @@ describe("AppShell", () => {
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByText("Muslicast iOS")).toBeDefined();
     expect(within(nav).queryByText("muslicast-ios")).toBeNull();
+  });
+
+  it("keeps the account link out of the sidebar and puts it behind the user menu", () => {
+    render(
+      <MemoryRouter initialEntries={["/issues"]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: "Account" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Owner/ })).toBeDefined();
   });
 });

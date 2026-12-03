@@ -3,14 +3,14 @@ import { test } from "node:test";
 
 import { globalNavItems, projectNavItems } from "./navItems.ts";
 
-test("the account entry appears for both roles; the users entry is owner-only", () => {
+test("the users entry is owner-only", () => {
   assert.deepEqual(
     globalNavItems("member").map((item) => item.to),
-    ["/issues", "/projects", "/settings/account"]
+    ["/issues", "/projects"]
   );
   assert.deepEqual(
     globalNavItems("owner").map((item) => item.to),
-    ["/issues", "/projects", "/settings/account", "/settings/users", "/settings/groups", "/settings/data-scrubbing"]
+    ["/issues", "/projects", "/settings/users", "/settings/groups", "/settings/data-scrubbing"]
   );
 });
 

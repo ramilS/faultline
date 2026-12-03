@@ -34,7 +34,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
     return (
       <div className="relative flex min-h-dvh items-center justify-center p-6">
         <div className="absolute top-4 right-4">
-          <ThemeToggle variant="icon" />
+          <ThemeToggle />
         </div>
         <div className="max-w-md text-center">
           <ServerCrash className="text-muted-foreground mx-auto size-8" aria-hidden="true" />

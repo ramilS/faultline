@@ -1,16 +1,14 @@
-import { LogOut } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { MobileNav } from "@/app/MobileNav";
 import { globalNavItems, projectNavItems, type NavItem } from "@/app/navItems";
-import { Button } from "@/components/ui/button";
+import { UserMenu } from "@/app/UserMenu";
 import { Separator } from "@/components/ui/separator";
 import { Toaster } from "@/components/ui/sonner";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher";
 import { useProjects } from "@/features/projects/ProjectsProvider";
 import { useTheme } from "@/features/theme/ThemeProvider";
-import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { projectSlugFromPath } from "@/lib/projectSlug";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +36,7 @@ function NavLinks({ items }: { items: readonly NavItem[] }) {
 
 export function AppShell() {
   const candidateSlug = projectSlugFromPath(useLocation().pathname);
-  const { session, signOut } = useSession();
+  const { session } = useSession();
   const { state: projects } = useProjects();
   const { resolved } = useTheme();
 
@@ -56,9 +54,6 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh">
-      {/* Pinned to the viewport rather than stretched to the page: on a long page
-          a full-height sidebar puts its footer — theme, sign out — at the very
-          bottom, out of reach. Only the navigation scrolls, if it ever must. */}
       <aside className="bg-card/40 sticky top-0 hidden h-dvh w-60 shrink-0 flex-col self-start border-r lg:flex">
         <div className="px-3 py-4">
           <span className="px-2.5 text-sm font-semibold tracking-tight">Faultline</span>
@@ -79,37 +74,20 @@ export function AppShell() {
             </>
           )}
         </nav>
-
-        <Separator />
-
-        <div className="p-3">
-          {session.state === "authenticated" && (
-            <p className="text-muted-foreground truncate px-2.5 pb-2 text-xs" title={session.user.email}>
-              {session.user.email}
-            </p>
-          )}
-          <ThemeToggle variant="labeled" />
-          {/* Separated from navigation: signing out ends the session rather
-              than moving within it. */}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground hover:text-foreground w-full justify-start"
-            onClick={() => void signOut()}
-          >
-            <LogOut className="size-4" aria-hidden="true" />
-            Sign out
-          </Button>
-        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="bg-background/80 sticky top-0 z-20 flex h-(--app-top-bar-height) items-center gap-2 border-b px-4 backdrop-blur lg:hidden">
-          <span className="text-sm font-semibold tracking-tight">Faultline</span>
+        <div className="bg-background/80 sticky top-0 z-20 flex h-(--app-top-bar-height) items-center gap-2 border-b px-4 backdrop-blur sm:px-6 lg:static lg:h-12">
+          <span className="text-sm font-semibold tracking-tight lg:hidden">Faultline</span>
           <div className="min-w-0 flex-1">
-            <ProjectSwitcher />
+            <div className="lg:hidden">
+              <ProjectSwitcher />
+            </div>
           </div>
-          <MobileNav slug={slug} />
+          <UserMenu />
+          <div className="lg:hidden">
+            <MobileNav slug={slug} />
+          </div>
         </div>
 
         <Outlet />

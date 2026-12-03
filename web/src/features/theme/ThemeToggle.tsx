@@ -36,7 +36,7 @@ interface ThemeRadioGroupProps {
 }
 
 /**
- * The three options as radio items. Exported because `MobileNav` renders the
+ * The three options as radio items. Exported because `UserMenu` renders the
  * same choice inside a submenu — a dropdown does not nest inside another
  * dropdown's trigger, so the option list is shared instead of the component.
  */
@@ -61,12 +61,7 @@ export function ThemeRadioGroup({ preference, onSelect }: ThemeRadioGroupProps) 
   );
 }
 
-interface ThemeToggleProps {
-  /** `labeled` matches the sidebar's full-width buttons; `icon` is for tight corners. */
-  readonly variant: "labeled" | "icon";
-}
-
-export function ThemeToggle({ variant }: ThemeToggleProps) {
+export function ThemeToggle() {
   const { preference, setPreference } = useTheme();
   const Icon = THEME_ICONS[preference];
   const label = THEME_LABELS[preference];
@@ -74,26 +69,14 @@ export function ThemeToggle({ variant }: ThemeToggleProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {variant === "labeled" ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground hover:text-foreground w-full justify-start"
-            aria-label={`Colour scheme: ${label}`}
-          >
-            <Icon className="size-4" aria-hidden="true" />
-            Theme: {label}
-          </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-muted-foreground hover:text-foreground"
-            aria-label={`Colour scheme: ${label}`}
-          >
-            <Icon className="size-4" aria-hidden="true" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-foreground"
+          aria-label={`Colour scheme: ${label}`}
+        >
+          <Icon className="size-4" aria-hidden="true" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-40">
         <ThemeRadioGroup preference={preference} onSelect={setPreference} />
