@@ -68,8 +68,15 @@ describe("Frame source context", () => {
     expect(lines).toEqual(["9const a = 1;", "10  await run(a)"]);
   });
 
-  it("leaves a Java frame plain rather than colouring it by JavaScript's rules", () => {
-    render(<ul><Frame sourceStackRoot="" repositoryUrl={null} expanded onToggle={() => {}} frame={frameIn("Exporter.java", ["return value; // finished"])} /></ul>);
+  it("colours a Kotlin frame by Kotlin's rules", () => {
+    render(<ul><Frame sourceStackRoot="" repositoryUrl={null} expanded onToggle={() => {}} frame={frameIn("Main.kt", ["val total = 1 // finished"])} /></ul>);
+
+    expect(screen.getByText("val").className).toContain("font-semibold");
+    expect(screen.getByText("// finished").className).toContain("italic");
+  });
+
+  it("leaves a frame in a language the highlighter does not know plain", () => {
+    render(<ul><Frame sourceStackRoot="" repositoryUrl={null} expanded onToggle={() => {}} frame={frameIn("lib/main.dart", ["return value; // finished"])} /></ul>);
 
     expect(screen.getByText("return value; // finished").className).not.toContain("italic");
   });

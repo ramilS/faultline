@@ -1,5 +1,6 @@
-import { SugarHigh } from "sugar-high/core";
-import { tokenize } from "sugar-high/lang/javascript";
+import type { LanguageName } from "sugar-high";
+import { SugarHigh, tokenize } from "sugar-high/core";
+import { lang, languages } from "sugar-high/lang";
 
 export type SourceTokenKind = "keyword" | "string" | "comment" | "plain";
 
@@ -8,19 +9,26 @@ export interface SourceToken {
   readonly text: string;
 }
 
-const HIGHLIGHTED_EXTENSIONS = new Set(["js", "jsx", "mjs", "cjs", "ts", "tsx"]);
+const LANGUAGE_BY_EXTENSION_SUGAR_HIGH_LACKS = new Map<string, LanguageName>([
+  ["mjs", "javascript"],
+  ["cjs", "javascript"],
+  ["mts", "typescript"],
+  ["cts", "typescript"],
+  ["h", "cpp"],
+  ["hpp", "cpp"]
+]);
 
-/**
- * Whether the tokenizer knows this file's language. It only understands the
- * JavaScript family, and colouring Kotlin or Swift by JavaScript's rules would
- * be wrong in ways that look right — so anything else is shown plain. A bundled
- * asset's URL can carry a query string or fragment, which is not part of the
- * name.
- */
-export function isHighlightable(filename: string): boolean {
+const PARSE_OPTIONS = new Map(languages.map((language) => [language.id, language.config]));
+
+export function sourceLanguage(filename: string): LanguageName | null {
   const name = filename.split(/[?#]/)[0];
   const dot = name.lastIndexOf(".");
-  return dot !== -1 && HIGHLIGHTED_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+  if (dot === -1) {
+    return null;
+  }
+  const extension = name.slice(dot + 1).toLowerCase();
+  const language = LANGUAGE_BY_EXTENSION_SUGAR_HIGH_LACKS.get(extension) ?? lang(extension);
+  return language === undefined || language === "plaintext" ? null : language;
 }
 
 /**
@@ -30,11 +38,11 @@ export function isHighlightable(filename: string): boolean {
  * such, and the result is plain data for the caller to render as elements —
  * never HTML, because these lines come from event payloads and are untrusted.
  */
-export function tokenizeSourceLines(lines: readonly string[]): SourceToken[][] {
+export function tokenizeSourceLines(lines: readonly string[], language: LanguageName): SourceToken[][] {
   const result: SourceToken[][] = lines.map(() => []);
   let lineIndex = 0;
 
-  for (const [type, text] of tokenize(lines.join("\n"), undefined)) {
+  for (const [type, text] of tokenize(lines.join("\n"), PARSE_OPTIONS.get(language))) {
     const kind = kindOf(type);
     const parts = text.split("\n");
     parts.forEach((part, partIndex) => {

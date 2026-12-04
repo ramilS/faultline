@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { FrameVariables } from "./FrameVariables";
 import { frameLocation, hasFrameDetail, isInAppFrame, type FrameLocation } from "./frames";
-import { isHighlightable, tokenizeSourceLines, type SourceTokenKind } from "./sourceSyntax";
+import { sourceLanguage, tokenizeSourceLines, type SourceTokenKind } from "./sourceSyntax";
 
 interface FrameProps {
   frame: SymbolicatedFrame;
@@ -126,7 +126,8 @@ const TOKEN_CLASSES: Record<SourceTokenKind, string> = {
 
 function SourceContext({ frame }: { frame: SymbolicatedFrame }) {
   const filename = (frame.original ?? frame.generated).filename;
-  const highlighted = isHighlightable(filename) ? tokenizeSourceLines(frame.context.map((line) => line.text)) : null;
+  const language = sourceLanguage(filename);
+  const highlighted = language ? tokenizeSourceLines(frame.context.map((line) => line.text), language) : null;
 
   return (
     <div className="border-t">
