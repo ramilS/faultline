@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in Faultline does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security vulnerabilities go through the repository's Security tab, not a public issue.
+        Remove DSN keys, tokens and personal data from everything you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a project and an ingest key
+        2. Send an event with …
+        3. Open the issue and …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Faultline version
+      description: The image tag or commit you run.
+      placeholder: v0.13.0
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How you run it
+      options:
+        - Docker Compose from this repository
+        - Image from ghcr.io
+        - Binary built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: sdk
+    attributes:
+      label: Sentry SDK and version
+      description: Only when the problem involves an SDK or sentry-cli.
+      placeholder: "@sentry/browser 10.69.0, sentry-python 2.71.0, sentry-cli 2.58.6"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server logs or the event payload
+      description: The Faultline log lines around the problem, or the envelope the SDK sent.
+      render: text
