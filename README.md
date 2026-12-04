@@ -1,10 +1,19 @@
 # Faultline
 
-Self-hosted error and incident tracking. Faultline speaks the Sentry ingestion
-protocol, so any Sentry SDK — browser, Python, Go, Ruby, PHP, Rust, Java, Scala,
-whatever — reports to it by pointing its `dsn` at Faultline instead of Sentry. Faultline groups reported
-events into issues, and an embedded dashboard lets you search, triage, and drill
-down to individual events with full stack traces.
+**Self-hosted, Sentry-compatible error tracking in one Go binary.** A lightweight
+Sentry alternative: keep your Sentry SDKs, point their `dsn` at Faultline, and
+get issues, stack traces and alerts without running Sentry's stack. Your team
+can sign in with Google Workspace or Zitadel, and AI assistants read errors over MCP.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/issues-dark.png">
+  <img alt="All issues across projects, with 14-day trends" src="docs/screenshots/issues-light.png">
+</picture>
+
+Faultline speaks the Sentry ingestion protocol, so any Sentry SDK — browser,
+Python, Go, Ruby, PHP, Rust, Java, Scala, Android — reports to it unchanged.
+It groups events into issues, and an embedded dashboard lets you search, triage,
+and drill down to individual events with full stack traces.
 
 The whole deployment is one Go binary plus TimescaleDB. The dashboard is compiled
 into the binary; there is no separate service, queue, or worker to run.
@@ -23,20 +32,9 @@ into the binary; there is no separate service, queue, or worker to run.
   (`setCommits`) is accepted and discarded — Faultline tracks no repositories.
 - **Deterministic grouping** — events fingerprint into issues across releases, with
   per-project rules when the default grouping is wrong, plus manual issue merge.
-- **Data scrubbing** — on by default for every project: before an event is stored,
-  values under keys such as `password`, `token`, `api_key`, `auth` or `cookie`, card
-  numbers, and the event's `user.ip_address` (unless the project stores user IPs) are
-  replaced with `[Filtered]`. Owners add sensitive fields, safe fields, or turn it off
-  per project under *Data scrubbing*. Owners can also add regex rules that replace
-  matches in any string (a bot token in a URL, an account number in a message),
-  from a preset gallery or as a custom pattern, previewed through the server's own
-  scrubber: per project under *Data scrubbing*, or for every project under
-  *Scrubbing (all projects)*. Instance-wide rules still apply to a project that turns
-  scrubbing off.
-  Events stored earlier are not rewritten, and with durable ingestion the raw envelope
-  stays in the spill log until it is persisted. A stored rule that no longer validates
-  (for example a hand-edited row) makes ingest fall back to the built-in scrubbing and
-  report an error for each envelope until the rule is fixed.
+- **Data scrubbing** — on by default: passwords, tokens, card numbers and user IPs
+  are replaced with `[Filtered]` before an event is stored, plus per-project and
+  instance-wide regex rules (see [Data scrubbing](#data-scrubbing)).
 - **Triage** — resolve, ignore, reopen, assign, and merge, with automatic reopen when
   a resolved issue recurs. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
@@ -50,7 +48,45 @@ into the binary; there is no separate service, queue, or worker to run.
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user
   (see [MCP](#mcp)).
+- **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
+  accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
 - **Explicit operations** — no implicit migrations, no implicit accounts.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/issue-detail-dark.png">
+  <img alt="Issue detail: stack trace, breadcrumbs, events over time and affected users" src="docs/screenshots/issue-detail-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-keys-dark.png">
+  <img alt="Project ingest key with its DSN and the SDK snippet" src="docs/screenshots/project-keys-light.png">
+</picture>
+
+## How Faultline compares
+
+Faultline covers error tracking and nothing else. Choose it when you want:
+
+- Sentry SDKs reporting to something you run yourself, with one container and a
+  PostgreSQL/TimescaleDB database instead of self-hosted Sentry's Kafka,
+  ClickHouse, Redis and a dozen services.
+- Readable mobile and browser stack traces from the standard Sentry tooling:
+  source maps, ProGuard/R8 mappings and Apple dSYMs uploaded with `sentry-cli` or
+  the Sentry Gradle and bundler plugins.
+- AI assistants reading production errors through MCP, limited to the projects
+  the signed-in user can see.
+- Team sign-in through Google Workspace or Zitadel (OIDC), with access limited
+  to your Workspace domains or Zitadel organizations.
+
+It does not do, and a broader tool such as Sentry or GlitchTip may suit you better
+if you need:
+
+- **Performance monitoring.** Transactions are kept only as spans for the request
+  timeline on an issue; there are no performance dashboards.
+- **Uptime and cron monitoring.** GlitchTip, for one, includes uptime checks.
+- **Session replay, profiling, release health.** These envelope items are
+  accepted and discarded.
+- **Email notifications.** Alerts go to Telegram or a webhook.
+- **A hosted plan.** Faultline is self-hosted only.
 
 ## Quickstart
 
@@ -65,7 +101,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 25 clean
+docker compose exec faultline faultline migrate version   # expect: 36 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -107,6 +143,25 @@ PHP, Rust and Scala were verified with events captured from the real SDKs, repla
 in the Go tests; see
 [internal/ingest/testdata/sdk/README.md](internal/ingest/testdata/sdk/README.md)
 for how that works and what it does not cover, notably framework-specific payloads.
+
+## Data scrubbing
+
+Scrubbing is on by default for every project: before an event is stored, values
+under keys such as `password`, `token`, `api_key`, `auth` or `cookie`, card
+numbers, and the event's `user.ip_address` (unless the project stores user IPs)
+are replaced with `[Filtered]`. Owners add sensitive fields, safe fields, or turn
+it off per project under *Data scrubbing*.
+
+Owners can also add regex rules that replace matches in any string (a bot token
+in a URL, an account number in a message), from a preset gallery or as a custom
+pattern, previewed through the server's own scrubber: per project under *Data
+scrubbing*, or for every project under *Scrubbing (all projects)*. Instance-wide
+rules still apply to a project that turns scrubbing off.
+
+Events stored earlier are not rewritten, and with durable ingestion the raw
+envelope stays in the spill log until it is persisted. A stored rule that no
+longer validates (for example a hand-edited row) makes ingest fall back to the
+built-in scrubbing and report an error for each envelope until the rule is fixed.
 
 ## Android: readable stack traces
 
@@ -278,6 +333,11 @@ is asked to fix. The tools only read:
 - `list_issue_events` — the issue's events, by environment and period, with cursor paging;
 - `get_event` — one event by id, with its full payload.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
+  <img alt="API access tab: personal tokens and MCP client setup" src="docs/screenshots/mcp-light.png">
+</picture>
+
 ### Sign in with the browser (OAuth)
 
 When `FAULTLINE_PUBLIC_URL` is an `https` URL with no path, for example
@@ -299,6 +359,11 @@ read-only access token (`mcp:read`) for one hour and a refresh token it rotates 
 every use; a grant left unused for 30 days expires. Tokens act as you, like a
 personal token, and stop working when you revoke the app under *Account → API
 access → Connected apps* or your account is deactivated.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/oauth-consent-dark.png">
+  <img alt="Consent page shown when an MCP client signs in with the browser" src="docs/screenshots/oauth-consent-light.png">
+</picture>
 
 Clients identify themselves with a metadata document at an `https` URL or register
 at `/oauth/register`; only public clients with PKCE (`S256`) and redirects to
