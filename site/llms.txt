@@ -1,0 +1,19 @@
+# Faultline
+
+> Self-hosted, Sentry-compatible error tracking in one Go binary plus PostgreSQL/TimescaleDB. Any Sentry SDK reports to it unchanged: point the SDK's `dsn` at Faultline. MIT-licensed, self-hosted only.
+
+Faultline groups events into issues, symbolicates browser, Android and Apple stack traces from source maps, ProGuard/R8 mappings and dSYMs uploaded with `sentry-cli`, scrubs sensitive data by default, and alerts through Telegram or a webhook. It serves a read-only MCP endpoint at `/mcp` so AI assistants can search and read issues with the signed-in user's project access.
+
+It does not provide performance dashboards, uptime or cron monitoring, session replay, profiling, release health, email notifications or a hosted plan.
+
+## Docs
+
+- [README](https://github.com/ramilS/faultline#readme): features, quickstart, SDK setup, configuration
+- [Quickstart](https://github.com/ramilS/faultline#quickstart): Docker Compose setup and first event
+- [MCP](https://github.com/ramilS/faultline#mcp): tools exposed to AI assistants and OAuth sign-in
+- [Single sign-on](https://github.com/ramilS/faultline#single-sign-on-google-workspace-or-zitadel): Google Workspace and Zitadel over OIDC
+
+## Optional
+
+- [Contributing](https://github.com/ramilS/faultline/blob/main/CONTRIBUTING.md)
+- [Source code](https://github.com/ramilS/faultline)
