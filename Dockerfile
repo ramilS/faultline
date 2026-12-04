@@ -30,7 +30,7 @@ COPY migrations migrations
 COPY --from=frontend /src/internal/dashboard/dist internal/dashboard/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/faultline ./cmd/faultline
 
-FROM alpine:3.21
+FROM alpine:3.24
 RUN addgroup -S faultline && adduser -S -G faultline faultline \
     && mkdir -p /var/lib/faultline/spill \
     && chown -R faultline:faultline /var/lib/faultline
