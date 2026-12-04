@@ -5,7 +5,7 @@ NPM ?= npm
 # release binary over `go install` / `tool` directives: those compile it with
 # whatever Go and dependency graph happen to be local, which upstream does not
 # test. Bumping this is a deliberate, reviewable change.
-GOLANGCI_VERSION ?= 2.13.2
+GOLANGCI_VERSION ?= 2.15.0
 GOLANGCI ?= bin/golangci-lint
 
 .PHONY: help install build build-web build-go lint lint-fix test test-go test-web test-integration test-integration-clean migrate-up migrate-down migrate-version compose-up compose-down compose-config clean

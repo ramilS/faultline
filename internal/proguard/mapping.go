@@ -116,7 +116,7 @@ func parseClassHeader(line string) (original, obfuscated string, ok bool) {
 // addMember records a method line and ignores fields and anything it cannot
 // read: a member it skips only costs that member its retrace.
 func (c *class) addMember(line string) {
-	left, obfuscatedName, found := cutLast(line, " -> ")
+	left, obfuscatedName, found := strings.CutLast(line, " -> ")
 	if !found || !strings.Contains(left, "(") {
 		return
 	}
@@ -173,14 +173,6 @@ func originalLines(tail string) (start, end int, ok bool) {
 		return 0, 0, false
 	}
 	return start, end, true
-}
-
-func cutLast(text, separator string) (before, after string, found bool) {
-	index := strings.LastIndex(text, separator)
-	if index < 0 {
-		return text, "", false
-	}
-	return text[:index], text[index+len(separator):], true
 }
 
 func atoi(text string) (int, bool) {
