@@ -1,4 +1,5 @@
-import { SugarHigh, tokenize } from "sugar-high";
+import { SugarHigh } from "sugar-high/core";
+import { tokenize } from "sugar-high/lang/javascript";
 
 export type SourceTokenKind = "keyword" | "string" | "comment" | "plain";
 
@@ -33,7 +34,7 @@ export function tokenizeSourceLines(lines: readonly string[]): SourceToken[][] {
   const result: SourceToken[][] = lines.map(() => []);
   let lineIndex = 0;
 
-  for (const [type, text] of tokenize(lines.join("\n"))) {
+  for (const [type, text] of tokenize(lines.join("\n"), undefined)) {
     const kind = kindOf(type);
     const parts = text.split("\n");
     parts.forEach((part, partIndex) => {
