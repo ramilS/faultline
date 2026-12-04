@@ -47,7 +47,7 @@ services:
     restart: unless-stopped
 
   db:
-    image: timescale/timescaledb:latest-pg18@sha256:9508616d5b941ed931198504c5db3fb47e8f53f790732ea1e889591f1062057c
+    image: timescale/timescaledb:latest-pg18@sha256:6b38681d5832254df944b5af2afaaacbe624fe51d6a3027d0a6413da4240eedf
     environment:
       POSTGRES_DB: faultline
       POSTGRES_USER: faultline
