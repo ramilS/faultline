@@ -95,7 +95,7 @@ func TestWebhookSendsTheTemplateWithCustomHeaders(t *testing.T) {
 		Headers:      []Header{{Name: "Authorization", Value: "Bearer s3cret"}, {Name: "Content-Type", Value: "application/vnd.alert+json"}},
 	}
 
-	err := loopbackSender(SenderOptions{Now: func() time.Time { return now }}).Send(t.Context(), destination, sampleNotification, 9)
+	_, err := loopbackSender(SenderOptions{Now: func() time.Time { return now }}).Send(t.Context(), destination, sampleNotification, 9)
 
 	if err != nil {
 		t.Fatalf("Send = %v", err)
@@ -114,7 +114,7 @@ func TestWebhookWithoutTemplateKeepsTheFixedPayload(t *testing.T) {
 	server, captured := recordingServer(t, http.StatusOK, "", nil)
 	now := time.Unix(1_760_000_000, 0)
 
-	err := loopbackSender(SenderOptions{Now: func() time.Time { return now }}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 9)
+	_, err := loopbackSender(SenderOptions{Now: func() time.Time { return now }}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 9)
 
 	want, _ := WebhookBody(sampleNotification, 9, now)
 	if err != nil || !bytes.Equal(captured.body, want) || captured.header.Get("Content-Type") != "application/json" {

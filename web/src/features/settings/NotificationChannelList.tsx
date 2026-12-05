@@ -1,4 +1,4 @@
-import { Pencil, Send, Trash2 } from "lucide-react";
+import { History, Pencil, Send, Trash2 } from "lucide-react";
 
 import type { NotificationChannel } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -13,11 +13,12 @@ interface NotificationChannelListProps {
   /** The channel whose test message is in flight, so its button can say so. */
   testingId: number | null;
   onTest: (channel: NotificationChannel) => void;
+  onShowDeliveries: (channel: NotificationChannel) => void;
   onEdit: (channel: NotificationChannel) => void;
   onDelete: (channel: NotificationChannel) => void;
 }
 
-export function NotificationChannelList({ channels, testingId, onTest, onEdit, onDelete }: NotificationChannelListProps) {
+export function NotificationChannelList({ channels, testingId, onTest, onShowDeliveries, onEdit, onDelete }: NotificationChannelListProps) {
   return (
     <Table className={STACKED_ROWS_BELOW_MD}>
       <TableHeader>
@@ -64,6 +65,15 @@ export function NotificationChannelList({ channels, testingId, onTest, onEdit, o
                 >
                   <Send aria-hidden="true" />
                   {testingId === channel.id ? "Sending…" : "Test"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Deliveries to ${channel.name}`}
+                  onClick={() => onShowDeliveries(channel)}
+                >
+                  <History aria-hidden="true" />
                 </Button>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${channel.name}`} onClick={() => onEdit(channel)}>
                   <Pencil aria-hidden="true" />

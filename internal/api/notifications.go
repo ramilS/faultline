@@ -23,6 +23,7 @@ type NotificationService interface {
 	Update(ctx context.Context, projectID, channelID int64, input notify.ChannelInput) (notify.Channel, error)
 	Delete(ctx context.Context, projectID, channelID int64) error
 	SendTest(ctx context.Context, projectID, channelID int64, project notify.ProjectRef) error
+	Attempts(ctx context.Context, projectID, channelID int64) ([]notify.Attempt, error)
 	ProjectMuteRules(ctx context.Context, projectID int64) ([]notify.MuteRule, error)
 	SetProjectMuteRules(ctx context.Context, projectID int64, rules []notify.MuteRule) ([]notify.MuteRule, error)
 }
@@ -97,6 +98,25 @@ type notificationMuteRule struct {
 type notificationTagFilter struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
+}
+
+// notificationAttemptResponse is one entry of a channel's delivery log.
+// response_body is at most notify.MaxAttemptBodyBytes, with the channel's
+// secrets blanked.
+type notificationAttemptResponse struct {
+	ID           int64     `json:"id"`
+	AttemptedAt  time.Time `json:"attempted_at"`
+	Event        string    `json:"event"`
+	IssueID      *int64    `json:"issue_id"`
+	Attempt      int       `json:"attempt"`
+	StatusCode   *int      `json:"status_code"`
+	ResponseBody string    `json:"response_body"`
+	Error        *string   `json:"error"`
+	Outcome      string    `json:"outcome"`
+}
+
+type notificationAttemptsResponse struct {
+	Attempts []notificationAttemptResponse `json:"attempts"`
 }
 
 type notificationMuteRulesBody struct {
@@ -339,6 +359,48 @@ func (h *NotificationHandler) SetProjectMuteRules(w http.ResponseWriter, r *http
 		return
 	}
 	writeJSON(w, http.StatusOK, notificationMuteRulesBody{Rules: toMuteRules(rules)})
+}
+
+// Attempts serves the channel's delivery log, newest first.
+func (h *NotificationHandler) Attempts(w http.ResponseWriter, r *http.Request) {
+	channelID, ok := notificationChannelIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	resolved, ok := h.resolveProject(w, r)
+	if !ok {
+		return
+	}
+	attempts, err := h.service.Attempts(r.Context(), resolved.ID, channelID)
+	if !h.applyError(w, "list notification delivery attempts", err) {
+		return
+	}
+	items := make([]notificationAttemptResponse, 0, len(attempts))
+	for _, attempt := range attempts {
+		items = append(items, toNotificationAttemptResponse(attempt))
+	}
+	writeJSON(w, http.StatusOK, notificationAttemptsResponse{Attempts: items})
+}
+
+func toNotificationAttemptResponse(attempt notify.Attempt) notificationAttemptResponse {
+	response := notificationAttemptResponse{
+		ID:           attempt.ID,
+		AttemptedAt:  attempt.At,
+		Event:        notify.WebhookEvent(attempt.Trigger),
+		Attempt:      attempt.Number,
+		ResponseBody: attempt.ResponseBody,
+		Outcome:      string(attempt.Outcome),
+	}
+	if attempt.IssueID != 0 {
+		response.IssueID = &attempt.IssueID
+	}
+	if attempt.StatusCode != 0 {
+		response.StatusCode = &attempt.StatusCode
+	}
+	if attempt.Error != "" {
+		response.Error = &attempt.Error
+	}
+	return response
 }
 
 // applyError maps a service error to a response and reports whether the

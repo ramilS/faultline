@@ -1,0 +1,1 @@
+DROP TABLE notification_delivery_attempts;

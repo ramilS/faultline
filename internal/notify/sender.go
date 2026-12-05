@@ -91,9 +91,17 @@ func NewSender(options SenderOptions) *Sender {
 	return sender
 }
 
-// Send delivers n to destination. deliveryID identifies the attempt to a
-// webhook receiver so it can drop a redelivery it already processed.
-func (s *Sender) Send(ctx context.Context, destination Destination, n Notification, deliveryID int64) error {
+// Reply is what the destination answered: its HTTP status and the start of
+// its body. Both are zero when no answer arrived.
+type Reply struct {
+	Status int
+	Body   []byte
+}
+
+// Send delivers n to destination and returns the destination's reply, also
+// on failure. deliveryID identifies the attempt to a webhook receiver so it
+// can drop a redelivery it already processed.
+func (s *Sender) Send(ctx context.Context, destination Destination, n Notification, deliveryID int64) (Reply, error) {
 	switch destination.Kind {
 	case KindTelegram:
 		return s.sendTelegram(ctx, destination, n)
@@ -102,7 +110,7 @@ func (s *Sender) Send(ctx context.Context, destination Destination, n Notificati
 	case KindSlack, KindDiscord, KindTeams, KindGoogleChat, KindNtfy, KindGotify, KindZulip:
 		return s.sendPreset(ctx, destination, n, presetRequests[destination.Kind])
 	}
-	return &SendError{Message: fmt.Sprintf("unknown channel kind %q", destination.Kind), Permanent: true}
+	return Reply{}, &SendError{Message: fmt.Sprintf("unknown channel kind %q", destination.Kind), Permanent: true}
 }
 
 var presetRequests = map[Kind]func(Destination, Notification) (outgoing, error){
@@ -118,24 +126,25 @@ var presetRequests = map[Kind]func(Destination, Notification) (outgoing, error){
 // sendPreset adds the service's own reason to a refusal: a Test that fails
 // with "zulip: HTTP 400: Stream 'x' does not exist" can be fixed without
 // guessing.
-func (s *Sender) sendPreset(ctx context.Context, destination Destination, n Notification, build func(Destination, Notification) (outgoing, error)) error {
+func (s *Sender) sendPreset(ctx context.Context, destination Destination, n Notification, build func(Destination, Notification) (outgoing, error)) (Reply, error) {
 	prefix := string(destination.Kind)
 	request, err := build(destination, n)
 	if err != nil {
-		return &SendError{Message: prefix + ": encode message: " + err.Error(), Permanent: true}
+		return Reply{}, &SendError{Message: prefix + ": encode message: " + err.Error(), Permanent: true}
 	}
-	status, header, reply, err := s.post(ctx, s.webhookClient, request)
+	status, header, body, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
-		return transportError(prefix, err)
+		return Reply{}, transportError(prefix, err)
 	}
+	reply := Reply{Status: status, Body: body}
 	if status >= 200 && status < 300 {
-		return nil
+		return reply, nil
 	}
 	message := fmt.Sprintf("%s: HTTP %d", prefix, status)
-	if reason := describeReply(reply); reason != "" {
+	if reason := describeReply(body); reason != "" {
 		message += ": " + reason
 	}
-	return &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
+	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
 }
 
 type telegramRequest struct {
@@ -158,9 +167,9 @@ type telegramResponse struct {
 	} `json:"parameters"`
 }
 
-func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n Notification) error {
+func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n Notification) (Reply, error) {
 	if destination.Secret == "" {
-		return &SendError{Message: "telegram: no bot token is configured", Permanent: true}
+		return Reply{}, &SendError{Message: "telegram: no bot token is configured", Permanent: true}
 	}
 	body, err := json.Marshal(telegramRequest{
 		ChatID:             destination.Target,
@@ -170,21 +179,22 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 		ReplyMarkup:        s.issueKeyboard(destination, n),
 	})
 	if err != nil {
-		return &SendError{Message: "telegram: encode message: " + err.Error(), Permanent: true}
+		return Reply{}, &SendError{Message: "telegram: encode message: " + err.Error(), Permanent: true}
 	}
 	client, err := s.telegramClientFor(destination.Proxy)
 	if err != nil {
-		return err
+		return Reply{}, err
 	}
 	endpoint := s.telegramAPI + "/bot" + destination.Secret + "/sendMessage"
-	status, header, reply, err := s.post(ctx, client, outgoing{url: endpoint, body: body, contentType: contentTypeJSON})
+	status, header, answer, err := s.post(ctx, client, outgoing{url: endpoint, body: body, contentType: contentTypeJSON})
 	if err != nil {
-		return transportError("telegram", err)
+		return Reply{}, transportError("telegram", err)
 	}
+	reply := Reply{Status: status, Body: answer}
 	var parsed telegramResponse
-	_ = json.Unmarshal(reply, &parsed)
+	_ = json.Unmarshal(answer, &parsed)
 	if status >= 200 && status < 300 && parsed.OK {
-		return nil
+		return reply, nil
 	}
 	message := fmt.Sprintf("telegram: HTTP %d", status)
 	if parsed.Description != "" {
@@ -194,7 +204,7 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 	if retryAfter == 0 {
 		retryAfter = retryAfterHeader(header)
 	}
-	return &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfter}
+	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfter}
 }
 
 // issueKeyboard returns the buttons for a message about an issue: Resolve
@@ -252,7 +262,7 @@ func ValidateTelegramProxy(raw string, network netguard.Policy) error {
 // sendWebhook sends the fixed JSON payload, or the channel's body template
 // rendered for n. Custom headers go first, so the X-Faultline headers always
 // carry Faultline's own values.
-func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) error {
+func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) (Reply, error) {
 	sentAt := s.now()
 	request := outgoing{url: destination.Target, contentType: contentTypeJSON, headers: http.Header{}}
 	for _, header := range destination.Headers {
@@ -269,7 +279,7 @@ func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Not
 		request.body, err = RenderBodyTemplate(destination.BodyTemplate, n, deliveryID, sentAt)
 	}
 	if err != nil {
-		return &SendError{Message: "webhook: render body: " + truncate(err.Error(), maxErrorRunes), Permanent: true}
+		return Reply{}, &SendError{Message: "webhook: render body: " + truncate(err.Error(), maxErrorRunes), Permanent: true}
 	}
 	request.headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
 	request.headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
@@ -278,14 +288,15 @@ func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Not
 		request.headers.Set("X-Faultline-Timestamp", timestamp)
 		request.headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, request.body))
 	}
-	status, header, _, err := s.post(ctx, s.webhookClient, request)
+	status, header, body, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
-		return transportError("webhook", err)
+		return Reply{}, transportError("webhook", err)
 	}
+	reply := Reply{Status: status, Body: body}
 	if status >= 200 && status < 300 {
-		return nil
+		return reply, nil
 	}
-	return &SendError{Message: fmt.Sprintf("webhook: HTTP %d", status), Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
+	return reply, &SendError{Message: fmt.Sprintf("webhook: HTTP %d", status), Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
 }
 
 // WebhookSignature is the hex HMAC-SHA256 of "<timestamp>.<body>" under

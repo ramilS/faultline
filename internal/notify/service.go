@@ -2,12 +2,14 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ramilS/faultline/internal/platform/netguard"
@@ -43,6 +45,10 @@ type ChannelRepository interface {
 	// one.
 	Update(ctx context.Context, projectID, channelID int64, input ChannelInput) (Channel, error)
 	Delete(ctx context.Context, projectID, channelID int64) error
+	AttemptLog
+	// Attempts returns the channel's logged attempts, newest first, or
+	// ErrChannelNotFound.
+	Attempts(ctx context.Context, projectID, channelID int64) ([]Attempt, error)
 	// ProjectMuteRules returns the rules that apply to every channel of the
 	// project, or project.ErrNotFound.
 	ProjectMuteRules(ctx context.Context, projectID int64) ([]MuteRule, error)
@@ -71,10 +77,11 @@ type Service struct {
 	transport  Transport
 	publicURL  string
 	network    netguard.Policy
+	now        func() time.Time
 }
 
 func NewService(repository ChannelRepository, transport Transport, options ServiceOptions) *Service {
-	return &Service{repository: repository, transport: transport, publicURL: options.PublicURL, network: options.Network}
+	return &Service{repository: repository, transport: transport, publicURL: options.PublicURL, network: options.Network, now: time.Now}
 }
 
 func (s *Service) List(ctx context.Context, projectID int64) ([]Channel, error) {
@@ -148,9 +155,18 @@ func (s *Service) Delete(ctx context.Context, projectID, channelID int64) error 
 	return nil
 }
 
+// Attempts is the channel's delivery log, newest first.
+func (s *Service) Attempts(ctx context.Context, projectID, channelID int64) ([]Attempt, error) {
+	attempts, err := s.repository.Attempts(ctx, projectID, channelID)
+	if err != nil {
+		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
+	}
+	return attempts, nil
+}
+
 // SendTest sends a sample message to the channel right away, bypassing the
-// queue, so the dashboard can show whether the configuration works. A
-// delivery failure comes back as *SendError.
+// queue, so the dashboard can show whether the configuration works, and logs
+// it like a delivery. A delivery failure comes back as *SendError.
 func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, project ProjectRef) error {
 	_, destination, err := s.repository.Get(ctx, projectID, channelID)
 	if err != nil {
@@ -165,7 +181,16 @@ func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, proj
 		Level:        levelInfo,
 		IssueURL:     s.projectURL(project.Slug),
 	}
-	return s.transport.Send(ctx, destination, notification, 0)
+	reply, sendErr := s.transport.Send(ctx, destination, notification, 0)
+	outcome := AttemptSent
+	if sendErr != nil {
+		outcome = AttemptTestFailed
+	}
+	attempt := newAttempt(channelID, destination, notification, reply, sendErr, outcome, 1, s.now())
+	if err := s.repository.RecordAttempt(ctx, attempt); err != nil {
+		return errors.Join(sendErr, fmt.Errorf("log test notification: %w", err))
+	}
+	return sendErr
 }
 
 func (s *Service) projectURL(slug string) string {

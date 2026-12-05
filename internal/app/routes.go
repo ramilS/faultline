@@ -305,6 +305,7 @@ func notificationRoutes(dependencies Dependencies) []route {
 		{pattern: "PUT /api/v1/projects/{slug}/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
 		{pattern: "DELETE /api/v1/projects/{slug}/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(handler.Delete)},
 		{pattern: "POST /api/v1/projects/{slug}/notification-channels/{id}/test", gate: gateOwner, handler: http.HandlerFunc(handler.SendTest)},
+		{pattern: "GET /api/v1/projects/{slug}/notification-channels/{id}/deliveries", gate: gateOwner, handler: http.HandlerFunc(handler.Attempts)},
 		{pattern: "GET /api/v1/projects/{slug}/notification-mute-rules", gate: gateOwner, handler: http.HandlerFunc(handler.ProjectMuteRules)},
 		{pattern: "PUT /api/v1/projects/{slug}/notification-mute-rules", gate: gateOwner, handler: http.HandlerFunc(handler.SetProjectMuteRules)},
 	}

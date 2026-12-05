@@ -40,7 +40,7 @@ func TestTelegramSendGoesThroughAnHTTPProxyWithCredentials(t *testing.T) {
 	t.Cleanup(proxy.Close)
 
 	proxyURL := strings.Replace(proxy.URL, "http://", "http://bot:s3cret@", 1)
-	err := directProxySender().Send(t.Context(), telegramDestinationVia(proxyURL), sampleNotification, 1)
+	_, err := directProxySender().Send(t.Context(), telegramDestinationVia(proxyURL), sampleNotification, 1)
 
 	if err != nil {
 		t.Fatalf("Send = %v", err)
@@ -58,7 +58,7 @@ func TestTelegramSendGoesThroughASOCKS5ProxyWithCredentials(t *testing.T) {
 	socks, requested := startSOCKS5(t, "bot", "s3cret", telegram.Listener.Addr().String())
 	sender := directProxySender()
 
-	err := sender.Send(t.Context(), telegramDestinationVia("socks5://bot:s3cret@"+socks), sampleNotification, 1)
+	_, err := sender.Send(t.Context(), telegramDestinationVia("socks5://bot:s3cret@"+socks), sampleNotification, 1)
 
 	if err != nil {
 		t.Fatalf("Send = %v", err)
@@ -70,7 +70,7 @@ func TestTelegramSendGoesThroughASOCKS5ProxyWithCredentials(t *testing.T) {
 		t.Fatalf("SOCKS5 CONNECT asked for %v, want the unresolved api.telegram.test:80", requested.Load())
 	}
 
-	err = sender.Send(t.Context(), telegramDestinationVia("socks5://bot:wrong@"+socks), sampleNotification, 1)
+	_, err = sender.Send(t.Context(), telegramDestinationVia("socks5://bot:wrong@"+socks), sampleNotification, 1)
 
 	if failure, ok := errors.AsType[*SendError](err); !ok || !strings.HasSuffix(failure.Message, "username/password authentication failed") {
 		t.Fatalf("Send with a wrong password = %#v, want the proxy's authentication failure", err)
@@ -92,7 +92,7 @@ func TestTelegramProxyOnLoopbackIsRefusedBeforeConnecting(t *testing.T) {
 	}()
 
 	sender := NewSender(SenderOptions{TelegramAPI: unreachableTelegramAPI, Network: netguard.Policy{AllowPrivate: true}})
-	err = sender.Send(t.Context(), telegramDestinationVia("socks5://"+listener.Addr().String()), sampleNotification, 1)
+	_, err = sender.Send(t.Context(), telegramDestinationVia("socks5://"+listener.Addr().String()), sampleNotification, 1)
 
 	failure, ok := errors.AsType[*SendError](err)
 	if !ok || !failure.Permanent || failure.Message != "telegram: destination address is not allowed: 127.0.0.1" {

@@ -590,6 +590,23 @@ export interface NotificationChannelInput {
   tag_filters?: NotificationTagFilter[];
 }
 
+export type NotificationAttemptOutcome = "sent" | "retried" | "abandoned" | "test_failed";
+
+/** One entry of a channel's delivery log. `response_body` is at most 2 KiB, with the channel's secrets blanked. */
+export interface NotificationAttempt {
+  id: number;
+  attempted_at: string;
+  /** The webhook event name: issue.new, …, release.new, or issue.test for a test message. */
+  event: string;
+  issue_id: number | null;
+  attempt: number;
+  /** null when no reply arrived. */
+  status_code: number | null;
+  response_body: string;
+  error: string | null;
+  outcome: NotificationAttemptOutcome;
+}
+
 export interface GroupingRule {
   id: number;
   project_id: number;
@@ -887,6 +904,8 @@ export interface FaultlineApi {
   deleteNotificationChannel(slug: string, channelId: number): Promise<void>;
   /** Sends a sample message now; rejects with the destination's own error when it refuses. */
   testNotificationChannel(slug: string, channelId: number): Promise<void>;
+  /** The channel's last 100 send attempts, newest first. */
+  listNotificationAttempts(slug: string, channelId: number): Promise<NotificationAttempt[]>;
   /** The rules that mute every channel of the project, instance-wide ones included. */
   getNotificationMuteRules(slug: string): Promise<NotificationMuteRule[]>;
   updateNotificationMuteRules(slug: string, rules: NotificationMuteRule[]): Promise<NotificationMuteRule[]>;
@@ -1204,6 +1223,12 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     testNotificationChannel: async (slug, channelId) => {
       await request<void>(fetchImpl, `${notificationChannelsPath(slug)}/${channelId}/test`, { method: "POST", expectNoContent: true });
+    },
+    listNotificationAttempts: async (slug, channelId) => {
+      const body = await request<{ attempts: NotificationAttempt[] }>(fetchImpl, `${notificationChannelsPath(slug)}/${channelId}/deliveries`, {
+        method: "GET"
+      });
+      return body.attempts;
     },
     getNotificationMuteRules: async (slug) => {
       const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "GET" });

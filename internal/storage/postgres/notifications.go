@@ -223,6 +223,59 @@ func muteRulesOrEmpty(rules []notify.MuteRule) []notify.MuteRule {
 	return rules
 }
 
+// RecordAttempt logs the attempt and, in the same statement, drops the
+// channel's attempts older than the newest notify.AttemptsKeptPerChannel:
+// the DELETE sees the table as it was before the INSERT, so it keeps one
+// fewer than the limit.
+func (repository *notificationChannelRepository) RecordAttempt(ctx context.Context, attempt notify.Attempt) error {
+	_, err := repository.pool.Exec(ctx, `
+		WITH logged AS (
+			INSERT INTO notification_delivery_attempts
+				(channel_id, issue_id, trigger, attempt, attempted_at, status_code, response_body, error, outcome)
+			VALUES ($1, NULLIF($2, 0), $3, $4, $5, NULLIF($6, 0), $7, $8, $9)
+		)
+		DELETE FROM notification_delivery_attempts
+		WHERE channel_id = $1 AND id <= (
+			SELECT id FROM notification_delivery_attempts WHERE channel_id = $1
+			ORDER BY id DESC OFFSET $10 LIMIT 1
+		)
+	`, attempt.ChannelID, attempt.IssueID, string(attempt.Trigger), attempt.Number, attempt.At, attempt.StatusCode,
+		attempt.ResponseBody, attempt.Error, string(attempt.Outcome), notify.AttemptsKeptPerChannel-1)
+	if err != nil {
+		return fmt.Errorf("log notification delivery attempt: %w", err)
+	}
+	return nil
+}
+
+func (repository *notificationChannelRepository) Attempts(ctx context.Context, projectID, channelID int64) ([]notify.Attempt, error) {
+	var exists bool
+	err := repository.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_channels WHERE project_id = $1 AND id = $2)`, projectID, channelID).Scan(&exists)
+	if err != nil {
+		return nil, fmt.Errorf("find notification channel: %w", err)
+	}
+	if !exists {
+		return nil, notify.ErrChannelNotFound
+	}
+	rows, err := repository.pool.Query(ctx, `
+		SELECT id, channel_id, COALESCE(issue_id, 0), trigger, attempt, attempted_at, COALESCE(status_code, 0), response_body, error, outcome
+		FROM notification_delivery_attempts WHERE channel_id = $1
+		ORDER BY id DESC LIMIT $2
+	`, channelID, notify.AttemptsKeptPerChannel)
+	if err != nil {
+		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
+	}
+	attempts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (notify.Attempt, error) {
+		var attempt notify.Attempt
+		err := row.Scan(&attempt.ID, &attempt.ChannelID, &attempt.IssueID, &attempt.Trigger, &attempt.Number, &attempt.At,
+			&attempt.StatusCode, &attempt.ResponseBody, &attempt.Error, &attempt.Outcome)
+		return attempt, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan notification delivery attempts: %w", err)
+	}
+	return attempts, nil
+}
+
 func tagFiltersOrEmpty(filters []notify.TagFilter) []notify.TagFilter {
 	if filters == nil {
 		return []notify.TagFilter{}

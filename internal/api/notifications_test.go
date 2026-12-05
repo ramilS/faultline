@@ -23,6 +23,7 @@ type stubNotificationService struct {
 	updated   *notify.ChannelInput
 	testedFor notify.ProjectRef
 	muteRules []notify.MuteRule
+	attempts  []notify.Attempt
 }
 
 func (s *stubNotificationService) List(context.Context, int64) ([]notify.Channel, error) {
@@ -47,6 +48,10 @@ func (s *stubNotificationService) Delete(context.Context, int64, int64) error { 
 func (s *stubNotificationService) SendTest(_ context.Context, _, _ int64, ref notify.ProjectRef) error {
 	s.testedFor = ref
 	return s.err
+}
+
+func (s *stubNotificationService) Attempts(context.Context, int64, int64) ([]notify.Attempt, error) {
+	return s.attempts, s.err
 }
 
 func (s *stubNotificationService) ProjectMuteRules(context.Context, int64) ([]notify.MuteRule, error) {
@@ -424,5 +429,37 @@ func TestCreateNotificationChannelReadsMuteRulesTagFiltersAndEvents(t *testing.T
 		!reflect.DeepEqual(got.TagFilters, []notify.TagFilter{{Key: "customer", Value: "acme"}}) ||
 		got.NotifyResolved || !got.NotifyIgnored || got.NotifyUnresolved || !got.NotifyRelease {
 		t.Fatalf("service got %+v", got)
+	}
+}
+
+func TestNotificationAttemptsWireShape(t *testing.T) {
+	at := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	service := &stubNotificationService{attempts: []notify.Attempt{
+		{ID: 9, ChannelID: 3, IssueID: 7, Trigger: notify.TriggerResolved, Number: 2, At: at, StatusCode: 502, ResponseBody: "bad gateway", Error: "webhook: HTTP 502", Outcome: notify.AttemptRetried},
+		{ID: 8, ChannelID: 3, Trigger: notify.TriggerTest, Number: 1, At: at, Error: "webhook: dial tcp: timeout", Outcome: notify.AttemptTestFailed},
+		{ID: 7, ChannelID: 3, IssueID: 7, Trigger: notify.TriggerRelease, Number: 1, At: at, StatusCode: 204, Outcome: notify.AttemptSent},
+	}}
+	recorder := httptest.NewRecorder()
+
+	handler, _ := newNotificationHandler(service)
+	handler.Attempts(recorder, notificationRequest(http.MethodGet, "/", ""))
+
+	want := `{"attempts":[` +
+		`{"id":9,"attempted_at":"2026-12-05T09:00:00Z","event":"issue.resolved","issue_id":7,"attempt":2,"status_code":502,"response_body":"bad gateway","error":"webhook: HTTP 502","outcome":"retried"},` +
+		`{"id":8,"attempted_at":"2026-12-05T09:00:00Z","event":"issue.test","issue_id":null,"attempt":1,"status_code":null,"response_body":"","error":"webhook: dial tcp: timeout","outcome":"test_failed"},` +
+		`{"id":7,"attempted_at":"2026-12-05T09:00:00Z","event":"release.new","issue_id":7,"attempt":1,"status_code":204,"response_body":"","error":null,"outcome":"sent"}]}`
+	if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != want {
+		t.Fatalf("response = %d %s\nwant %s", recorder.Code, recorder.Body.String(), want)
+	}
+}
+
+func TestNotificationAttemptsOfAnUnknownChannelAre404(t *testing.T) {
+	recorder := httptest.NewRecorder()
+
+	handler, _ := newNotificationHandler(&stubNotificationService{err: notify.ErrChannelNotFound})
+	handler.Attempts(recorder, notificationRequest(http.MethodGet, "/", ""))
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", recorder.Code)
 	}
 }

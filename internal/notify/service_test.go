@@ -18,6 +18,7 @@ type memoryChannels struct {
 	lastUpdate  *ChannelInput
 	createCalls int
 	projectMute []MuteRule
+	attempts    []Attempt
 }
 
 func newMemoryChannels(existing ...Channel) *memoryChannels {
@@ -50,6 +51,15 @@ func (m *memoryChannels) Update(_ context.Context, _, channelID int64, input Cha
 }
 
 func (m *memoryChannels) Delete(context.Context, int64, int64) error { return nil }
+
+func (m *memoryChannels) RecordAttempt(_ context.Context, attempt Attempt) error {
+	m.attempts = append(m.attempts, attempt)
+	return nil
+}
+
+func (m *memoryChannels) Attempts(context.Context, int64, int64) ([]Attempt, error) {
+	return m.attempts, nil
+}
 
 func (m *memoryChannels) ProjectMuteRules(context.Context, int64) ([]MuteRule, error) {
 	return m.projectMute, nil
@@ -202,11 +212,13 @@ func TestSendTestUsesTheStoredDestination(t *testing.T) {
 type recordingTransport struct {
 	destination  Destination
 	notification Notification
+	reply        Reply
+	err          error
 }
 
-func (r *recordingTransport) Send(_ context.Context, destination Destination, n Notification, _ int64) error {
+func (r *recordingTransport) Send(_ context.Context, destination Destination, n Notification, _ int64) (Reply, error) {
 	r.destination, r.notification = destination, n
-	return nil
+	return r.reply, r.err
 }
 
 func TestCreateRefusesWebhookURLsThatPointInside(t *testing.T) {

@@ -99,7 +99,7 @@ func TestTelegramSendAddsButtonsOnlyWhenTheChannelHasThem(t *testing.T) {
 			sender := NewSender(SenderOptions{TelegramAPI: server.URL, Buttons: testSigner(t)})
 			destination := Destination{Kind: KindTelegram, Target: "-100", Secret: testBotToken, TelegramButtons: testCase.buttons}
 
-			if err := sender.Send(t.Context(), destination, testCase.notification, 1); err != nil {
+			if _, err := sender.Send(t.Context(), destination, testCase.notification, 1); err != nil {
 				t.Fatalf("send: %v", err)
 			}
 
@@ -121,7 +121,7 @@ func TestTelegramSendAddsButtonsOnlyWhenTheChannelHasThem(t *testing.T) {
 func TestTelegramSendWithoutATokenFailsPermanentlyWithoutCallingTelegram(t *testing.T) {
 	server, captured := recordingServer(t, http.StatusOK, `{"ok":true}`, nil)
 
-	err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "42"}, sampleNotification, 1)
+	_, err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "42"}, sampleNotification, 1)
 
 	var failure *SendError
 	if !errors.As(err, &failure) || !failure.Permanent {

@@ -17,6 +17,7 @@ vi.mock("@/apiClient", () => ({
     updateNotificationChannel: vi.fn(),
     deleteNotificationChannel: vi.fn(),
     testNotificationChannel: vi.fn(),
+    listNotificationAttempts: vi.fn(),
     getNotificationMuteRules: vi.fn(),
     updateNotificationMuteRules: vi.fn()
   }
@@ -32,6 +33,7 @@ const createChannel = vi.mocked(api.createNotificationChannel);
 const updateChannel = vi.mocked(api.updateNotificationChannel);
 const deleteChannel = vi.mocked(api.deleteNotificationChannel);
 const testChannel = vi.mocked(api.testNotificationChannel);
+const listAttempts = vi.mocked(api.listNotificationAttempts);
 const getMuteRules = vi.mocked(api.getNotificationMuteRules);
 const updateMuteRules = vi.mocked(api.updateNotificationMuteRules);
 
@@ -88,7 +90,7 @@ function chooseOption(comboboxName: string, option: string) {
 
 describe("NotificationsPage", () => {
   beforeEach(() => {
-    for (const mock of [listChannels, createChannel, updateChannel, deleteChannel, testChannel, getMuteRules, updateMuteRules, toasts.success, toasts.error]) {
+    for (const mock of [listChannels, createChannel, updateChannel, deleteChannel, testChannel, listAttempts, getMuteRules, updateMuteRules, toasts.success, toasts.error]) {
       mock.mockReset();
     }
     getMuteRules.mockResolvedValue([]);
@@ -132,6 +134,36 @@ describe("NotificationsPage", () => {
       { field: "culprit", pattern: "^vendor/" },
       { field: "title", pattern: "Timeout" }
     ]);
+  });
+
+  it("shows a channel's deliveries in a dialog, with the reply on demand", async () => {
+    listChannels.mockResolvedValue([telegram]);
+    listAttempts.mockResolvedValue([
+      {
+        id: 9,
+        attempted_at: "2026-10-15T09:00:00Z",
+        event: "issue.new",
+        issue_id: 7,
+        attempt: 2,
+        status_code: 403,
+        response_body: '{"ok":false,"description":"Forbidden: bot was kicked"}',
+        error: "telegram: HTTP 403: Forbidden: bot was kicked",
+        outcome: "abandoned"
+      },
+      { id: 8, attempted_at: "2026-10-15T08:00:00Z", event: "issue.test", issue_id: null, attempt: 1, status_code: 200, response_body: "", error: null, outcome: "sent" }
+    ]);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Deliveries to Backend on-call" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Deliveries to Backend on-call" });
+    expect(await within(dialog).findByText("Gave up")).toBeDefined();
+    expect(within(dialog).getByText("HTTP 403")).toBeDefined();
+    expect(within(dialog).getByText("telegram: HTTP 403: Forbidden: bot was kicked")).toBeDefined();
+    expect(within(dialog).getByText("Delivered")).toBeDefined();
+    expect(within(dialog).getByText("issue.test")).toBeDefined();
+    expect(within(dialog).getAllByText("Response body")).toHaveLength(1);
+    expect(listAttempts).toHaveBeenCalledWith("shop", 3);
   });
 
   it("offers to add the first channel when there are none", async () => {

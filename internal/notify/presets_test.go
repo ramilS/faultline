@@ -114,7 +114,7 @@ func TestPresetsSendTheirServicesPayload(t *testing.T) {
 				target = server.URL + "/"
 			}
 
-			err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: tc.kind, Target: target, Secret: tc.secret, Settings: tc.settings}, richNotification, 1)
+			_, err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: tc.kind, Target: target, Secret: tc.secret, Settings: tc.settings}, richNotification, 1)
 
 			if err != nil {
 				t.Fatalf("Send = %v", err)
@@ -161,7 +161,7 @@ func TestPresetsKeepIssueTextFromMentioningEveryone(t *testing.T) {
 		t.Run(string(kind), func(t *testing.T) {
 			server, captured := recordingServer(t, http.StatusOK, "ok", nil)
 
-			err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: kind, Target: server.URL + "/", Settings: Settings{Stream: "ops", Topic: "t"}}, n, 1)
+			_, err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: kind, Target: server.URL + "/", Settings: Settings{Stream: "ops", Topic: "t"}}, n, 1)
 
 			if err != nil {
 				t.Fatalf("Send = %v", err)
@@ -193,7 +193,7 @@ func TestPresetsReportTheServicesReason(t *testing.T) {
 			server, _ := recordingServer(t, tc.status, tc.reply, http.Header{"Retry-After": {"7"}})
 			target := server.URL + "/topic"
 
-			err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: tc.kind, Target: target, Secret: "s", Settings: Settings{Stream: "ops", Topic: "t"}}, sampleNotification, 1)
+			_, err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: tc.kind, Target: target, Secret: "s", Settings: Settings{Stream: "ops", Topic: "t"}}, sampleNotification, 1)
 
 			failure, ok := errors.AsType[*SendError](err)
 			if !ok || failure.Message != tc.message || failure.Permanent != tc.permanent || failure.RetryAfter != 7*time.Second {
@@ -237,7 +237,7 @@ func TestPresetsStateTheFrequencyOfAThresholdAlert(t *testing.T) {
 			server, captured := recordingServer(t, http.StatusOK, "ok", nil)
 			destination := Destination{Kind: kind, Target: server.URL + "/alerts", Secret: "token", Settings: Settings{BotEmail: "bot@zulip.example", Stream: "ops", Topic: "errors"}}
 
-			if err := loopbackSender(SenderOptions{}).Send(t.Context(), destination, n, 1); err != nil {
+			if _, err := loopbackSender(SenderOptions{}).Send(t.Context(), destination, n, 1); err != nil {
 				t.Fatalf("Send = %v", err)
 			}
 
@@ -265,7 +265,7 @@ func TestPresetsNameTheReleaseOfANewRelease(t *testing.T) {
 			server, captured := recordingServer(t, http.StatusOK, "ok", nil)
 			destination := Destination{Kind: kind, Target: server.URL + "/alerts", Secret: "token", Settings: Settings{BotEmail: "bot@zulip.example", Stream: "ops", Topic: "errors"}}
 
-			if err := loopbackSender(SenderOptions{}).Send(t.Context(), destination, n, 1); err != nil {
+			if _, err := loopbackSender(SenderOptions{}).Send(t.Context(), destination, n, 1); err != nil {
 				t.Fatalf("Send = %v", err)
 			}
 

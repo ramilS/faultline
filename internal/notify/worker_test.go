@@ -46,13 +46,14 @@ func (q *fakeQueue) Discard(_ context.Context, delivery PendingDelivery) error {
 }
 
 type fakeTransport struct {
-	err  error
-	sent []Notification
+	reply Reply
+	err   error
+	sent  []Notification
 }
 
-func (f *fakeTransport) Send(_ context.Context, _ Destination, n Notification, _ int64) error {
+func (f *fakeTransport) Send(_ context.Context, _ Destination, n Notification, _ int64) (Reply, error) {
 	f.sent = append(f.sent, n)
-	return f.err
+	return f.reply, f.err
 }
 
 var workerNow = time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { messageFor } from "@/errors";
 import { DeleteNotificationChannelDialog } from "@/features/settings/DeleteNotificationChannelDialog";
+import { NotificationAttemptsDialog } from "@/features/settings/NotificationAttemptsDialog";
 import { NotificationChannelDialog } from "@/features/settings/NotificationChannelDialog";
 import { NotificationChannelList } from "@/features/settings/NotificationChannelList";
 import { ProjectMuteRulesCard } from "@/features/settings/ProjectMuteRulesCard";
@@ -36,6 +37,8 @@ function NotificationsScreen({ slug }: { slug: string }) {
   const [editing, setEditing] = useState<NotificationChannel | null>(null);
   const [deleting, setDeleting] = useState<NotificationChannel | null>(null);
   const [testingId, setTestingId] = useState<number | null>(null);
+  const [showingDeliveries, setShowingDeliveries] = useState<NotificationChannel | null>(null);
+  const loadAttempts = useCallback((channelId: number) => api.listNotificationAttempts(slug, channelId), [slug]);
 
   const openCreateForm = () => {
     setEditing(null);
@@ -118,6 +121,7 @@ function NotificationsScreen({ slug }: { slug: string }) {
             channels={state.value}
             testingId={testingId}
             onTest={(channel) => void sendTest(channel)}
+            onShowDeliveries={setShowingDeliveries}
             onEdit={openEditForm}
             onDelete={setDeleting}
           />
@@ -127,6 +131,8 @@ function NotificationsScreen({ slug }: { slug: string }) {
       </div>
 
       <NotificationChannelDialog slug={slug} open={formOpen} channel={editing} onClose={closeForm} onSaved={saveAndClose} />
+
+      <NotificationAttemptsDialog channel={showingDeliveries} load={loadAttempts} onClose={() => setShowingDeliveries(null)} />
 
       <DeleteNotificationChannelDialog slug={slug} target={deleting} onClose={() => setDeleting(null)} onDeleted={reload} />
     </>

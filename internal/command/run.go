@@ -430,6 +430,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 				fmt.Fprintf(stderr, "faultline: notifications: %v\n", err)
 			},
 			ObserveDelivery: observeDelivery,
+			Log:             database.NotificationChannels,
 		}))()
 	}
 	if database.TelegramDirectQueue != nil {

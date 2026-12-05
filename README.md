@@ -457,7 +457,11 @@ that creates or reopens the issue, or stores the events that reach a threshold, 
 backoff (30s doubling to an hour, or longer if the destination's `Retry-After`
 asks for it) for up to 8 attempts. A rejection that retrying cannot fix, such as
 a bad token or a 404, is not retried. The latest failure is shown on the
-channel. Bot tokens, signing secrets, access tokens, API keys and webhook header
+channel, and *Deliveries* on a channel lists its last 100 send attempts, test
+messages included: when, which event, the HTTP status, the first 2 KiB of the
+reply and the error, and whether it was delivered, will be retried or was given
+up. A reply that echoes the request back has the channel's secret, URL, header
+values and proxy password blanked; each new attempt drops the oldest beyond 100. Bot tokens, signing secrets, access tokens, API keys and webhook header
 values are stored in the database in plain text and are never returned by the
 API: a channel only says whether a secret is set and names its headers. Changing
 a Gotify, ntfy or Zulip channel's URL needs the token entered again, and a
