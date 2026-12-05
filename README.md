@@ -21,7 +21,9 @@ into the binary; there is no separate service, queue, or worker to run.
 ## What you get
 
 - **Sentry-protocol-compatible ingestion** — a gzip-capable envelope endpoint
-  plus the legacy `store` endpoint for SDKs older than envelopes, reachable from
+  plus the legacy `store` endpoint for SDKs older than envelopes and a `security`
+  endpoint for browser CSP violation reports (see
+  [CSP reports](#csp-reports)), reachable from
   any browser origin or only from a project's allowed domains, per-key and
   per-project rate limits, and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
   maps directly, authenticated with a per-project artifact token; Faultline's own
@@ -186,6 +188,51 @@ limits, inbound filters, durable ingestion and metrics, and the same `200`
 `deflate` (zlib); any other encoding gets `415`, and the base64-wrapped bodies of
 very old raven clients are not read. An event without an `event_id` is given
 one, and an event with `"type":"transaction"` is stored as a transaction.
+
+## CSP reports
+
+Browsers report Content Security Policy violations to
+`POST /api/<project id>/security/?sentry_key=<public key>`, the endpoint
+Sentry's *Security Headers* setup points them at. Point the policy at it with
+either directive, or both while browsers move from one to the other:
+
+```http
+Content-Security-Policy: default-src 'self'; report-uri https://faultline.example.com/api/1/security/?sentry_key=<public key>; report-to csp-endpoint
+Reporting-Endpoints: csp-endpoint="https://faultline.example.com/api/1/security/?sentry_key=<public key>"
+```
+
+Use `Content-Security-Policy-Report-Only` to collect violations without
+blocking anything. `report-uri` posts one `application/csp-report` body
+(`{"csp-report": {…}}`); `report-to` posts an `application/reports+json` batch
+of Reporting API reports, of which those with `"type":"csp-violation"` are read
+and the rest skipped. `application/json` is accepted too; any other content type
+gets `415`. Add `&sentry_environment=<name>` and `&sentry_release=<version>` to
+the URL to tag every report from that page.
+
+Each violation becomes an event titled as Sentry titles it (`Blocked 'script'
+from 'cdn.example.com'`, `Blocked inline 'style'`), tagged `effective-directive`,
+`blocked-uri` (without its query string) and `blocked-host`, with the page in
+`request.url` and the report under `csp`. Events group on the directive and the
+blocked host (or scheme, or `'self'` for inline code), so a third-party script
+that a policy blocks on every page is one issue, not one per page or per file.
+The issue page shows the effective directive, the blocked and document URIs, the
+source file and line, the disposition and the policy.
+
+Violations caused by browser extensions and browser-internal pages are dropped
+before anything else: a report whose blocked URI, source file or document URI
+uses an extension or browser scheme (`chrome-extension`, `moz-extension`,
+`safari-extension`, `safari-web-extension`, `ms-browser-extension`,
+`edge-extension`, `chrome`, `about`, `resource` and the others in Sentry's
+default CSP filter list) is never stored and costs no rate-limit unit; a
+request that holds nothing else still costs the one unit every request does.
+Everything else goes
+through the same admission as an SDK event: key authentication, allowed
+domains, the key's and the project's rate limits (one unit per violation),
+inbound filters, data scrubbing and durable ingestion. The body is capped at
+1 MiB, as in Sentry; a larger one gets `413`, a body that is not JSON or not a
+security report gets `400`, and a report naming no known directive is refused
+when sent alone and skipped inside a batch. The CORS preflight a `report-to`
+batch needs is answered like the envelope endpoint's.
 
 ## SDK setup
 

@@ -171,6 +171,33 @@ func TestEnvelopePreflightIsRefusedWhenTheOriginGateRefusesIt(t *testing.T) {
 	}
 }
 
+func TestSecurityRouteIsPublicAndAnswersTheReportingAPIPreflight(t *testing.T) {
+	for _, path := range []string{"/api/1/security/", "/api/1/security"} {
+		reached := ""
+		dependencies := authDependencies(&authServiceStub{authErr: auth.ErrInvalidSession})
+		dependencies.SecurityHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reached = r.PathValue("project_id")
+			w.WriteHeader(http.StatusOK)
+		})
+
+		recorder := httptest.NewRecorder()
+		New(dependencies).ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, path+"?sentry_key=k", http.NoBody))
+		if reached != "1" || recorder.Code != http.StatusOK || recorder.Header().Get("Access-Control-Allow-Origin") != "*" {
+			t.Fatalf("%s: reached project %q, status %d, allow-origin %q", path, reached, recorder.Code, recorder.Header().Get("Access-Control-Allow-Origin"))
+		}
+
+		preflight := httptest.NewRequest(http.MethodOptions, path+"?sentry_key=k", http.NoBody)
+		preflight.Header.Set("Origin", "https://shop.example.com")
+		preflight.Header.Set("Access-Control-Request-Method", "POST")
+		preflight.Header.Set("Access-Control-Request-Headers", "content-type")
+		recorder = httptest.NewRecorder()
+		New(dependencies).ServeHTTP(recorder, preflight)
+		if recorder.Code != http.StatusNoContent || !strings.Contains(recorder.Header().Get("Access-Control-Allow-Headers"), "Content-Type") {
+			t.Fatalf("%s: preflight status %d, allow-headers %q", path, recorder.Code, recorder.Header().Get("Access-Control-Allow-Headers"))
+		}
+	}
+}
+
 func TestStoreRouteIsPublicWithAndWithoutTheTrailingSlash(t *testing.T) {
 	for _, path := range []string{"/api/1/store/", "/api/1/store"} {
 		reached := ""

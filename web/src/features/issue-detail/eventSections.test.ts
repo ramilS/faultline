@@ -123,3 +123,13 @@ test("request timeline appears only when the event carries a request id", () => 
   assert.ok(!ids(baseEvent({ request_id: null })).includes("section-timeline"));
   assert.ok(ids(baseEvent({ request_id: "req-1" })).includes("section-timeline"));
 });
+
+test("a CSP violation without an exception takes the stack trace's place in the nav", () => {
+  const csp = { effective_directive: "script-src-elem", blocked_uri: "https://evil.example.net/x.js" };
+
+  assert.deepEqual(ids(baseEvent({ payload: { csp } })).slice(0, 2), ["section-csp", "section-breadcrumbs"]);
+  assert.deepEqual(
+    ids(baseEvent({ payload: { csp }, symbolicated_exception: { type: "Error", value: "x", cause: null, frames: [] } })).slice(0, 1),
+    ["section-stack-trace"]
+  );
+});

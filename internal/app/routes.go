@@ -483,7 +483,7 @@ func groupRoutes(dependencies Dependencies) []route {
 // "v1" as non-numeric is what fails it closed (see
 // TestRetiredEnvelopePathFailsClosedThroughTheRealHandler). The no-slash
 // variants spare clients a redirect on a POST body. The legacy store endpoint
-// follows the same shape. Each registers nothing when its handler is not wired.
+// and the security report endpoint follow the same shape. Each registers nothing when its handler is not wired.
 func ingestRoutes(dependencies Dependencies) []route {
 	var routes []route
 	if dependencies.EnvelopeHandler != nil {
@@ -491,6 +491,9 @@ func ingestRoutes(dependencies Dependencies) []route {
 	}
 	if dependencies.StoreHandler != nil {
 		routes = append(routes, publicIngestRoutes("store", ingest.WithCORS(dependencies.StoreHandler, dependencies.IngestOriginGate))...)
+	}
+	if dependencies.SecurityHandler != nil {
+		routes = append(routes, publicIngestRoutes("security", ingest.WithCORS(dependencies.SecurityHandler, dependencies.IngestOriginGate))...)
 	}
 	return routes
 }

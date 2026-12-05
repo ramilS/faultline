@@ -16,6 +16,7 @@ import {
   isSafeHref,
   readBreadcrumbs,
   readContexts,
+  readCsp,
   readExtra,
   readModules,
   readRequest,
@@ -436,4 +437,40 @@ test("a truncated URL is never linkified — it points somewhere the payload did
   assert.ok(tag.value.endsWith(TRUNCATION_SUFFIX));
   assert.equal(isSafeHref(tag.value), false);
   assert.equal(isSafeHref("https://example.com/short"), true);
+});
+
+test("readCsp reads the snake_case csp interface a security report stores", () => {
+  const csp = readCsp({
+    csp: {
+      effective_directive: "script-src-elem",
+      blocked_uri: "https://evil.example.net/x.js",
+      document_uri: "https://shop.example.com/checkout",
+      source_file: "https://shop.example.com/app.js",
+      line_number: 12,
+      column_number: "7",
+      disposition: "enforce",
+      violated_directive: "script-src-elem",
+      script_sample: "",
+      original_policy: "script-src 'self'"
+    }
+  });
+
+  assert.deepEqual(csp, {
+    effectiveDirective: "script-src-elem",
+    blockedUri: "https://evil.example.net/x.js",
+    documentUri: "https://shop.example.com/checkout",
+    sourceFile: "https://shop.example.com/app.js",
+    lineNumber: 12,
+    columnNumber: null,
+    disposition: "enforce",
+    violatedDirective: "script-src-elem",
+    sample: "",
+    originalPolicy: "script-src 'self'"
+  });
+});
+
+test("readCsp is null without a csp object or its directive", () => {
+  assert.equal(readCsp({ message: "boom" }), null);
+  assert.equal(readCsp({ csp: "script-src" }), null);
+  assert.equal(readCsp({ csp: { blocked_uri: "https://evil.example.net" } }), null);
 });

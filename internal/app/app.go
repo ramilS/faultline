@@ -58,6 +58,7 @@ type Dependencies struct {
 	GroupService               api.GroupService
 	EnvelopeHandler            http.Handler
 	StoreHandler               http.Handler
+	SecurityHandler            http.Handler
 	IngestOriginGate           ingest.OriginGate
 	LoginLimiter               *auth.LoginLimiter
 	ScopeResolver              api.ScopeResolver

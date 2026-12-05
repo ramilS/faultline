@@ -233,6 +233,51 @@ export function readRequest(payload: unknown): HttpRequest | null {
   };
 }
 
+export interface CspViolation {
+  effectiveDirective: string;
+  blockedUri: string;
+  documentUri: string;
+  sourceFile: string;
+  lineNumber: number | null;
+  columnNumber: number | null;
+  disposition: string;
+  violatedDirective: string;
+  sample: string;
+  originalPolicy: string;
+}
+
+function readLineNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Reads the `csp` interface a security report event carries, in the
+ * snake_case shape Sentry stores it, or null when the event is no CSP
+ * violation.
+ */
+export function readCsp(payload: unknown): CspViolation | null {
+  if (!isRecord(payload) || !isRecord(payload.csp)) {
+    return null;
+  }
+  const csp = payload.csp;
+  const effectiveDirective = readString(csp.effective_directive);
+  if (effectiveDirective === "") {
+    return null;
+  }
+  return {
+    effectiveDirective,
+    blockedUri: readString(csp.blocked_uri),
+    documentUri: readString(csp.document_uri),
+    sourceFile: readString(csp.source_file),
+    lineNumber: readLineNumber(csp.line_number),
+    columnNumber: readLineNumber(csp.column_number),
+    disposition: readString(csp.disposition),
+    violatedDirective: readString(csp.violated_directive),
+    sample: readString(csp.script_sample),
+    originalPolicy: readString(csp.original_policy)
+  };
+}
+
 export interface EventContext {
   name: string;
   fields: ReadonlyArray<{ label: string; value: string }>;
@@ -448,6 +493,7 @@ export function isSafeHref(value: string): boolean {
  * result.
  */
 export interface EventPayloadFields {
+  readonly csp: CspViolation | null;
   readonly user: EventUser | null;
   readonly request: HttpRequest | null;
   readonly contexts: readonly EventContext[];
@@ -460,6 +506,7 @@ export interface EventPayloadFields {
 /** Runs every payload reader exactly once. Never throws — see this module's header. */
 export function readPayloadFields(payload: unknown): EventPayloadFields {
   return {
+    csp: readCsp(payload),
     user: readUser(payload),
     request: readRequest(payload),
     contexts: readContexts(payload),

@@ -34,11 +34,20 @@ type Exception struct {
 	Frames []Frame
 }
 
+// Violation is a security policy violation: the directive that blocked a
+// resource and the normalized source it came from (a host, a scheme or
+// 'self').
+type Violation struct {
+	Directive string
+	Source    string
+}
+
 // GroupingInput is the minimal validated event detail fingerprinting needs.
 type GroupingInput struct {
 	Logger    string
 	Message   string
 	Exception *Exception
+	Violation *Violation
 }
 
 // Result is the deterministic grouping outcome for an event.
@@ -56,8 +65,16 @@ type Result struct {
 
 // Fingerprint derives a deterministic fingerprint, title, and culprit. Priority:
 // exception with a stacktrace (in-app frames, else top frames), then exception
-// without a stacktrace, then plain message.
+// without a stacktrace, then a security policy violation, then plain message.
+// A violation is keyed on its directive and source rather than on its message,
+// whose quoted parts normalizeMessage masks.
 func Fingerprint(input GroupingInput) Result {
+	if input.Exception == nil && input.Violation != nil {
+		return Result{
+			Fingerprint: hashParts("violation", input.Violation.Directive, input.Violation.Source),
+			Title:       firstLine(input.Message),
+		}
+	}
 	if input.Exception == nil {
 		return Result{
 			Fingerprint: hashParts(input.Logger, normalizeMessage(input.Message)),

@@ -501,6 +501,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		GroupService:               groupService,
 		EnvelopeHandler:            http.HandlerFunc(envelopeHandler.ServeSentry),
 		StoreHandler:               http.HandlerFunc(envelopeHandler.ServeStore),
+		SecurityHandler:            http.HandlerFunc(envelopeHandler.ServeSecurity),
 		IngestOriginGate:           envelopeHandler.RefusesOrigin,
 		LoginLimiter:               loginLimiter,
 		ScopeResolver:              scopeResolver,
