@@ -44,6 +44,8 @@ var ErrSelfRoleChange = errors.New("cannot change own role")
 type Administration struct {
 	users            UserRepository
 	sessions         SessionRepository
+	invites          InviteRepository
+	clock            Clock
 	entropy          io.Reader
 	verifyPassword   func(string, string) (bool, error)
 	verificationGate *passwordVerificationGate
@@ -55,9 +57,15 @@ func NewAdministration(users UserRepository, sessions SessionRepository, options
 	if entropy == nil {
 		entropy = rand.Reader
 	}
+	clock := options.Clock
+	if clock == nil {
+		clock = systemClock{}
+	}
 	return &Administration{
 		users:            users,
 		sessions:         sessions,
+		invites:          options.Invites,
+		clock:            clock,
 		entropy:          entropy,
 		verifyPassword:   VerifyPassword,
 		verificationGate: resolveVerificationGate(options),

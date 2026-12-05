@@ -117,7 +117,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 42 clean
+docker compose exec faultline faultline migrate version   # expect: 45 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -130,8 +130,8 @@ right next to it.
 A **member** account is different: it reaches a project only through a group
 that has been granted it, and there is no seed group, so a member with no
 group sees no projects. `faultline user create` only ever produces an owner —
-create a member from the dashboard's **Settings → Users** screen, then grant
-it a project:
+create a member from the dashboard's **Settings → Users** screen (or
+[invite one by link](#inviting-users-by-link)), then grant it a project:
 
 ```sh
 docker compose exec faultline faultline group create --name backend
@@ -636,6 +636,34 @@ configuration.
 
 Event messages, stack frames and tags are written by the applications that report
 them. An assistant reads them as data; review what it proposes before acting on it.
+
+## Inviting users by link
+
+Faultline sends no email. Instead an owner creates an invite under **Settings →
+Users → Invite by link**: the invitee's email address, optionally a group to
+join, and how long the link stays valid (1, 7, 14 or 30 days; 7 by default).
+The dashboard shows the link `https://<your host>/invite/<token>` once; send it
+through a channel you trust.
+
+Opening the link shows the address it was issued for. The invitee chooses a
+name and a password (12 characters minimum) and is signed in as a **member**,
+added to the group if one was chosen. With [single sign-on](#single-sign-on-google-workspace-or-zitadel)
+configured they can instead continue with the identity provider, which must
+report the same, verified email address the invite names. A deployment has
+one owner, so an invite always creates a member.
+
+- **Single use.** A link works once; accepting it a second time, after it
+  expires, or after an owner revokes it answers *this invite is invalid or has
+  expired*. The Users screen lists every invite as pending, accepted, revoked
+  or expired, and *Revoke* ends a pending one.
+- **Only a hash is stored.** The database keeps the SHA-256 of the 256-bit
+  token, as for sessions, so a database dump cannot be turned into working
+  links.
+- **Rate-limited.** Looking up and accepting an invite share the sign-in
+  limiter per source address: five attempts in a burst, then one every twelve
+  seconds.
+- **Two-factor authentication** is not set up by the invite; the new member
+  turns it on from the account page like anyone else.
 
 ## Two-factor authentication
 

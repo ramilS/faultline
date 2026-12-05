@@ -138,6 +138,23 @@ func userRoutes(dependencies Dependencies) []route {
 	}
 }
 
+func inviteRoutes(dependencies Dependencies) []route {
+	if dependencies.InviteAdminService == nil || dependencies.InviteAcceptService == nil {
+		return nil
+	}
+	handler := api.NewInviteHandler(dependencies.InviteAdminService, dependencies.InviteAcceptService, dependencies.LoginLimiter, api.Options{
+		CookieSecure: dependencies.CookieSecure,
+		ReportError:  dependencies.ReportError,
+	})
+	return []route{
+		{pattern: "GET /api/v1/users/invites", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/users/invites", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "POST /api/v1/users/invites/{id}/revoke", gate: gateOwner, handler: http.HandlerFunc(handler.Revoke)},
+		{pattern: "POST /api/v1/auth/invite", gate: gatePublic, handler: http.HandlerFunc(handler.Lookup)},
+		{pattern: "POST /api/v1/auth/invite/accept", gate: gatePublic, handler: http.HandlerFunc(handler.Accept)},
+	}
+}
+
 func mfaRoutes(dependencies Dependencies) []route {
 	if dependencies.MFAService == nil {
 		return nil

@@ -746,6 +746,51 @@ export async function fetchAuthProviders(): Promise<AuthProviders> {
   return request<AuthProviders>(fetch, "/api/v1/auth/providers", { method: "GET" });
 }
 
+export type InviteStatus = "pending" | "accepted" | "revoked" | "expired";
+
+export interface Invite {
+  id: number;
+  email: string;
+  group_id: number | null;
+  status: InviteStatus;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface CreateInviteInput {
+  email: string;
+  group_id: number | null;
+  expires_in_days: number;
+}
+
+/** `path` is `/invite/<token>`; the token is returned only once. */
+export interface CreatedInvite {
+  invite: Invite;
+  path: string;
+}
+
+export interface Invitation {
+  email: string;
+  expires_at: string;
+}
+
+export interface AcceptInviteInput {
+  token: string;
+  name: string;
+  password: string;
+}
+
+export async function lookupInvite(token: string): Promise<Invitation> {
+  return request<Invitation>(fetch, invitePath, { method: "POST", json: { token } });
+}
+
+export async function acceptInvite(input: AcceptInviteInput): Promise<AuthenticatedUser> {
+  const body = await request<{ user: AuthenticatedUser }>(fetch, `${invitePath}/accept`, { method: "POST", json: input });
+  return body.user;
+}
+
 export async function startOAuthRequest(query: string): Promise<string> {
   const body = await request<{ rid: string }>(fetch, oauthRequestsPath, { method: "POST", json: { query } });
   return body.rid;
@@ -874,6 +919,9 @@ export interface FaultlineApi {
    */
   listAssignableUsers(projectSlug: string): Promise<AssignableUser[]>;
   createUser(input: CreateUserInput): Promise<ManagedUser>;
+  listInvites(): Promise<Invite[]>;
+  createInvite(input: CreateInviteInput): Promise<CreatedInvite>;
+  revokeInvite(id: number): Promise<Invite>;
   patchUser(id: number, changes: UserChanges): Promise<ManagedUser>;
   setUserPassword(id: number, password: string): Promise<void>;
   changeOwnPassword(currentPassword: string, newPassword: string): Promise<void>;
@@ -1189,6 +1237,15 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       const body = await request<{ user: ManagedUser }>(fetchImpl, usersPath, { method: "POST", json: input });
       return body.user;
     },
+    listInvites: async () => {
+      const body = await request<{ invites: Invite[] }>(fetchImpl, invitesPath, { method: "GET" });
+      return body.invites;
+    },
+    createInvite: async (input) => request<CreatedInvite>(fetchImpl, invitesPath, { method: "POST", json: input }),
+    revokeInvite: async (id) => {
+      const body = await request<{ invite: Invite }>(fetchImpl, `${invitesPath}/${id}/revoke`, { method: "POST" });
+      return body.invite;
+    },
     patchUser: async (id, changes) => {
       const body = await request<{ user: ManagedUser }>(fetchImpl, `${usersPath}/${id}`, { method: "PATCH", json: changes });
       return body.user;
@@ -1333,6 +1390,8 @@ async function errorMessage(response: Response): Promise<string> {
 }
 
 const usersPath = "/api/v1/users";
+const invitesPath = `${usersPath}/invites`;
+const invitePath = "/api/v1/auth/invite";
 const sessionsPath = "/api/v1/auth/sessions";
 const telegramPath = "/api/v1/auth/telegram";
 export const loginMfaPath = "/api/v1/auth/login/mfa";

@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	ssoStateCookieName = "faultline_sso_state"
-	ssoStatePath       = "/api/v1/auth/sso"
-	ssoStateMaxAge     = 600
-	ssoRandomBytes     = 32
-	maxNextPathLength  = 512
+	ssoStateCookieName   = "faultline_sso_state"
+	ssoStatePath         = "/api/v1/auth/sso"
+	ssoStateMaxAge       = 600
+	ssoRandomBytes       = 32
+	maxNextPathLength    = 512
+	maxInviteTokenLength = 64
 
 	// ssoExchangeTimeout bounds the callback's outbound token exchange.
 	// Callback is the only unauthenticated route that blocks on egress, and
@@ -47,6 +48,7 @@ type SSOService interface {
 // provisioning or linking one as needed.
 type IdentityLoginService interface {
 	LoginWithIdentity(ctx context.Context, provider string, claims auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error)
+	AcceptInviteWithIdentity(ctx context.Context, token, provider string, claims auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error)
 }
 
 // SSOHandler serves the corporate single sign-on flow.
@@ -90,6 +92,7 @@ type flowState struct {
 	Nonce    string `json:"nonce"`
 	Verifier string `json:"verifier"`
 	Next     string `json:"next,omitempty"`
+	Invite   string `json:"invite,omitempty"`
 }
 
 // Start begins a sign-in attempt: it mints fresh state, nonce and PKCE
@@ -104,6 +107,9 @@ func (h *SSOHandler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	flow.Next = safeNextPath(r.URL.Query().Get("next"))
+	if invite := r.URL.Query().Get("invite"); len(invite) <= maxInviteTokenLength {
+		flow.Invite = invite
+	}
 	encoded, err := json.Marshal(flow)
 	if err != nil {
 		h.reportError(fmt.Errorf("sso start: %w", err))
@@ -182,7 +188,24 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "this account is not allowed to sign in")
 		return
 	}
-	_, token, err := h.logins.LoginWithIdentity(r.Context(), h.provider.Name(), claims, auth.SessionClient{UserAgent: r.UserAgent()})
+	client := auth.SessionClient{UserAgent: r.UserAgent()}
+	var token string
+	if flow.Invite != "" {
+		_, token, err = h.logins.AcceptInviteWithIdentity(r.Context(), flow.Invite, h.provider.Name(), claims, client)
+	} else {
+		_, token, err = h.logins.LoginWithIdentity(r.Context(), h.provider.Name(), claims, client)
+	}
+	switch {
+	case errors.Is(err, auth.ErrInviteInvalid):
+		writeError(w, http.StatusGone, "this invite is invalid or has expired")
+		return
+	case errors.Is(err, auth.ErrInviteEmailMismatch):
+		writeError(w, http.StatusForbidden, "this invite was issued for another email address")
+		return
+	case flow.Invite != "" && errors.Is(err, auth.ErrConflict):
+		writeError(w, http.StatusConflict, "an account with this email already exists; sign in instead")
+		return
+	}
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		writeError(w, http.StatusForbidden, "this account is not allowed to sign in")
 		return

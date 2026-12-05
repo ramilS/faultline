@@ -212,12 +212,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		ReportError: reportAuthError,
 		MFA:         database.MFA,
 		MFALimiter:  loginLimiter,
+		Invites:     database.Invites,
+		Audit:       reportAudit,
 	})
 	var mfaService api.MFAService
 	if database.MFA != nil {
 		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit})
 	}
-	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{})
+	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{Invites: database.Invites})
 	scopeResolver := access.NewResolver(database.Access)
 	projectService := project.NewService(database.Projects, database.Keys)
 	artifactService := artifactauth.NewService(database.ArtifactTokens, artifactauth.Options{})
@@ -460,6 +462,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		Database:                   database.Pool,
 		AuthService:                authService,
 		UserAdminService:           userAdminService,
+		InviteAdminService:         userAdminService,
+		InviteAcceptService:        authService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
 		MFAService:                 mfaService,
 		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),

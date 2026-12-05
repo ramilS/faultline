@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import type { ListedUser, ManagedUser } from "@/api";
+import type { Group, Invite, ListedUser, ManagedUser } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -8,9 +8,11 @@ import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useSession } from "@/features/auth/SessionProvider";
+import { CreateInviteDialog } from "@/features/users/CreateInviteDialog";
 import { CreateUserDialog } from "@/features/users/CreateUserDialog";
 import { DeactivateUserDialog } from "@/features/users/DeactivateUserDialog";
 import { ReactivateUserDialog } from "@/features/users/ReactivateUserDialog";
+import { InvitesTable } from "@/features/users/InvitesTable";
 import { ResetMfaDialog } from "@/features/users/ResetMfaDialog";
 import { SetPasswordDialog } from "@/features/users/SetPasswordDialog";
 import { UserRow } from "@/features/users/UserRow";
@@ -30,6 +32,12 @@ export function UsersPage() {
   const { session } = useSession();
   useDocumentTitle("Users");
   const { state, reload } = useAsyncResource<ListedUser[]>(useCallback(() => api.listUsers(), []));
+  const invites = useAsyncResource<{ invites: Invite[]; groups: Group[] }>(
+    useCallback(async () => {
+      const [loadedInvites, groups] = await Promise.all([api.listInvites(), api.listGroups()]);
+      return { invites: loadedInvites, groups };
+    }, [])
+  );
   const [passwordTarget, setPasswordTarget] = useState<ManagedUser | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<ManagedUser | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<ManagedUser | null>(null);
@@ -40,6 +48,7 @@ export function UsersPage() {
   return (
     <>
       <PageHeader title="Users" description="Manage who can sign in and what they can do.">
+        <CreateInviteDialog onCreated={() => void invites.reload({ silent: true })} />
         <CreateUserDialog onCreated={() => void reload({ silent: true })} />
       </PageHeader>
 
@@ -82,6 +91,26 @@ export function UsersPage() {
             </TableBody>
           </Table>
         )}
+
+        <section aria-labelledby="invites-heading" className="space-y-2 pt-4">
+          <h2 id="invites-heading" className="text-sm font-semibold">
+            Invites
+          </h2>
+          {invites.state.status === "loading" && <Skeleton className="h-12 w-full" />}
+          {invites.state.status === "failed" && (
+            <ErrorState message={invites.state.message} onRetry={() => void invites.reload()} />
+          )}
+          {invites.state.status === "ready" &&
+            (invites.state.value.invites.length === 0 ? (
+              <p className="text-muted-foreground text-sm">No invites yet. Invite someone by link to let them set up their own account.</p>
+            ) : (
+              <InvitesTable
+                invites={invites.state.value.invites}
+                groups={invites.state.value.groups}
+                onChanged={() => void invites.reload({ silent: true })}
+              />
+            ))}
+        </section>
       </div>
 
       <SetPasswordDialog target={passwordTarget} onClose={() => setPasswordTarget(null)} />

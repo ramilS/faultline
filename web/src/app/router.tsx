@@ -6,6 +6,7 @@ import { RequireOwner } from "@/app/RequireOwner";
 import { RequireSession } from "@/app/RequireSession";
 import { ScrollToTop } from "@/app/ScrollToTop";
 import { AccountPage } from "@/features/account/AccountPage";
+import { InvitePage } from "@/features/auth/InvitePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { IssueDetailPage } from "@/features/issue-detail/IssueDetailPage";
 import { GroupsPage } from "@/features/groups/GroupsPage";
@@ -27,7 +28,7 @@ import { ProjectSettingsLayout } from "@/features/settings/ProjectSettingsLayout
 import { UsersPage } from "@/features/users/UsersPage";
 
 /**
- * `/login` and `/oauth/authorize` are the unguarded routes. Everything else renders inside
+ * `/login`, `/oauth/authorize` and `/invite/:token` are the unguarded routes. Everything else renders inside
  * `RequireSession` and the shell.
  *
  * Filters live in the query string rather than component state, so a filtered
@@ -40,6 +41,7 @@ export function AppRouter() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/oauth/authorize" element={<ConsentPage />} />
+        <Route path="/invite/:token" element={<InvitePage />} />
         <Route
           element={
             <RequireSession>

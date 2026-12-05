@@ -89,6 +89,10 @@ func (stubIdentityLoginService) LoginWithIdentity(context.Context, string, auth.
 	return auth.User{}, "", nil
 }
 
+func (stubIdentityLoginService) AcceptInviteWithIdentity(context.Context, string, string, auth.IdentityClaims, auth.SessionClient) (auth.User, string, error) {
+	return auth.User{}, "", nil
+}
+
 func testSSOHandler() *api.SSOHandler {
 	return api.NewSSOHandler(stubSSOService{}, stubIdentityLoginService{}, nil, nil, api.Options{})
 }

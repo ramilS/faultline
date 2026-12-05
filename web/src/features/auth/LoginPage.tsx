@@ -11,18 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
 import { MfaStep } from "@/features/auth/MfaStep";
+import { ssoProviderName } from "@/features/auth/ssoProvider";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { safeNextPath } from "@/lib/nextPath";
 
 const DEFAULT_LANDING = "/issues";
-
-const SSO_PROVIDER_NAMES: Record<string, string> = { google: "Google", zitadel: "Zitadel" };
-
-function ssoProviderName(provider: string | undefined): string {
-  return (provider !== undefined && SSO_PROVIDER_NAMES[provider]) || "SSO";
-}
 
 function ZitadelLogo() {
   return (

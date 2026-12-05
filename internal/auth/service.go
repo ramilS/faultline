@@ -93,6 +93,7 @@ type ServiceOptions struct {
 	MFA        MFARepository
 	MFALimiter *LoginLimiter
 	Audit      func(string)
+	Invites    InviteRepository
 	// verificationGate, when set, is the exact gate instance to use —
 	// how a test proves two different Service/Administration instances
 	// share one bound. Unexported: production code never needs to set it,
@@ -106,6 +107,8 @@ type Service struct {
 	identities       IdentityRepository
 	factors          MFARepository
 	mfaLimiter       *LoginLimiter
+	invites          InviteRepository
+	audit            func(string)
 	clock            Clock
 	entropy          io.Reader
 	reportError      func(error)
@@ -126,12 +129,18 @@ func NewService(users UserRepository, sessions SessionRepository, options Servic
 	if report == nil {
 		report = func(error) {}
 	}
+	audit := options.Audit
+	if audit == nil {
+		audit = func(string) {}
+	}
 	return &Service{
 		users:            users,
 		sessions:         sessions,
 		identities:       options.Identities,
 		factors:          options.MFA,
 		mfaLimiter:       options.MFALimiter,
+		invites:          options.Invites,
+		audit:            audit,
 		clock:            clock,
 		entropy:          entropy,
 		reportError:      report,
