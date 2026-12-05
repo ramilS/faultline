@@ -66,9 +66,11 @@ var testClaims = IdentityClaims{
 	Subject:       "sub-1",
 	Email:         "Person@Example.com",
 	EmailVerified: true,
-	HostedDomain:  "example.com",
+	Domain:        "example.com",
 	Name:          "Person",
 }
+
+var googleSource = IdentitySource{Provider: ProviderGoogle, LinkByEmail: true}
 
 func TestLoginWithIdentityProvisionsMemberOnFirstSignIn(t *testing.T) {
 	users := &fakeUsers{findErr: ErrNotFound}
@@ -76,7 +78,7 @@ func TestLoginWithIdentityProvisionsMemberOnFirstSignIn(t *testing.T) {
 	sessions := &fakeSessions{}
 	service := newIdentityService(users, identities, sessions)
 
-	user, token, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
+	user, token, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -104,7 +106,7 @@ func TestLoginWithIdentitySecondSignInCreatesNoAccount(t *testing.T) {
 	identities := &fakeIdentities{bySubject: map[string]User{"sub-1": {ID: 7, Email: "person@example.com"}}}
 	service := newIdentityService(&fakeUsers{findErr: ErrNotFound}, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
+	user, _, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -121,7 +123,7 @@ func TestLoginWithIdentityLinksExistingAccountByEmail(t *testing.T) {
 	identities := &fakeIdentities{}
 	service := newIdentityService(users, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
+	user, _, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -133,6 +135,32 @@ func TestLoginWithIdentityLinksExistingAccountByEmail(t *testing.T) {
 	}
 	if len(identities.created) != 0 {
 		t.Fatal("an account was created instead of linked")
+	}
+}
+
+func TestLoginWithIdentityLinksByEmailOnlyForATrustedProvider(t *testing.T) {
+	for name, linkByEmail := range map[string]bool{"trusted": true, "untrusted": false} {
+		t.Run(name, func(t *testing.T) {
+			users := &fakeUsers{user: User{ID: 3, Email: "person@example.com", Role: RoleMember, PasswordHash: "hash"}}
+			identities := &fakeIdentities{}
+			service := newIdentityService(users, identities, &fakeSessions{})
+
+			source := IdentitySource{Provider: "okta", LinkByEmail: linkByEmail}
+			_, token, err := service.LoginWithIdentity(context.Background(), source, testClaims, SessionClient{})
+
+			if linkByEmail {
+				if err != nil || token == "" || len(identities.linked) != 1 {
+					t.Fatalf("err = %v, token = %q, linked = %v; want the member account linked", err, token, identities.linked)
+				}
+				return
+			}
+			if !errors.Is(err, ErrInvalidCredentials) || token != "" {
+				t.Fatalf("err = %v, token = %q; want ErrInvalidCredentials and no session", err, token)
+			}
+			if len(identities.linked) != 0 || len(identities.created) != 0 {
+				t.Fatalf("linked = %v, created = %d; an untrusted provider took over the account", identities.linked, len(identities.created))
+			}
+		})
 	}
 }
 
@@ -153,7 +181,7 @@ func TestLoginWithIdentityRefusesToLinkAnOwnerAccount(t *testing.T) {
 		ReportError: func(err error) { reported = append(reported, err) },
 	})
 
-	_, token, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
+	_, token, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{})
 	if !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("LoginWithIdentity() error = %v, want ErrInvalidCredentials", err)
 	}
@@ -179,7 +207,7 @@ func TestLoginWithIdentityRefusesDeactivatedAccount(t *testing.T) {
 	identities := &fakeIdentities{bySubject: map[string]User{"sub-1": {ID: 7, DeactivatedAt: &deactivated}}}
 	service := newIdentityService(&fakeUsers{findErr: ErrNotFound}, identities, &fakeSessions{})
 
-	if _, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{}); !errors.Is(err, ErrInvalidCredentials) {
+	if _, _, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("LoginWithIdentity() error = %v, want ErrInvalidCredentials", err)
 	}
 }
@@ -190,7 +218,7 @@ func TestLoginWithIdentityWithoutIdentitiesRepositoryErrors(t *testing.T) {
 		Entropy: bytes.NewReader(bytes.Repeat([]byte{9}, 256)),
 	})
 
-	if _, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{}); !errors.Is(err, ErrSSONotConfigured) {
+	if _, _, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{}); !errors.Is(err, ErrSSONotConfigured) {
 		t.Fatalf("LoginWithIdentity() error = %v, want ErrSSONotConfigured", err)
 	}
 }
@@ -208,7 +236,7 @@ func TestLoginWithIdentityResolvesConcurrentLinkConflict(t *testing.T) {
 	}
 	service := newIdentityService(users, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
+	user, _, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}
@@ -234,7 +262,7 @@ func TestLoginWithIdentityResolvesConcurrentFirstSignIn(t *testing.T) {
 	}
 	service := newIdentityService(&fakeUsers{findErr: ErrNotFound}, identities, &fakeSessions{})
 
-	user, _, err := service.LoginWithIdentity(context.Background(), ProviderGoogle, testClaims, SessionClient{})
+	user, _, err := service.LoginWithIdentity(context.Background(), googleSource, testClaims, SessionClient{})
 	if err != nil {
 		t.Fatalf("LoginWithIdentity() error = %v", err)
 	}

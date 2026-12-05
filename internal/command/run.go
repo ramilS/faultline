@@ -209,7 +209,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: audit: %s\n", event)
 	}
 
-	membersUseSSOOnly := configuration.SSO.OnlyMembers
+	ssoDirectory, err := newSSODirectory(ctx, configuration.SSO, database.OIDCProviders, reportAudit)
+	if err != nil {
+		fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
+		return 1
+	}
+	membersUseSSOOnly, err := ssoRequiredForMembers(ctx, configuration.SSO, ssoDirectory)
+	if err != nil {
+		fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
+		return 1
+	}
 	authService := auth.NewService(database.Users, database.Sessions, auth.ServiceOptions{
 		Identities:        database.Identities,
 		ReportError:       reportAuthError,
@@ -389,23 +398,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		})
 	}
 
-	var ssoHandler *api.SSOHandler
-	if configuration.SSO.Enabled() {
-		provider, err := auth.NewOIDCProvider(ctx, auth.OIDCOptions{
-			Provider:     configuration.SSO.Provider,
-			Issuer:       configuration.SSO.Issuer,
-			ClientID:     configuration.SSO.ClientID,
-			ClientSecret: configuration.SSO.ClientSecret,
-			RedirectURL:  configuration.SSO.RedirectURL,
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
-			return 1
-		}
-		ssoHandler = api.NewSSOHandler(provider, authService, loginLimiter, ssoPolicy(configuration.SSO), api.Options{
-			CookieSecure: configuration.CookieSecure,
-			ReportError:  reportAuthError,
-		})
+	ssoProviders := api.DirectoryProviders(ssoDirectory)
+	ssoHandler := api.NewSSOHandler(ssoProviders, authService, loginLimiter, api.Options{
+		CookieSecure: configuration.CookieSecure,
+		ReportError:  reportAuthError,
+	})
+	var ssoAdministration api.SSOProviderAdministration
+	if database.OIDCProviders != nil {
+		ssoAdministration = ssoDirectory
 	}
 
 	scrubService := scrub.NewService(database.Scrubbing)
@@ -505,6 +505,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		LoginLimiter:               loginLimiter,
 		ScopeResolver:              scopeResolver,
 		SSOHandler:                 ssoHandler,
+		SSOProviders:               ssoProviders,
+		SSOProviderAdministration:  ssoAdministration,
 		MembersUseSSOOnly:          membersUseSSOOnly,
 		CookieSecure:               configuration.CookieSecure,
 		ReportError:                reportAuthError,
@@ -565,13 +567,6 @@ func serve(ctx context.Context, serveHTTP func(context.Context, string, http.Han
 // storeSpiller adapts *spill.Store to ingest.Spiller, keeping internal/spill
 // free of an ingest import.
 type storeSpiller struct{ store *spill.Store }
-
-func ssoPolicy(sso config.SSOConfig) auth.IdentityPolicy {
-	if sso.Provider == config.SSOProviderZitadel {
-		return auth.AllowedOrganizations(sso.AllowedOrganizations)
-	}
-	return auth.AllowedDomains(sso.AllowedDomains)
-}
 
 func (s storeSpiller) Append(projectID int64, receivedAt time.Time, envelope []byte) error {
 	return s.store.Append(spill.Record{ProjectID: projectID, ReceivedAt: receivedAt, Payload: envelope})

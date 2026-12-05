@@ -82,7 +82,7 @@ describe("InvitePage", () => {
     renderInvitePage();
 
     const link = await screen.findByRole("link", { name: "Continue with Google" });
-    expect(link.getAttribute("href")).toBe("/api/v1/auth/sso/start?invite=token-1");
+    expect(link.getAttribute("href")).toBe("/api/v1/auth/sso/start?provider=google&invite=token-1");
   });
 
   it("offers only SSO when members cannot have a password", async () => {

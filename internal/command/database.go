@@ -45,6 +45,7 @@ type runtimeDatabase struct {
 	Sessions         auth.SessionRepository
 	SessionDirectory auth.SessionDirectory
 	Identities       auth.IdentityRepository
+	OIDCProviders    auth.OIDCProviderRepository
 	MFA              auth.MFARepository
 	Invites          auth.InviteRepository
 	Projects         project.ProjectRepository
@@ -167,6 +168,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Sessions:             authRepositories.Sessions,
 		SessionDirectory:     authRepositories.SessionDirectory,
 		Identities:           authRepositories.Identities,
+		OIDCProviders:        storagepostgres.NewOIDCProviderRepository(pool),
 		MFA:                  storagepostgres.NewMFARepository(pool),
 		Invites:              storagepostgres.NewInviteRepository(pool),
 		Projects:             projectRepositories.Projects,

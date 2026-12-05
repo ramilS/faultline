@@ -26,6 +26,8 @@ type flowStateCookie struct {
 	State    string `json:"state"`
 	Nonce    string `json:"nonce"`
 	Verifier string `json:"verifier"`
+	Provider string `json:"provider"`
+	IssuedAt int64  `json:"issued_at"`
 	Next     string `json:"next"`
 	Invite   string `json:"invite"`
 }
@@ -45,6 +47,8 @@ func decodeFlowStateCookie(t *testing.T, value string) flowStateCookie {
 
 type stubSSO struct {
 	name             string
+	allow            *auth.ProviderSettings
+	linkByEmail      bool
 	lastState        string
 	lastNonce        string
 	lastChallenge    string
@@ -61,6 +65,44 @@ func (s *stubSSO) Name() string {
 	return s.name
 }
 
+func (s *stubSSO) Issuer() string { return "https://idp.example" }
+
+func (s *stubSSO) LinkByEmail() bool { return s.linkByEmail }
+
+func (s *stubSSO) Permit(claims auth.IdentityClaims) error {
+	if s.allow == nil {
+		return auth.ProviderSettings{AllowedDomains: []string{"example.com"}}.Permit(claims)
+	}
+	return s.allow.Permit(claims)
+}
+
+type stubProviders struct {
+	providers []*stubSSO
+	err       error
+}
+
+func providersOf(providers ...*stubSSO) *stubProviders { return &stubProviders{providers: providers} }
+
+func (s *stubProviders) Providers(context.Context) ([]auth.ProviderSummary, error) {
+	summaries := make([]auth.ProviderSummary, 0, len(s.providers))
+	for _, provider := range s.providers {
+		summaries = append(summaries, auth.ProviderSummary{Slug: provider.Name(), DisplayName: provider.Name()})
+	}
+	return summaries, nil
+}
+
+func (s *stubProviders) Provider(_ context.Context, slug string) (api.SSOService, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	for _, provider := range s.providers {
+		if provider.Name() == slug {
+			return provider, nil
+		}
+	}
+	return nil, auth.ErrNotFound
+}
+
 func (s *stubSSO) AuthCodeURL(state, nonce, challenge string) string {
 	s.lastState, s.lastNonce, s.lastChallenge = state, nonce, challenge
 	return "https://idp.example/auth?state=" + state
@@ -73,12 +115,13 @@ func (s *stubSSO) Exchange(ctx context.Context, _, _, _ string) (auth.IdentityCl
 }
 
 type stubIdentityLogins struct {
-	provider string
-	user     auth.User
-	token    string
-	err      error
-	calls    int
-	client   auth.SessionClient
+	provider    string
+	linkByEmail bool
+	user        auth.User
+	token       string
+	err         error
+	calls       int
+	client      auth.SessionClient
 
 	inviteToken string
 	inviteCalls int
@@ -92,16 +135,17 @@ func (s *stubIdentityLogins) AcceptInviteWithIdentity(_ context.Context, token, 
 	return s.user, s.token, s.err
 }
 
-func (s *stubIdentityLogins) LoginWithIdentity(_ context.Context, provider string, _ auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error) {
+func (s *stubIdentityLogins) LoginWithIdentity(_ context.Context, source auth.IdentitySource, _ auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error) {
 	s.calls++
-	s.provider = provider
+	s.provider = source.Provider
+	s.linkByEmail = source.LinkByEmail
 	s.client = client
 	return s.user, s.token, s.err
 }
 
 func TestSSOStartRedirectsAndSetsOneStateCookie(t *testing.T) {
 	provider := &stubSSO{}
-	handler := api.NewSSOHandler(provider, &stubIdentityLogins{}, nil, auth.AllowedDomains{"example.com"}, api.Options{CookieSecure: true})
+	handler := api.NewSSOHandler(providersOf(provider), &stubIdentityLogins{}, nil, api.Options{CookieSecure: true})
 
 	recorder := httptest.NewRecorder()
 	handler.Start(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start", http.NoBody))
@@ -148,7 +192,7 @@ func TestSSOStartRedirectsAndSetsOneStateCookie(t *testing.T) {
 
 func TestSSOStartMintsFreshValuesEachTime(t *testing.T) {
 	provider := &stubSSO{}
-	handler := api.NewSSOHandler(provider, &stubIdentityLogins{}, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+	handler := api.NewSSOHandler(providersOf(provider), &stubIdentityLogins{}, nil, api.Options{})
 
 	handler.Start(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start", http.NoBody))
 	firstState, firstNonce, firstChallenge := provider.lastState, provider.lastNonce, provider.lastChallenge
@@ -178,10 +222,10 @@ func startFlow(t *testing.T, handler *api.SSOHandler) *http.Cookie {
 
 func TestSSOCallbackSignsInAndClearsFlowCookie(t *testing.T) {
 	provider := &stubSSO{claims: auth.IdentityClaims{
-		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com",
+		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, Domain: "example.com",
 	}}
 	logins := &stubIdentityLogins{token: "session-token"}
-	handler := api.NewSSOHandler(provider, logins, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+	handler := api.NewSSOHandler(providersOf(provider), logins, nil, api.Options{})
 	cookie := startFlow(t, handler)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
@@ -244,8 +288,8 @@ func TestSSOCallbackReturnsToAValidatedNextPath(t *testing.T) {
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			provider := &stubSSO{claims: auth.IdentityClaims{Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com"}}
-			handler := api.NewSSOHandler(provider, &stubIdentityLogins{token: "session-token"}, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+			provider := &stubSSO{claims: auth.IdentityClaims{Subject: "sub-1", Email: "person@example.com", EmailVerified: true, Domain: "example.com"}}
+			handler := api.NewSSOHandler(providersOf(provider), &stubIdentityLogins{token: "session-token"}, nil, api.Options{})
 			start := httptest.NewRecorder()
 			handler.Start(start, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start?next="+url.QueryEscape(testCase.next), http.NoBody))
 			cookie := start.Result().Cookies()[0]
@@ -273,27 +317,27 @@ func TestSSOCallbackSignsInWithTheConfiguredProvider(t *testing.T) {
 	cases := map[string]struct {
 		provider string
 		claims   auth.IdentityClaims
-		policy   auth.IdentityPolicy
+		allow    auth.ProviderSettings
 		status   int
 	}{
 		"zitadel member organization": {
 			auth.ProviderZitadel,
-			auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Organization: "org-1"},
-			auth.AllowedOrganizations{"org-1"},
+			auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Groups: []string{"org-1"}},
+			auth.ProviderSettings{AllowedGroups: []string{"org-1"}},
 			http.StatusFound,
 		},
 		"zitadel foreign organization": {
 			auth.ProviderZitadel,
-			auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Organization: "org-2"},
-			auth.AllowedOrganizations{"org-1"},
+			auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Groups: []string{"org-2"}},
+			auth.ProviderSettings{AllowedGroups: []string{"org-1"}},
 			http.StatusForbidden,
 		},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			provider := &stubSSO{name: testCase.provider, claims: testCase.claims}
+			provider := &stubSSO{name: testCase.provider, claims: testCase.claims, allow: &testCase.allow}
 			logins := &stubIdentityLogins{token: "session-token"}
-			handler := api.NewSSOHandler(provider, logins, nil, testCase.policy, api.Options{})
+			handler := api.NewSSOHandler(providersOf(provider), logins, nil, api.Options{})
 			cookie := startFlow(t, handler)
 
 			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
@@ -338,9 +382,9 @@ func assertFlowCookieCleared(t *testing.T, recorder *httptest.ResponseRecorder) 
 }
 
 func TestSSOCallbackRejectsMismatchedState(t *testing.T) {
-	provider := &stubSSO{claims: auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, HostedDomain: "example.com"}}
+	provider := &stubSSO{claims: auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Domain: "example.com"}}
 	logins := &stubIdentityLogins{}
-	handler := api.NewSSOHandler(provider, logins, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+	handler := api.NewSSOHandler(providersOf(provider), logins, nil, api.Options{})
 	cookie := startFlow(t, handler)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state=forged", http.NoBody)
@@ -360,7 +404,7 @@ func TestSSOCallbackRejectsMismatchedState(t *testing.T) {
 func TestSSOCallbackRejectsMissingFlowCookie(t *testing.T) {
 	provider := &stubSSO{}
 	logins := &stubIdentityLogins{}
-	handler := api.NewSSOHandler(provider, logins, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+	handler := api.NewSSOHandler(providersOf(provider), logins, nil, api.Options{})
 
 	recorder := httptest.NewRecorder()
 	handler.Callback(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state=whatever", http.NoBody))
@@ -375,10 +419,10 @@ func TestSSOCallbackRejectsMissingFlowCookie(t *testing.T) {
 
 func TestSSOCallbackRejectsForeignHostedDomain(t *testing.T) {
 	provider := &stubSSO{claims: auth.IdentityClaims{
-		Subject: "sub-1", Email: "person@other.example", EmailVerified: true, HostedDomain: "other.example",
+		Subject: "sub-1", Email: "person@other.example", EmailVerified: true, Domain: "other.example",
 	}}
 	logins := &stubIdentityLogins{}
-	handler := api.NewSSOHandler(provider, logins, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+	handler := api.NewSSOHandler(providersOf(provider), logins, nil, api.Options{})
 	cookie := startFlow(t, handler)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
@@ -402,10 +446,10 @@ func TestSSOCallbackRejectsForeignHostedDomain(t *testing.T) {
 // unauthenticated caller — but the operator's report names the wiring bug.
 func TestSSOCallbackReportsAnUnconfiguredLoginService(t *testing.T) {
 	provider := &stubSSO{claims: auth.IdentityClaims{
-		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com",
+		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, Domain: "example.com",
 	}}
 	var reported []error
-	handler := api.NewSSOHandler(provider, &stubIdentityLogins{err: auth.ErrSSONotConfigured}, nil, auth.AllowedDomains{"example.com"}, api.Options{
+	handler := api.NewSSOHandler(providersOf(provider), &stubIdentityLogins{err: auth.ErrSSONotConfigured}, nil, api.Options{
 		ReportError: func(err error) { reported = append(reported, err) },
 	})
 	cookie := startFlow(t, handler)
@@ -432,9 +476,9 @@ func TestSSOCallbackReportsAnUnconfiguredLoginService(t *testing.T) {
 // to the provider holds a goroutine and a socket indefinitely.
 func TestSSOCallbackBoundsTheExchangeDeadline(t *testing.T) {
 	provider := &stubSSO{claims: auth.IdentityClaims{
-		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com",
+		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, Domain: "example.com",
 	}}
-	handler := api.NewSSOHandler(provider, &stubIdentityLogins{token: "t"}, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+	handler := api.NewSSOHandler(providersOf(provider), &stubIdentityLogins{token: "t"}, nil, api.Options{})
 	cookie := startFlow(t, handler)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
@@ -457,10 +501,10 @@ func TestSSOCallbackBoundsTheExchangeDeadline(t *testing.T) {
 // unaffected by the first exhausting its bucket.
 func TestSSOCallbackRateLimitsExchangesPerAddress(t *testing.T) {
 	provider := &stubSSO{claims: auth.IdentityClaims{
-		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com",
+		Subject: "sub-1", Email: "person@example.com", EmailVerified: true, Domain: "example.com",
 	}}
 	limiter := auth.NewLoginLimiter(nil)
-	handler := api.NewSSOHandler(provider, &stubIdentityLogins{token: "t"}, limiter, auth.AllowedDomains{"example.com"}, api.Options{})
+	handler := api.NewSSOHandler(providersOf(provider), &stubIdentityLogins{token: "t"}, limiter, api.Options{})
 
 	attempt := func(remoteAddr string) *httptest.ResponseRecorder {
 		cookie := startFlow(t, handler)
@@ -513,10 +557,10 @@ func TestSSOCallbackAcceptsTheInviteTheFlowStartedWith(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			provider := &stubSSO{claims: auth.IdentityClaims{
-				Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com",
+				Subject: "sub-1", Email: "person@example.com", EmailVerified: true, Domain: "example.com",
 			}}
 			logins := &stubIdentityLogins{token: "session-token", err: testCase.err}
-			handler := api.NewSSOHandler(provider, logins, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+			handler := api.NewSSOHandler(providersOf(provider), logins, nil, api.Options{})
 			start := httptest.NewRecorder()
 			handler.Start(start, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start?invite=invite-token", http.NoBody))
 			cookie := start.Result().Cookies()[0]
@@ -539,6 +583,135 @@ func TestSSOCallbackAcceptsTheInviteTheFlowStartedWith(t *testing.T) {
 				t.Fatalf("Location = %q", recorder.Header().Get("Location"))
 			}
 			if testCase.wantMessage != "" && !strings.Contains(recorder.Body.String(), `"error":"`+testCase.wantMessage+`"`) {
+				t.Fatalf("body = %s", recorder.Body.String())
+			}
+		})
+	}
+}
+
+func TestSSOStartUsesTheRequestedProvider(t *testing.T) {
+	google := &stubSSO{name: "google"}
+	corp := &stubSSO{name: "corp"}
+	handler := api.NewSSOHandler(providersOf(google, corp), &stubIdentityLogins{}, nil, api.Options{})
+
+	recorder := httptest.NewRecorder()
+	handler.Start(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start?provider=corp", http.NoBody))
+
+	if recorder.Code != http.StatusFound || corp.lastState == "" || google.lastState != "" {
+		t.Fatalf("status = %d, corp state = %q, google state = %q; want a redirect to corp only", recorder.Code, corp.lastState, google.lastState)
+	}
+	flow := decodeFlowStateCookie(t, recorder.Result().Cookies()[0].Value)
+	if flow.Provider != "corp" {
+		t.Fatalf("flow provider = %q, want corp", flow.Provider)
+	}
+	if age := time.Since(time.Unix(flow.IssuedAt, 0)); age < 0 || age > time.Minute {
+		t.Fatalf("flow issued_at is %s old, want now", age)
+	}
+}
+
+func TestSSOStartRefusesAProviderItCannotUse(t *testing.T) {
+	cases := map[string]struct {
+		providers  *stubProviders
+		query      string
+		wantStatus int
+	}{
+		"unknown provider":   {providersOf(&stubSSO{name: "google"}), "?provider=okta", http.StatusNotFound},
+		"no provider at all": {providersOf(), "", http.StatusNotFound},
+		"unreachable issuer": {&stubProviders{providers: []*stubSSO{{name: "corp"}}, err: auth.ErrProviderUnavailable}, "?provider=corp", http.StatusServiceUnavailable},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			handler := api.NewSSOHandler(testCase.providers, &stubIdentityLogins{}, nil, api.Options{})
+			recorder := httptest.NewRecorder()
+			handler.Start(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start"+testCase.query, http.NoBody))
+
+			if recorder.Code != testCase.wantStatus {
+				t.Fatalf("status = %d, want %d", recorder.Code, testCase.wantStatus)
+			}
+			if len(recorder.Result().Cookies()) != 0 {
+				t.Fatal("a refused start set a flow cookie")
+			}
+		})
+	}
+}
+
+func TestSSOCallbackCompletesWithTheProviderTheFlowStartedWith(t *testing.T) {
+	claims := auth.IdentityClaims{Subject: "sub-1", Email: "p@corp.example", EmailVerified: true, Domain: "corp.example"}
+	google := &stubSSO{name: "google", claims: claims}
+	corp := &stubSSO{name: "corp", claims: claims, linkByEmail: true, allow: &auth.ProviderSettings{AllowedDomains: []string{"corp.example"}}}
+	logins := &stubIdentityLogins{token: "session-token"}
+	handler := api.NewSSOHandler(providersOf(google, corp), logins, nil, api.Options{})
+	start := httptest.NewRecorder()
+	handler.Start(start, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start?provider=corp", http.NoBody))
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+corp.lastState, http.NoBody)
+	request.AddCookie(start.Result().Cookies()[0])
+	recorder := httptest.NewRecorder()
+	handler.Callback(recorder, request)
+
+	if recorder.Code != http.StatusFound {
+		t.Fatalf("status = %d, want 302: %s", recorder.Code, recorder.Body.String())
+	}
+	if corp.exchanges != 1 || google.exchanges != 0 {
+		t.Fatalf("exchanges: corp %d, google %d; want the code redeemed at corp only", corp.exchanges, google.exchanges)
+	}
+	if logins.provider != "corp" || !logins.linkByEmail {
+		t.Fatalf("login source = %q (link by email %v), want corp's", logins.provider, logins.linkByEmail)
+	}
+}
+
+func forgedFlowCookie(t *testing.T, flow flowStateCookie) *http.Cookie {
+	t.Helper()
+	encoded, err := json.Marshal(flow)
+	if err != nil {
+		t.Fatalf("marshal flow: %v", err)
+	}
+	return &http.Cookie{Name: "faultline_sso_state", Value: base64.RawURLEncoding.EncodeToString(encoded)}
+}
+
+func TestSSOCallbackRejectsAStaleOrForeignFlow(t *testing.T) {
+	fresh := flowStateCookie{State: "state-1", Nonce: "n", Verifier: "v", Provider: "google", IssuedAt: time.Now().Unix()}
+	mutate := func(change func(*flowStateCookie)) flowStateCookie {
+		flow := fresh
+		change(&flow)
+		return flow
+	}
+	cases := map[string]struct {
+		flow       flowStateCookie
+		query      string
+		wantStatus int
+	}{
+		"fresh flow":              {fresh, "", http.StatusFound},
+		"issuer matches":          {fresh, "&iss=" + url.QueryEscape("https://idp.example"), http.StatusFound},
+		"expired state":           {mutate(func(f *flowStateCookie) { f.IssuedAt = time.Now().Add(-11 * time.Minute).Unix() }), "", http.StatusForbidden},
+		"issued in the future":    {mutate(func(f *flowStateCookie) { f.IssuedAt = time.Now().Add(time.Hour).Unix() }), "", http.StatusForbidden},
+		"no issue time":           {mutate(func(f *flowStateCookie) { f.IssuedAt = 0 }), "", http.StatusForbidden},
+		"wrong issuer":            {fresh, "&iss=" + url.QueryEscape("https://attacker.example"), http.StatusForbidden},
+		"provider no longer here": {mutate(func(f *flowStateCookie) { f.Provider = "deleted" }), "", http.StatusForbidden},
+		"no provider recorded":    {mutate(func(f *flowStateCookie) { f.Provider = "" }), "", http.StatusForbidden},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			provider := &stubSSO{name: "google", claims: auth.IdentityClaims{Subject: "sub-1", Email: "p@example.com", EmailVerified: true, Domain: "example.com"}}
+			logins := &stubIdentityLogins{token: "session-token"}
+			handler := api.NewSSOHandler(providersOf(provider), logins, nil, api.Options{})
+
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state=state-1"+testCase.query, http.NoBody)
+			request.AddCookie(forgedFlowCookie(t, testCase.flow))
+			recorder := httptest.NewRecorder()
+			handler.Callback(recorder, request)
+
+			if recorder.Code != testCase.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", recorder.Code, testCase.wantStatus, recorder.Body.String())
+			}
+			assertFlowCookieCleared(t, recorder)
+			if testCase.wantStatus == http.StatusFound {
+				return
+			}
+			if provider.exchanges != 0 || logins.calls != 0 {
+				t.Fatalf("exchanges = %d, logins = %d; a rejected flow must not reach the provider", provider.exchanges, logins.calls)
+			}
+			if !strings.Contains(recorder.Body.String(), "sign-in could not be verified") {
 				t.Fatalf("body = %s", recorder.Body.String())
 			}
 		})

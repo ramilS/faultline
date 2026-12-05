@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
 import { MfaStep } from "@/features/auth/MfaStep";
-import { ssoProviderName } from "@/features/auth/ssoProvider";
+import { ssoProviderEntries, ssoProvidersLabel, ssoStartHref } from "@/features/auth/ssoProvider";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -59,8 +59,6 @@ export function LoginPage() {
 
   const requestedNext = safeNextPath(searchParams.get("next"));
   const destination = requestedNext ?? DEFAULT_LANDING;
-  const ssoStart =
-    requestedNext === null ? "/api/v1/auth/sso/start" : `/api/v1/auth/sso/start?next=${encodeURIComponent(requestedNext)}`;
 
   // A failed request must leave `providers` at null rather than some partial
   // or error state: null already means "render no SSO control", which is the
@@ -88,17 +86,22 @@ export function LoginPage() {
   }
 
   const sso = providers?.sso;
-  const ssoFirst = sso?.enabled === true && sso.required_for_members === true;
+  const ssoEntries = ssoProviderEntries(sso);
+  const ssoFirst = ssoEntries.length > 0 && sso?.required_for_members === true;
   const passwordFormShown = !ssoFirst || ownerPasswordOpen || error !== null;
 
   const ssoButton =
-    sso?.enabled === true ? (
-      <Button asChild variant={ssoFirst ? "default" : "outline"} className="w-full">
-        <a href={ssoStart}>
-          {sso.provider === "zitadel" && <ZitadelLogo />}
-          Sign in with {ssoProviderName(sso.provider)}
-        </a>
-      </Button>
+    ssoEntries.length > 0 ? (
+      <div className="space-y-2">
+        {ssoEntries.map((entry) => (
+          <Button key={entry.slug} asChild variant={ssoFirst ? "default" : "outline"} className="w-full">
+            <a href={ssoStartHref(entry.slug, { next: requestedNext })}>
+              {entry.slug === "zitadel" && <ZitadelLogo />}
+              Sign in with {entry.name}
+            </a>
+          </Button>
+        ))}
+      </div>
     ) : null;
 
   const submit = async (event: FormEvent) => {
@@ -220,7 +223,7 @@ export function LoginPage() {
 
         <p className="text-muted-foreground mt-6 text-xs">
           {ssoFirst
-            ? `Members sign in with ${ssoProviderName(sso?.provider)}. Password sign-in is for the owner of this instance.`
+            ? `Members sign in with ${ssoProvidersLabel(ssoEntries)}. Password sign-in is for the owner of this instance.`
             : "Faultline has no public registration. Ask an owner of this instance to create your account."}
         </p>
       </div>

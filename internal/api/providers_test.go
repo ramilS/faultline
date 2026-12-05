@@ -8,24 +8,25 @@ import (
 	"github.com/ramilS/faultline/internal/api"
 )
 
-func TestProvidersReportsTheConfiguredProvider(t *testing.T) {
+func TestProvidersReportsTheConfiguredProviders(t *testing.T) {
 	cases := map[string]struct {
-		provider    string
+		providers   api.SSOProviders
 		onlyMembers bool
 		oauth       bool
 		want        string
 	}{
-		"off":                        {"", false, false, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":false}}`},
-		"google":                     {"google", false, false, `{"sso":{"enabled":true,"provider":"google"},"mcp_oauth":{"enabled":false}}`},
-		"zitadel":                    {"zitadel", false, false, `{"sso":{"enabled":true,"provider":"zitadel"},"mcp_oauth":{"enabled":false}}`},
-		"oauth only":                 {"", false, true, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":true}}`},
-		"members sso only":           {"google", true, false, `{"sso":{"enabled":true,"provider":"google","required_for_members":true},"mcp_oauth":{"enabled":false}}`},
-		"members switch without sso": {"", true, false, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":false}}`},
+		"sso unavailable":            {nil, false, false, `{"sso":{"enabled":false,"providers":[]},"mcp_oauth":{"enabled":false}}`},
+		"no provider":                {providersOf(), false, false, `{"sso":{"enabled":false,"providers":[]},"mcp_oauth":{"enabled":false}}`},
+		"google":                     {providersOf(&stubSSO{name: "google"}), false, false, `{"sso":{"enabled":true,"provider":"google","providers":[{"slug":"google","name":"google"}]},"mcp_oauth":{"enabled":false}}`},
+		"two providers":              {providersOf(&stubSSO{name: "zitadel"}, &stubSSO{name: "okta"}), false, false, `{"sso":{"enabled":true,"provider":"zitadel","providers":[{"slug":"zitadel","name":"zitadel"},{"slug":"okta","name":"okta"}]},"mcp_oauth":{"enabled":false}}`},
+		"oauth only":                 {providersOf(), false, true, `{"sso":{"enabled":false,"providers":[]},"mcp_oauth":{"enabled":true}}`},
+		"members sso only":           {providersOf(&stubSSO{name: "google"}), true, false, `{"sso":{"enabled":true,"provider":"google","providers":[{"slug":"google","name":"google"}],"required_for_members":true},"mcp_oauth":{"enabled":false}}`},
+		"members switch without sso": {providersOf(), true, false, `{"sso":{"enabled":false,"providers":[]},"mcp_oauth":{"enabled":false}}`},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			api.NewProvidersHandler(testCase.provider, testCase.onlyMembers, testCase.oauth).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", http.NoBody))
+			api.NewProvidersHandler(testCase.providers, testCase.onlyMembers, testCase.oauth, api.Options{}).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", http.NoBody))
 
 			if recorder.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", recorder.Code)

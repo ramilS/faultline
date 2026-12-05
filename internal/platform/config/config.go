@@ -98,30 +98,52 @@ type DurabilityConfig struct {
 	SpillMaxBytes      int64
 }
 
-// SSOConfig controls optional OpenID Connect sign-in. SSO is off unless
-// ClientID is set; when it is set, every connection field is required, and
-// the provider's own allowlist — AllowedDomains for Google,
-// AllowedOrganizations for Zitadel — must be non-empty rather than "admit
-// everyone".
+// SSOConfig controls the OpenID Connect provider configured in the
+// environment. It is off unless ClientID is set; when it is set, every
+// connection field is required, and the provider's allowlist — AllowedDomains
+// for Google, AllowedOrganizations for Zitadel, AllowedDomains or
+// AllowedGroups for a generic provider — must be non-empty rather than "admit
+// everyone". Providers added through the API need only CallbackURL.
 type SSOConfig struct {
 	Provider             string
+	Slug                 string
+	DisplayName          string
 	Issuer               string
 	ClientID             string
 	ClientSecret         string
 	RedirectURL          string
+	Scopes               []string
+	UseUserInfo          bool
+	EmailClaim           string
+	EmailVerifiedClaim   string
+	NameClaim            string
+	DomainClaim          string
+	GroupsClaim          string
 	AllowedDomains       []string
 	AllowedOrganizations []string
+	AllowedGroups        []string
+	LinkByEmail          bool
 	// OnlyMembers turns off password sign-in for members; owners keep it as
 	// the way in when the identity provider is unreachable.
 	OnlyMembers bool
+	// CallbackURL is the redirect URI every provider uses:
+	// FAULTLINE_OIDC_REDIRECT_URL, or the callback under FAULTLINE_PUBLIC_URL
+	// when that is https or loopback. Empty means providers cannot be added
+	// through the API.
+	CallbackURL string
 }
 
 const (
 	SSOProviderGoogle  = "google"
 	SSOProviderZitadel = "zitadel"
+	SSOProviderGeneric = "generic"
+
+	ssoCallbackPath        = "/api/v1/auth/sso/callback"
+	defaultGenericSSOSlug  = "oidc"
+	defaultGenericSSOLabel = "SSO"
 )
 
-// Enabled reports whether an OIDC provider is configured.
+// Enabled reports whether an OIDC provider is configured in the environment.
 func (c SSOConfig) Enabled() bool { return c.ClientID != "" }
 
 // RetentionConfig is how many days of events and spans TimescaleDB keeps
@@ -280,12 +302,11 @@ func Load() (Config, error) {
 		}
 	}
 
-	sso, err := loadSSO()
+	publicURL, err := loadPublicURL()
 	if err != nil {
 		return Config{}, err
 	}
-
-	publicURL, err := loadPublicURL()
+	sso, err := loadSSO(publicURL)
 	if err != nil {
 		return Config{}, err
 	}
@@ -450,21 +471,30 @@ func isLoopbackHost(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
-// loadSSO reads optional OIDC settings from the environment. It returns a
-// zero SSOConfig (Enabled() == false) when FAULTLINE_OIDC_CLIENT_ID is unset,
+// loadSSO reads optional OIDC settings from the environment. It returns an
+// SSOConfig with Enabled() == false when FAULTLINE_OIDC_CLIENT_ID is unset,
 // and an error if SSO is configured but any required setting is missing.
-func loadSSO() (SSOConfig, error) {
+func loadSSO(publicURL string) (SSOConfig, error) {
+	onlyMembers, err := boolValue("FAULTLINE_SSO_ONLY_MEMBERS", false)
+	if err != nil {
+		return SSOConfig{}, err
+	}
+	redirectURL := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_REDIRECT_URL"))
+	if redirectURL != "" {
+		if err := requireSecureURL("FAULTLINE_OIDC_REDIRECT_URL", redirectURL); err != nil {
+			return SSOConfig{}, err
+		}
+	}
+	base := SSOConfig{OnlyMembers: onlyMembers, RedirectURL: redirectURL, CallbackURL: callbackURL(redirectURL, publicURL)}
 	clientID := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_CLIENT_ID"))
 	if clientID == "" {
-		return SSOConfig{}, nil
+		return base, nil
 	}
-	sso := SSOConfig{
-		Provider:     strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_PROVIDER"))),
-		Issuer:       strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ISSUER")),
-		ClientID:     clientID,
-		ClientSecret: os.Getenv("FAULTLINE_OIDC_CLIENT_SECRET"),
-		RedirectURL:  strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_REDIRECT_URL")),
-	}
+	sso := base
+	sso.Provider = strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_PROVIDER")))
+	sso.Issuer = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ISSUER"))
+	sso.ClientID = clientID
+	sso.ClientSecret = os.Getenv("FAULTLINE_OIDC_CLIENT_SECRET")
 	for name, value := range map[string]string{
 		"FAULTLINE_OIDC_ISSUER":        sso.Issuer,
 		"FAULTLINE_OIDC_CLIENT_SECRET": sso.ClientSecret,
@@ -477,57 +507,136 @@ func loadSSO() (SSOConfig, error) {
 	if sso.Provider == "" {
 		sso.Provider = SSOProviderGoogle
 	}
-	onlyMembers, err := boolValue("FAULTLINE_SSO_ONLY_MEMBERS", false)
+	linkByEmail, err := boolValue("FAULTLINE_OIDC_LINK_BY_EMAIL", true)
 	if err != nil {
 		return SSOConfig{}, err
 	}
-	sso.OnlyMembers = onlyMembers
-	for domain := range strings.SplitSeq(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD"), ",") {
-		domain = strings.ToLower(strings.TrimSpace(domain))
-		if domain != "" {
-			sso.AllowedDomains = append(sso.AllowedDomains, domain)
-		}
+	sso.LinkByEmail = linkByEmail
+	useUserInfo, err := boolValue("FAULTLINE_OIDC_USERINFO", false)
+	if err != nil {
+		return SSOConfig{}, err
 	}
-	for organization := range strings.SplitSeq(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS"), ",") {
-		organization = strings.TrimSpace(organization)
-		if organization != "" {
-			sso.AllowedOrganizations = append(sso.AllowedOrganizations, organization)
+	sso.UseUserInfo = useUserInfo
+	sso.DisplayName = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_NAME"))
+	sso.Slug = strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_SLUG")))
+	sso.EmailClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_EMAIL_CLAIM"))
+	sso.EmailVerifiedClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM"))
+	sso.NameClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_NAME_CLAIM"))
+	sso.DomainClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_DOMAIN_CLAIM"))
+	sso.GroupsClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_GROUPS_CLAIM"))
+	sso.Scopes = splitList(strings.ReplaceAll(os.Getenv("FAULTLINE_OIDC_SCOPES"), " ", ","), strings.TrimSpace)
+	lower := func(value string) string { return strings.ToLower(strings.TrimSpace(value)) }
+	switch sso.Provider {
+	case SSOProviderGoogle:
+		sso.AllowedDomains = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD"), lower)
+	case SSOProviderZitadel:
+		sso.AllowedOrganizations = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS"), strings.TrimSpace)
+	case SSOProviderGeneric:
+		sso.AllowedDomains = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_DOMAINS"), lower)
+		sso.AllowedGroups = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_GROUPS"), strings.TrimSpace)
+		if sso.Slug == "" {
+			sso.Slug = defaultGenericSSOSlug
+		}
+		if sso.DisplayName == "" {
+			sso.DisplayName = defaultGenericSSOLabel
 		}
 	}
 	if err := sso.requireProviderAllowlist(); err != nil {
 		return SSOConfig{}, err
 	}
-	for name, value := range map[string]string{
-		"FAULTLINE_OIDC_ISSUER":       sso.Issuer,
-		"FAULTLINE_OIDC_REDIRECT_URL": sso.RedirectURL,
-	} {
-		if err := requireSecureURL(name, value); err != nil {
-			return SSOConfig{}, err
-		}
+	if err := requireSecureURL("FAULTLINE_OIDC_ISSUER", sso.Issuer); err != nil {
+		return SSOConfig{}, err
 	}
 	return sso, nil
 }
 
+// callbackURL picks the redirect URI. A derived one is used only when it is
+// https or loopback, the same rule FAULTLINE_OIDC_REDIRECT_URL must meet.
+func callbackURL(redirectURL, publicURL string) string {
+	if redirectURL != "" {
+		return redirectURL
+	}
+	if publicURL == "" {
+		return ""
+	}
+	derived := publicURL + ssoCallbackPath
+	if requireSecureURL("FAULTLINE_PUBLIC_URL", derived) != nil {
+		return ""
+	}
+	return derived
+}
+
+func splitList(raw string, clean func(string) string) []string {
+	var values []string
+	for value := range strings.SplitSeq(raw, ",") {
+		if value = clean(value); value != "" {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
 func (c SSOConfig) requireProviderAllowlist() error {
+	genericOnly := map[string]bool{
+		"FAULTLINE_OIDC_SLUG":                 c.Slug != "",
+		"FAULTLINE_OIDC_SCOPES":               len(c.Scopes) > 0,
+		"FAULTLINE_OIDC_USERINFO":             c.UseUserInfo,
+		"FAULTLINE_OIDC_EMAIL_CLAIM":          c.EmailClaim != "",
+		"FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM": c.EmailVerifiedClaim != "",
+		"FAULTLINE_OIDC_NAME_CLAIM":           c.NameClaim != "",
+		"FAULTLINE_OIDC_DOMAIN_CLAIM":         c.DomainClaim != "",
+		"FAULTLINE_OIDC_GROUPS_CLAIM":         c.GroupsClaim != "",
+		"FAULTLINE_OIDC_ALLOWED_DOMAINS":      strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_DOMAINS")) != "",
+		"FAULTLINE_OIDC_ALLOWED_GROUPS":       strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_GROUPS")) != "",
+	}
+	hd := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD")) != ""
+	orgs := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS")) != ""
 	switch c.Provider {
 	case SSOProviderGoogle:
-		if len(c.AllowedOrganizations) > 0 {
+		if orgs {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS applies only to FAULTLINE_OIDC_PROVIDER=zitadel")
+		}
+		if err := rejectGenericOnly(genericOnly); err != nil {
+			return err
 		}
 		if len(c.AllowedDomains) == 0 {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD must list at least one domain when SSO is enabled")
 		}
 	case SSOProviderZitadel:
-		if len(c.AllowedDomains) > 0 {
+		if hd {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD applies only to FAULTLINE_OIDC_PROVIDER=google")
+		}
+		if err := rejectGenericOnly(genericOnly); err != nil {
+			return err
 		}
 		if len(c.AllowedOrganizations) == 0 {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS must list at least one organization id when FAULTLINE_OIDC_PROVIDER=zitadel")
 		}
+	case SSOProviderGeneric:
+		if hd || orgs {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD and FAULTLINE_OIDC_ALLOWED_ORGS do not apply to FAULTLINE_OIDC_PROVIDER=generic; use FAULTLINE_OIDC_ALLOWED_DOMAINS or FAULTLINE_OIDC_ALLOWED_GROUPS")
+		}
+		if len(c.AllowedDomains) == 0 && len(c.AllowedGroups) == 0 {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_DOMAINS or FAULTLINE_OIDC_ALLOWED_GROUPS must list at least one entry when FAULTLINE_OIDC_PROVIDER=generic")
+		}
 	default:
-		return fmt.Errorf("FAULTLINE_OIDC_PROVIDER must be %q or %q", SSOProviderGoogle, SSOProviderZitadel)
+		return fmt.Errorf("FAULTLINE_OIDC_PROVIDER must be %q, %q or %q", SSOProviderGoogle, SSOProviderZitadel, SSOProviderGeneric)
 	}
 	return nil
+}
+
+func rejectGenericOnly(set map[string]bool) error {
+	names := make([]string, 0, len(set))
+	for name, present := range set {
+		if present {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	slices.Sort(names)
+	return fmt.Errorf("%s applies only to FAULTLINE_OIDC_PROVIDER=generic", strings.Join(names, ", "))
 }
 
 // requireSecureURL rejects a credential-bearing URL that is not https. The

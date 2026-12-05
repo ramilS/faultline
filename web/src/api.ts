@@ -839,14 +839,66 @@ export interface Credentials {
   password: string;
 }
 
+export interface SsoProviderEntry {
+  slug: string;
+  name: string;
+}
+
 // The unauthenticated shape GET /api/v1/auth/providers returns. There is no
 // issuer or domain to show — just whether the deployment has SSO configured
-// and which provider it signs in with, which is what the login page uses to
-// decide whether to render the button and how to label it.
+// and each provider's slug and name, which is what the login page uses to
+// render one button per provider. `provider` is the first provider's slug.
 export interface AuthProviders {
   /** `required_for_members`: members cannot sign in with a password; owners still can. */
-  sso: { enabled: boolean; provider?: string; required_for_members?: boolean };
+  sso: { enabled: boolean; provider?: string; providers?: SsoProviderEntry[]; required_for_members?: boolean };
   mcp_oauth?: { enabled: boolean };
+}
+
+export interface SsoClaimMapping {
+  email: string;
+  email_verified: string;
+  name: string;
+  domain: string;
+  groups: string;
+}
+
+/** An identity provider as the owner sees it; the client secret is never returned. */
+export interface SsoProvider {
+  slug: string;
+  name: string;
+  issuer: string;
+  client_id: string;
+  client_secret_set: boolean;
+  scopes: string[];
+  use_userinfo: boolean;
+  claims: SsoClaimMapping;
+  allowed_domains: string[];
+  allowed_groups: string[];
+  link_by_email: boolean;
+  source: "environment" | "api";
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface SsoProviderList {
+  /** The redirect URI to register with every provider; empty when the server knows none. */
+  callback_url: string;
+  providers: SsoProvider[];
+}
+
+/** An empty client_secret on update keeps the stored one. */
+export interface SsoProviderInput {
+  slug: string;
+  name: string;
+  issuer: string;
+  client_id: string;
+  client_secret: string;
+  scopes: string[];
+  use_userinfo: boolean;
+  claims: SsoClaimMapping;
+  allowed_domains: string[];
+  allowed_groups: string[];
+  link_by_email: boolean;
 }
 
 // Standalone rather than a FaultlineApi method: it is called before sign-in,
@@ -1004,6 +1056,10 @@ export interface FaultlineApi {
   updateDataScrubbing(slug: string, input: DataScrubbing): Promise<DataScrubbing>;
   previewDataScrubbing(slug: string, config: DataScrubbing, source: ScrubPreviewSource): Promise<ScrubPreview>;
   getGlobalScrubbing(): Promise<GlobalScrubbingView>;
+  listSsoProviders(): Promise<SsoProviderList>;
+  createSsoProvider(input: SsoProviderInput): Promise<SsoProvider>;
+  updateSsoProvider(slug: string, input: SsoProviderInput): Promise<SsoProvider>;
+  deleteSsoProvider(slug: string): Promise<void>;
   getInboundFilters(slug: string): Promise<InboundFilters>;
   updateInboundFilters(slug: string, input: InboundFiltersInput): Promise<InboundFilters>;
   getFixPrompt(slug: string): Promise<FixPromptSettings>;
@@ -1343,6 +1399,18 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     getGlobalScrubbing: async () => {
       return request<GlobalScrubbingView>(fetchImpl, globalScrubbingPath, { method: "GET" });
     },
+    listSsoProviders: async () => {
+      return request<SsoProviderList>(fetchImpl, ssoProvidersPath, { method: "GET" });
+    },
+    createSsoProvider: async (input) => {
+      return request<SsoProvider>(fetchImpl, ssoProvidersPath, { method: "POST", json: input });
+    },
+    updateSsoProvider: async (slug, input) => {
+      return request<SsoProvider>(fetchImpl, `${ssoProvidersPath}/${encodeURIComponent(slug)}`, { method: "PUT", json: input });
+    },
+    deleteSsoProvider: async (slug) => {
+      await request<void>(fetchImpl, `${ssoProvidersPath}/${encodeURIComponent(slug)}`, { method: "DELETE", expectNoContent: true });
+    },
     updateGlobalScrubbing: async (input) => {
       return request<GlobalScrubbing>(fetchImpl, globalScrubbingPath, { method: "PUT", json: input });
     },
@@ -1586,6 +1654,7 @@ const apiTokensPath = "/api/v1/auth/tokens";
 const oauthRequestsPath = "/api/v1/oauth/requests";
 const connectedAppsPath = "/api/v1/oauth/grants";
 const globalScrubbingPath = "/api/v1/settings/data-scrubbing";
+const ssoProvidersPath = "/api/v1/settings/sso-providers";
 const groupsPath = "/api/v1/groups";
 
 function artifactTokensPath(slug: string): string {

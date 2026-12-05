@@ -89,30 +89,35 @@ func authRoutes(authHandler *api.AuthHandler) []route {
 	}
 }
 
-// ssoRoutes covers the OIDC sign-in flow. Every route here is gatePublic:
+// ssoRoutes covers the OIDC sign-in flow. Every flow route is gatePublic:
 // the whole point of the flow is that the caller has no session yet, and
 // /auth/providers is read by the login page before anyone has signed in. The
-// flow's own protection is the state cookie and the ID-token nonce, not
-// session middleware. The two flow routes exist only when a provider is
-// configured, so an unconfigured deployment 404s instead of redirecting to a
-// provider that is not there.
+// flow's own protection is the state cookie, the ID-token nonce and PKCE, not
+// session middleware. With no provider configured, start answers 404 instead
+// of redirecting to a provider that is not there. The provider management
+// routes are the owner's alone.
 func ssoRoutes(dependencies Dependencies) []route {
-	ssoProvider := ""
-	if dependencies.SSOHandler != nil {
-		ssoProvider = dependencies.SSOHandler.Provider()
-	}
 	routes := []route{{
 		pattern: "GET /api/v1/auth/providers",
 		gate:    gatePublic,
-		handler: api.NewProvidersHandler(ssoProvider, dependencies.MembersUseSSOOnly, dependencies.OAuthService != nil),
+		handler: api.NewProvidersHandler(dependencies.SSOProviders, dependencies.MembersUseSSOOnly, dependencies.OAuthService != nil, api.Options{ReportError: dependencies.ReportError}),
 	}}
-	if dependencies.SSOHandler == nil {
-		return routes
+	if dependencies.SSOHandler != nil {
+		routes = append(routes,
+			route{pattern: "GET /api/v1/auth/sso/start", gate: gatePublic, handler: http.HandlerFunc(dependencies.SSOHandler.Start)},
+			route{pattern: "GET /api/v1/auth/sso/callback", gate: gatePublic, handler: http.HandlerFunc(dependencies.SSOHandler.Callback)},
+		)
 	}
-	return append(routes,
-		route{pattern: "GET /api/v1/auth/sso/start", gate: gatePublic, handler: http.HandlerFunc(dependencies.SSOHandler.Start)},
-		route{pattern: "GET /api/v1/auth/sso/callback", gate: gatePublic, handler: http.HandlerFunc(dependencies.SSOHandler.Callback)},
-	)
+	if dependencies.SSOProviderAdministration != nil {
+		handler := api.NewSSOProviderHandler(dependencies.SSOProviderAdministration, api.Options{ReportError: dependencies.ReportError})
+		routes = append(routes,
+			route{pattern: "GET /api/v1/settings/sso-providers", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
+			route{pattern: "POST /api/v1/settings/sso-providers", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
+			route{pattern: "PUT /api/v1/settings/sso-providers/{slug}", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
+			route{pattern: "DELETE /api/v1/settings/sso-providers/{slug}", gate: gateOwner, handler: http.HandlerFunc(handler.Delete)},
+		)
+	}
+	return routes
 }
 
 // userRoutes covers self-service and owner-administered user management.

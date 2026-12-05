@@ -44,7 +44,8 @@ func startServerWithMembersSSOOnly(t *testing.T, membersSSOOnly bool) ssoOnlyApp
 		MFAService:            auth.NewMFA(repositories.Users, repositories.Sessions, factors, options),
 		LoginLimiter:          limiter,
 		ScopeResolver:         access.NewResolver(storagepostgres.NewAccessRepository(pool)),
-		SSOHandler:            api.NewSSOHandler(stubSSOService{}, authService, nil, auth.AllowedDomains{"example.com"}, api.Options{}),
+		SSOHandler:            api.NewSSOHandler(stubSSOProviders{}, authService, nil, api.Options{}),
+		SSOProviders:          stubSSOProviders{},
 		MembersUseSSOOnly:     membersSSOOnly,
 		ReportError:           func(err error) { t.Errorf("server reported: %v", err) },
 	})
@@ -75,7 +76,7 @@ func TestMembersSSOOnlyRefusesMemberPasswordsAndKeepsTheOwners(t *testing.T) {
 	}
 
 	providers := app.send(t, http.MethodGet, "/api/v1/auth/providers", "")
-	if string(providers.body) != `{"sso":{"enabled":true,"provider":"google","required_for_members":true},"mcp_oauth":{"enabled":false}}`+"\n" {
+	if string(providers.body) != `{"sso":{"enabled":true,"provider":"google","providers":[{"slug":"google","name":"Google"}],"required_for_members":true},"mcp_oauth":{"enabled":false}}`+"\n" {
 		t.Fatalf("providers = %s", providers.body)
 	}
 }
@@ -85,7 +86,7 @@ func TestWithoutMembersSSOOnlyAMemberSignsInWithAPassword(t *testing.T) {
 
 	signIn(t, app.server, "member@example.com", mfaPassword)
 	providers := app.send(t, http.MethodGet, "/api/v1/auth/providers", "")
-	if string(providers.body) != `{"sso":{"enabled":true,"provider":"google"},"mcp_oauth":{"enabled":false}}`+"\n" {
+	if string(providers.body) != `{"sso":{"enabled":true,"provider":"google","providers":[{"slug":"google","name":"Google"}]},"mcp_oauth":{"enabled":false}}`+"\n" {
 		t.Fatalf("providers = %s", providers.body)
 	}
 }
