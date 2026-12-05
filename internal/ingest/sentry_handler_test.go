@@ -3,8 +3,10 @@ package ingest
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -351,5 +353,157 @@ func TestServeSentryFallsBackWhenHeaderEventIDIsNotHex(t *testing.T) {
 	}
 	if response.ID != "9ec79c33ec9942ab8353589fcb2e04dc" {
 		t.Fatalf("got id of length %d, want the mapped event's 32-hex id, not the malformed header value echoed verbatim", len(response.ID))
+	}
+}
+
+type keyStoreByPublicKey struct {
+	keys    map[string]KeyInfo
+	lookups []string
+}
+
+func (s *keyStoreByPublicKey) FindByPublicKey(_ context.Context, publicKey string) (KeyInfo, error) {
+	s.lookups = append(s.lookups, publicKey)
+	info, ok := s.keys[publicKey]
+	if !ok {
+		return KeyInfo{}, ErrKeyNotFound
+	}
+	return info, nil
+}
+
+func newTunnelTestHandler(t *testing.T, burst int) (*Handler, *keyStoreByPublicKey) {
+	t.Helper()
+	store := &keyStoreByPublicKey{keys: map[string]KeyInfo{
+		testPublicKey:   {ProjectID: 1, PublicKey: testPublicKey, RateLimitRPS: 1, RateLimitBurst: burst},
+		"project-2-key": {ProjectID: 2, PublicKey: "project-2-key", RateLimitRPS: 1, RateLimitBurst: burst},
+	}}
+	return NewHandler(store, (&testClock{now: cacheBase}).Now, func(error) {}, nil, nil), store
+}
+
+func tunnelEnvelopeBody(dsn string) string {
+	return "{\"event_id\":\"9ec79c33ec9942ab8353589fcb2e04dc\",\"dsn\":\"" + dsn + "\"}\n{\"type\":\"event\"}\n" + testEventPayload + "\n"
+}
+
+func tunnelRequest(projectID string, body io.Reader) *http.Request {
+	request := httptest.NewRequest(http.MethodPost, "/api/"+projectID+"/envelope/", body)
+	request.SetPathValue("project_id", projectID)
+	return request
+}
+
+func TestServeSentryAcceptsTheKeyFromTheEnvelopeHeaderDSN(t *testing.T) {
+	handler, store := newTunnelTestHandler(t, 10)
+	recorder := httptest.NewRecorder()
+
+	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://"+testPublicKey+"@faultline.example.com/1"))))
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200: %s", recorder.Code, recorder.Body)
+	}
+	if len(store.lookups) != 1 || store.lookups[0] != testPublicKey {
+		t.Fatalf("lookups = %v, want the DSN's key", store.lookups)
+	}
+}
+
+func TestServeSentryAcceptsAGzipTunnelEnvelope(t *testing.T) {
+	handler, _ := newTunnelTestHandler(t, 10)
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write([]byte(tunnelEnvelopeBody("https://" + testPublicKey + "@faultline.example.com/1"))); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	request := tunnelRequest("1", &compressed)
+	request.Header.Set("Content-Encoding", "gzip")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeSentry(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200: %s", recorder.Code, recorder.Body)
+	}
+}
+
+func TestServeSentryRejectsAnEnvelopeHeaderDSNForAnotherProject(t *testing.T) {
+	handler, store := newTunnelTestHandler(t, 10)
+	recorder := httptest.NewRecorder()
+
+	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://project-2-key@faultline.example.com/2"))))
+
+	if recorder.Code != http.StatusUnauthorized || !strings.Contains(recorder.Body.String(), "invalid credentials") {
+		t.Fatalf("got %d %s, want 401 invalid credentials", recorder.Code, recorder.Body)
+	}
+	if len(store.lookups) != 0 {
+		t.Fatalf("lookups = %v, want none for a DSN naming another project", store.lookups)
+	}
+}
+
+func TestServeSentryRejectsADSNKeyOfAnotherProjectEvenWhenTheDSNNamesThePathProject(t *testing.T) {
+	handler, _ := newTunnelTestHandler(t, 10)
+	recorder := httptest.NewRecorder()
+
+	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://project-2-key@faultline.example.com/1"))))
+
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("got %d, want 401: %s", recorder.Code, recorder.Body)
+	}
+}
+
+func TestServeSentryRejectsAMalformedEnvelopeHeaderDSN(t *testing.T) {
+	for _, dsn := range []string{"not a dsn", "https://faultline.example.com/1", "https://" + testPublicKey + "@faultline.example.com/", "ftp://" + testPublicKey + "@faultline.example.com/1"} {
+		t.Run(dsn, func(t *testing.T) {
+			handler, _ := newTunnelTestHandler(t, 10)
+			recorder := httptest.NewRecorder()
+
+			handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody(dsn))))
+
+			if recorder.Code != http.StatusUnauthorized {
+				t.Fatalf("got %d, want 401: %s", recorder.Code, recorder.Body)
+			}
+		})
+	}
+}
+
+func TestServeSentryPrefersTheRequestKeyOverTheEnvelopeHeaderDSN(t *testing.T) {
+	t.Run("query key wins over a DSN naming another project", func(t *testing.T) {
+		handler, store := newTunnelTestHandler(t, 10)
+		recorder := httptest.NewRecorder()
+		body := tunnelEnvelopeBody("https://project-2-key@faultline.example.com/2")
+
+		handler.ServeSentry(recorder, sentryRequest("1", testPublicKey, body))
+
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("got %d, want 200: %s", recorder.Code, recorder.Body)
+		}
+		if len(store.lookups) != 1 || store.lookups[0] != testPublicKey {
+			t.Fatalf("lookups = %v, want only the query key", store.lookups)
+		}
+	})
+
+	t.Run("an unknown header key does not fall back to a valid DSN", func(t *testing.T) {
+		handler, _ := newTunnelTestHandler(t, 10)
+		request := tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://"+testPublicKey+"@faultline.example.com/1")))
+		request.Header.Set("X-Sentry-Auth", "Sentry sentry_key=unknown-key")
+		recorder := httptest.NewRecorder()
+
+		handler.ServeSentry(recorder, request)
+
+		if recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("got %d, want 401: %s", recorder.Code, recorder.Body)
+		}
+	})
+}
+
+func TestServeSentryChargesTheEnvelopeHeaderDSNKeysRateLimit(t *testing.T) {
+	handler, _ := newTunnelTestHandler(t, 1)
+	body := tunnelEnvelopeBody("https://" + testPublicKey + "@faultline.example.com/1")
+
+	first := httptest.NewRecorder()
+	handler.ServeSentry(first, tunnelRequest("1", strings.NewReader(body)))
+	second := httptest.NewRecorder()
+	handler.ServeSentry(second, tunnelRequest("1", strings.NewReader(body)))
+
+	if first.Code != http.StatusOK || second.Code != http.StatusTooManyRequests {
+		t.Fatalf("got %d then %d, want 200 then 429", first.Code, second.Code)
 	}
 }

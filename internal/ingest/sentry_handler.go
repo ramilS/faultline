@@ -25,27 +25,21 @@ type sentryAcceptedResponse struct {
 // ServeSentry admits Sentry envelopes over POST /api/{project_id}/envelope/.
 // Order is credentials → decode → charge → dispatch, so an oversize or
 // malformed envelope is rejected before it can consume a key's rate budget.
+// A request without a query or header key is decoded first, under the same
+// size caps, because its only credential is the envelope header's dsn.
 func (h *Handler) ServeSentry(w http.ResponseWriter, r *http.Request) {
 	projectID, ok := ProjectIDFromPath(r.PathValue("project_id"))
 	if !ok {
 		writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	publicKey := SentryKeyFromRequest(r)
-	if publicKey == "" {
-		writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
-		return
-	}
 
-	info, err := h.keys.Lookup(r.Context(), publicKey)
-	if errors.Is(err, ErrKeyNotFound) || (err == nil && info.ProjectID != projectID) {
-		writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
-		return
-	}
-	if err != nil {
-		h.reportError(fmt.Errorf("ingest key lookup: %w", err))
-		writeSentryError(w, http.StatusInternalServerError, "internal server error")
-		return
+	publicKey := SentryKeyFromRequest(r)
+	var info KeyInfo
+	if publicKey != "" {
+		if info, ok = h.authorizeSentryKey(w, r, publicKey, projectID); !ok {
+			return
+		}
 	}
 
 	body := http.MaxBytesReader(w, r.Body, MaxCompressedBytes)
@@ -53,6 +47,17 @@ func (h *Handler) ServeSentry(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeSentryDecodeError(w, err)
 		return
+	}
+
+	if publicKey == "" {
+		publicKey, ok = SentryKeyFromDSN(envelope.DSN, projectID)
+		if !ok {
+			writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
+			return
+		}
+		if info, ok = h.authorizeSentryKey(w, r, publicKey, projectID); !ok {
+			return
+		}
 	}
 
 	parsed, err := EnvelopeFromSentryItems(envelope, h.now())
@@ -171,6 +176,20 @@ func isHexEventID(id string) bool {
 
 func hexEventID(event Event) string {
 	return hex.EncodeToString(event.EventID[:])
+}
+
+func (h *Handler) authorizeSentryKey(w http.ResponseWriter, r *http.Request, publicKey string, projectID int64) (KeyInfo, bool) {
+	info, err := h.keys.Lookup(r.Context(), publicKey)
+	if errors.Is(err, ErrKeyNotFound) || (err == nil && info.ProjectID != projectID) {
+		writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
+		return KeyInfo{}, false
+	}
+	if err != nil {
+		h.reportError(fmt.Errorf("ingest key lookup: %w", err))
+		writeSentryError(w, http.StatusInternalServerError, "internal server error")
+		return KeyInfo{}, false
+	}
+	return info, true
 }
 
 func (h *Handler) writeSpillFailure(w http.ResponseWriter, err error) {

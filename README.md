@@ -134,6 +134,14 @@ Replace `1` with your project's numeric id (the last segment of the DSN) and
 `$FAULTLINE_KEY` with the key's public value. A `200` with `{"id":"…"}` means it
 was accepted. This same DSN is what you paste into any Sentry SDK's `init` call.
 
+The key is read from the `X-Sentry-Auth` header first, then from the
+`sentry_key` query parameter. A request with neither, which is what an SDK
+configured with the `tunnel` option sends once your own endpoint forwards the
+envelope unchanged to `/api/<project id>/envelope/`, is authenticated by the
+`dsn` in the envelope header: its public key is used, and its project id must
+match the one in the path, otherwise the request is rejected with `401`. The
+DSN's host is not compared, so the tunnel may forward through any proxy.
+
 ## SDK setup
 
 The dashboard's project setup screen offers a snippet per platform: browser and
