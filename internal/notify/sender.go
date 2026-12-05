@@ -46,10 +46,9 @@ type SendError struct {
 func (e *SendError) Error() string { return e.Message }
 
 type SenderOptions struct {
-	// AllowPrivateNetworks lets webhooks and Telegram proxies reach private
-	// ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10). Loopback and
-	// link-local stay refused regardless; see netguard.AllowedAddress.
-	AllowPrivateNetworks bool
+	// Network is what webhooks and Telegram proxies may reach beyond public
+	// addresses; see netguard.Policy.Allows.
+	Network netguard.Policy
 	// Client replaces both the Telegram and the guarded webhook client. Only
 	// tests set it, to reach an httptest server on loopback.
 	Client *http.Client
@@ -74,14 +73,14 @@ func NewSender(options SenderOptions) *Sender {
 	sender := &Sender{
 		telegramClient: options.Client,
 		webhookClient:  options.Client,
-		proxyTransport: func() *http.Transport { return netguard.Transport(options.AllowPrivateNetworks) },
+		proxyTransport: func() *http.Transport { return netguard.Transport(options.Network) },
 		telegramAPI:    options.TelegramAPI,
 		buttons:        options.Buttons,
 		now:            options.Now,
 	}
 	if options.Client == nil {
 		sender.telegramClient = netguard.NewClient(http.DefaultTransport, sendTimeout)
-		sender.webhookClient = netguard.NewClient(netguard.Transport(options.AllowPrivateNetworks), sendTimeout)
+		sender.webhookClient = netguard.NewClient(netguard.Transport(options.Network), sendTimeout)
 	}
 	if sender.telegramAPI == "" {
 		sender.telegramAPI = defaultTelegramAPI
@@ -231,7 +230,7 @@ func proxiedTelegramClient(transport *http.Transport, proxyURL *url.URL, timeout
 
 // TelegramClient is an HTTP client for the Bot API that goes through proxy
 // when one is set, checking the proxy's address like a channel's.
-func TelegramClient(proxy string, allowPrivate bool, timeout time.Duration) (*http.Client, error) {
+func TelegramClient(proxy string, network netguard.Policy, timeout time.Duration) (*http.Client, error) {
 	if proxy == "" {
 		return netguard.NewClient(http.DefaultTransport, timeout), nil
 	}
@@ -239,12 +238,12 @@ func TelegramClient(proxy string, allowPrivate bool, timeout time.Duration) (*ht
 	if err != nil {
 		return nil, err
 	}
-	return proxiedTelegramClient(netguard.Transport(allowPrivate), proxyURL, timeout), nil
+	return proxiedTelegramClient(netguard.Transport(network), proxyURL, timeout), nil
 }
 
 // ValidateTelegramProxy checks a proxy URL as a channel's proxy is checked.
-func ValidateTelegramProxy(raw string, allowPrivate bool) error {
-	return validateProxy(raw, allowPrivate)
+func ValidateTelegramProxy(raw string, network netguard.Policy) error {
+	return validateProxy(raw, network)
 }
 
 // sendWebhook sends the fixed JSON payload, or the channel's body template

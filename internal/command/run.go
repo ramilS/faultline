@@ -415,12 +415,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	}
 	defer telegram.stop()
 
-	notificationSender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: configuration.NotifyAllowPrivate, Buttons: telegram.signer})
+	notificationSender := notify.NewSender(notify.SenderOptions{Network: configuration.NotifyNetwork, Buttons: telegram.signer})
 	var notificationService api.NotificationService
 	if database.NotificationChannels != nil {
 		notificationService = notify.NewService(database.NotificationChannels, notificationSender, notify.ServiceOptions{
-			PublicURL:            configuration.PublicURL,
-			AllowPrivateNetworks: configuration.NotifyAllowPrivate,
+			PublicURL: configuration.PublicURL,
+			Network:   configuration.NotifyNetwork,
 		})
 	}
 	if database.NotificationQueue != nil {

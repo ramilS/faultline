@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const maxProxyLength = 2048
@@ -24,7 +26,7 @@ func parseProxyURL(raw string) (*url.URL, error) {
 	return parsed, nil
 }
 
-func validateProxy(raw string, allowPrivate bool) error {
+func validateProxy(raw string, network netguard.Policy) error {
 	if len(raw) > maxProxyLength {
 		return invalid(fmt.Sprintf("proxy must be at most %d characters", maxProxyLength))
 	}
@@ -32,7 +34,7 @@ func validateProxy(raw string, allowPrivate bool) error {
 	if err != nil {
 		return err
 	}
-	return refuseInsideHost("proxy", parsed.Hostname(), allowPrivate)
+	return refuseInsideHost("proxy", parsed.Hostname(), network)
 }
 
 func RedactedProxy(raw string) string {

@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 type memoryChannels struct {
@@ -206,7 +208,7 @@ func TestCreateRefusesWebhookURLsThatPointInside(t *testing.T) {
 		{"http://api.localhost/hook", true, "url must not point at this server"},
 		{"http://127.0.0.1/hook", true, "url must not point at a loopback"},
 		{"http://[::1]:9000/hook", true, "url must not point at a loopback"},
-		{"http://169.254.169.254/latest/meta-data/", true, "url must not point at a loopback"},
+		{"http://169.254.169.254/latest/meta-data/", true, "url must not point at a cloud metadata"},
 		{"http://10.0.0.5/hook", false, "url points at a private network address"},
 		{"http://192.168.1.10/hook", false, "url points at a private network address"},
 	}
@@ -214,7 +216,7 @@ func TestCreateRefusesWebhookURLsThatPointInside(t *testing.T) {
 		input := validWebhook()
 		input.Target = tc.target
 
-		_, err := NewService(newMemoryChannels(), nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input)
+		_, err := NewService(newMemoryChannels(), nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input)
 
 		invalid, ok := errors.AsType[*ValidationError](err)
 		if !ok || !strings.HasPrefix(invalid.Message, tc.message) {
@@ -235,8 +237,52 @@ func TestCreateAcceptsPrivateAddressesWhenAllowedAndAnyHostname(t *testing.T) {
 		input := validWebhook()
 		input.Target = tc.target
 
-		if _, err := NewService(newMemoryChannels(), nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input); err != nil {
+		if _, err := NewService(newMemoryChannels(), nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input); err != nil {
 			t.Errorf("Create(%s, allowPrivate=%v) = %v", tc.target, tc.allowPrivate, err)
+		}
+	}
+}
+
+func TestCreateFollowsAllowedNetworks(t *testing.T) {
+	networks, err := netguard.ParseNetworks("10.20.0.0/16, 127.0.0.1/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := netguard.Policy{Networks: networks}
+	cases := []struct {
+		target  string
+		proxy   string
+		message string
+	}{
+		{target: "http://10.20.3.4/hook"},
+		{target: "http://127.0.0.1:9000/hook"},
+		{target: "http://localhost:9000/hook"},
+		{proxy: "socks5://10.20.0.9:1080"},
+		{proxy: "socks5://127.0.0.1:1080"},
+		{target: "http://10.21.0.1/hook", message: "url points at a private network address"},
+		{target: "http://127.0.0.2/hook", message: "url must not point at a loopback"},
+		{proxy: "socks5://192.168.1.1:1080", message: "proxy points at a private network address"},
+		{target: "http://169.254.169.254/latest/meta-data/", message: "url must not point at a cloud metadata"},
+	}
+	for _, tc := range cases {
+		input := validWebhook()
+		input.Target = tc.target
+		if tc.proxy != "" {
+			input = validTelegram()
+			input.Proxy = new(tc.proxy)
+		}
+
+		_, err := NewService(newMemoryChannels(), nil, ServiceOptions{Network: policy}).Create(t.Context(), 1, input)
+
+		if tc.message == "" {
+			if err != nil {
+				t.Errorf("Create(%s%s) = %v", tc.target, tc.proxy, err)
+			}
+			continue
+		}
+		invalid, ok := errors.AsType[*ValidationError](err)
+		if !ok || !strings.HasPrefix(invalid.Message, tc.message) {
+			t.Errorf("Create(%s%s) = %v, want %q", tc.target, tc.proxy, err, tc.message)
 		}
 	}
 }
@@ -255,7 +301,7 @@ func TestCreateRejectsInvalidProxies(t *testing.T) {
 		{"socks5://proxy.example.com:1080?x=1", true, "proxy must be scheme://"},
 		{"socks5://localhost:1080", true, "proxy must not point at this server"},
 		{"socks5://127.0.0.1:1080", true, "proxy must not point at a loopback"},
-		{"http://169.254.169.254:80", true, "proxy must not point at a loopback"},
+		{"http://169.254.169.254:80", true, "proxy must not point at a cloud metadata"},
 		{"socks5://10.0.0.5:1080", false, "proxy points at a private network address"},
 		{"socks5://" + strings.Repeat("a", maxProxyLength) + ":1080", true, "proxy must be at most"},
 	}
@@ -264,7 +310,7 @@ func TestCreateRejectsInvalidProxies(t *testing.T) {
 		input.Proxy = new(tc.proxy)
 		repository := newMemoryChannels()
 
-		_, err := NewService(repository, nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input)
+		_, err := NewService(repository, nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input)
 
 		invalid, ok := errors.AsType[*ValidationError](err)
 		if !ok || !strings.HasPrefix(invalid.Message, tc.message) || repository.createCalls != 0 {
@@ -289,7 +335,7 @@ func TestCreateAcceptsEveryProxyScheme(t *testing.T) {
 		input := validTelegram()
 		input.Proxy = new("  " + tc.proxy + " ")
 
-		_, err := NewService(repository, nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input)
+		_, err := NewService(repository, nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input)
 
 		if err != nil {
 			t.Errorf("Create(proxy %s) = %v", tc.proxy, err)

@@ -410,7 +410,8 @@ A Telegram channel can send through a proxy, for a server that cannot reach
 `api.telegram.org` itself. MTProto proxy links (`tg://proxy?...`) do not work:
 they carry Telegram's app protocol, not the HTTPS Bot API. The proxy address is
 checked like a webhook URL (see below), so a proxy on the same Docker network
-needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true`, and one on loopback is refused.
+needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` or its network in
+`FAULTLINE_NOTIFY_ALLOWED_NETWORKS`, and one on loopback needs its address there.
 The password is stored like the bot token and shown masked.
 
 Set `FAULTLINE_PUBLIC_URL` (for example `https://faultline.example.com`) to put a
@@ -536,13 +537,27 @@ delivery. With a signing secret, the signature covers the rendered body.
 
 The request leaves from the Faultline server, which can reach what an outside
 caller cannot, so no channel URL (webhook, Slack, Discord, Teams, Google Chat,
-ntfy, Gotify or Zulip) is allowed to point inside. Loopback
-(`localhost`, `127.0.0.0/8`, `::1`), link-local (including the cloud metadata
-address `169.254.169.254`), multicast and unspecified addresses are always
-refused. Private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
-`fc00::/7`, `100.64.0.0/10`) are refused unless the server runs with
-`FAULTLINE_NOTIFY_ALLOW_PRIVATE=true`, which a receiver on the same network
-(n8n, Mattermost, an internal service by its container name) needs. The check
+ntfy, Gotify or Zulip) is allowed to point inside. The operator opens what a
+receiver needs with two settings:
+
+- `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` opens every private range
+  (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`,
+  `100.64.0.0/10`): a receiver on the same network, such as n8n, Mattermost or
+  an internal service by its container name.
+- `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` opens only the ranges it lists, as
+  comma-separated CIDR prefixes or single addresses, for example
+  `FAULTLINE_NOTIFY_ALLOWED_NETWORKS=172.20.0.0/16,10.8.0.12`. A prefix with host
+  bits set (`10.0.0.5/8`) is refused at startup.
+
+Loopback (`localhost`, `127.0.0.0/8`, `::1`) and link-local (`169.254.0.0/16`,
+`fe80::/10`) stay refused unless `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` lists a
+prefix inside them, such as `127.0.0.1/32` for a receiver on the same host when
+Faultline runs outside a container; a broad prefix such as `0.0.0.0/0` opens
+the private ranges but not these. Listing loopback lets every project owner's
+channel reach every service listening on the host, Faultline's own port
+included, so list a single address, and only when that is acceptable.
+The cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`,
+`100.100.100.200`), multicast and unspecified addresses are always refused. The check
 is made on the address a hostname resolves to when each request is sent, so a
 name that later re-resolves inside is caught too; a refused delivery is not
 retried, and the reason is shown on the channel. These requests ignore
@@ -599,7 +614,8 @@ access → Connected apps* or your account is deactivated.
 Clients identify themselves with a metadata document at an `https` URL or register
 at `/oauth/register`; only public clients with PKCE (`S256`) and redirects to
 `https` or a loopback address are accepted. Faultline fetches metadata documents
-from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` says. With
+from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` and
+`FAULTLINE_NOTIFY_ALLOWED_NETWORKS` say. With
 any other `FAULTLINE_PUBLIC_URL`, or none, OAuth is off, the server logs why at
 startup, and clients connect with a personal API token.
 

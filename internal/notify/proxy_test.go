@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const unreachableTelegramAPI = "http://api.telegram.test"
@@ -89,7 +91,7 @@ func TestTelegramProxyOnLoopbackIsRefusedBeforeConnecting(t *testing.T) {
 		}
 	}()
 
-	sender := NewSender(SenderOptions{TelegramAPI: unreachableTelegramAPI, AllowPrivateNetworks: true})
+	sender := NewSender(SenderOptions{TelegramAPI: unreachableTelegramAPI, Network: netguard.Policy{AllowPrivate: true}})
 	err = sender.Send(t.Context(), telegramDestinationVia("socks5://"+listener.Addr().String()), sampleNotification, 1)
 
 	failure, ok := errors.AsType[*SendError](err)

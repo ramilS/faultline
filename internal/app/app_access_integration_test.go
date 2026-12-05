@@ -27,6 +27,7 @@ import (
 	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/oauth"
+	"github.com/ramilS/faultline/internal/platform/netguard"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/storage"
@@ -255,7 +256,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 	var notificationService api.NotificationService
 	if options.notifyAllowPrivate {
 		notificationService = notify.NewService(storagepostgres.NewNotificationChannelRepository(pool),
-			notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: true}), notify.ServiceOptions{AllowPrivateNetworks: true})
+			notify.NewSender(notify.SenderOptions{Network: netguard.Policy{AllowPrivate: true}}), notify.ServiceOptions{Network: netguard.Policy{AllowPrivate: true}})
 	}
 	handler := New(Dependencies{
 		OAuthService:         oauthService,
