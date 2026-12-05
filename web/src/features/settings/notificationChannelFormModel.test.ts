@@ -31,6 +31,7 @@ const stored: NotificationChannel = {
   notify_ignored: false,
   notify_unresolved: false,
   notify_release: true,
+  notify_spike: false,
   threshold: null,
   environments: ["production", "staging"],
   min_level: "warning",
@@ -65,6 +66,7 @@ test("editing starts from the stored channel with a blank secret", () => {
     notifyIgnored: false,
     notifyUnresolved: false,
     notifyRelease: true,
+    notifySpike: false,
     notifyThreshold: false,
     thresholdCount: "100",
     thresholdWindowMinutes: "10",
@@ -154,6 +156,7 @@ test("toChannelInput trims and maps every field to its wire name", () => {
     notify_ignored: false,
     notify_unresolved: false,
     notify_release: false,
+    notify_spike: true,
     threshold: null,
     environments: ["prod"],
     min_level: "error",
@@ -190,7 +193,8 @@ test("describeTriggers lists every trigger, the threshold in words", () => {
       { notify_new: true, notify_regression: true, notify_resolved: false, notify_release: false, threshold: { count: 100, window_minutes: 10 } },
       "New issues, regressions and 100 events in 10 minutes"
     ],
-    [{ notify_new: false, notify_regression: false, notify_resolved: false, notify_release: false, threshold: { count: 1, window_minutes: 1 } }, "1 event in 1 minute"]
+    [{ notify_new: false, notify_regression: false, notify_resolved: false, notify_release: false, threshold: { count: 1, window_minutes: 1 } }, "1 event in 1 minute"],
+    [{ notify_new: true, notify_regression: false, notify_resolved: false, notify_release: false, notify_spike: true }, "New issues and event spikes"]
   ];
   for (const [changes, want] of cases) {
     assert.equal(describeTriggers({ ...stored, ...changes }), want);
@@ -214,7 +218,7 @@ test("toChannelInput sends a proxy only when set, and an empty one to remove it"
 
 const errorCases: ReadonlyArray<[string, ChannelFormValues, boolean, keyof ReturnType<typeof channelFormErrors>]> = [
   ["blank name", values({ name: " " }), false, "name"],
-  ["no trigger", values({ notifyNew: false, notifyRegression: false }), false, "triggers"],
+  ["no trigger", values({ notifyNew: false, notifyRegression: false, notifySpike: false }), false, "triggers"],
   ["a threshold of no events", values({ notifyThreshold: true, thresholdCount: "0" }), false, "threshold"],
   ["a threshold count that is not a whole number", values({ notifyThreshold: true, thresholdCount: "1.5" }), false, "threshold"],
   ["a threshold count above the cap", values({ notifyThreshold: true, thresholdCount: "100001" }), false, "threshold"],

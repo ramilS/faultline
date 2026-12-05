@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/faultline/internal/spike"
 )
 
 const (
@@ -177,14 +178,15 @@ type Config struct {
 	// FAULTLINE_NOTIFY_ALLOWED_NETWORKS). Public only by default: the server
 	// can reach what an outside caller cannot, so an owner-supplied URL must
 	// not open that by default.
-	NotifyNetwork netguard.Policy
-	OAuth         OAuthConfig
-	Database      DatabaseConfig
-	Durability    DurabilityConfig
-	Retention     RetentionConfig
-	SSO           SSOConfig
-	Metrics       MetricsConfig
-	Telegram      TelegramConfig
+	NotifyNetwork   netguard.Policy
+	OAuth           OAuthConfig
+	Database        DatabaseConfig
+	Durability      DurabilityConfig
+	Retention       RetentionConfig
+	SSO             SSOConfig
+	Metrics         MetricsConfig
+	Telegram        TelegramConfig
+	SpikeProtection spike.Settings
 }
 
 // TelegramConfig is the instance bot: the bot Faultline users link their
@@ -322,6 +324,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	spikeProtection, err := loadSpikeProtection()
+	if err != nil {
+		return Config{}, err
+	}
 
 	return Config{
 		Address:       address,
@@ -347,11 +353,34 @@ func Load() (Config, error) {
 			SpillFsyncInterval: fsyncInterval,
 			SpillMaxBytes:      maxBytes,
 		},
-		Retention: retention,
-		SSO:       sso,
-		Metrics:   metrics,
-		Telegram:  telegram,
+		Retention:       retention,
+		SSO:             sso,
+		Metrics:         metrics,
+		Telegram:        telegram,
+		SpikeProtection: spikeProtection,
 	}, nil
+}
+
+func loadSpikeProtection() (spike.Settings, error) {
+	enabled, err := boolValue("FAULTLINE_SPIKE_PROTECTION_ENABLED", true)
+	if err != nil {
+		return spike.Settings{}, err
+	}
+	multiplier, err := int64Value("FAULTLINE_SPIKE_PROTECTION_MULTIPLIER", spike.DefaultMultiplier)
+	if err != nil {
+		return spike.Settings{}, err
+	}
+	if multiplier < spike.MinMultiplier || multiplier > spike.MaxMultiplier {
+		return spike.Settings{}, fmt.Errorf("FAULTLINE_SPIKE_PROTECTION_MULTIPLIER must be between %d and %d", spike.MinMultiplier, spike.MaxMultiplier)
+	}
+	floor, err := int64Value("FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR", spike.DefaultFloorPerHour)
+	if err != nil {
+		return spike.Settings{}, err
+	}
+	if floor < spike.MinFloorPerHour || floor > spike.MaxFloorPerHour {
+		return spike.Settings{}, fmt.Errorf("FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between %d and %d", spike.MinFloorPerHour, spike.MaxFloorPerHour)
+	}
+	return spike.Settings{Enabled: enabled, Multiplier: int(multiplier), FloorPerHour: int(floor)}, nil
 }
 
 func loadRetention() (RetentionConfig, error) {

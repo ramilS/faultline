@@ -132,6 +132,7 @@ export interface ChannelFormValues {
   notifyIgnored: boolean;
   notifyUnresolved: boolean;
   notifyRelease: boolean;
+  notifySpike: boolean;
   notifyThreshold: boolean;
   /** Kept as typed so a half-edited number is not reset; parsed on submit. */
   thresholdCount: string;
@@ -203,6 +204,7 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       notifyIgnored: false,
       notifyUnresolved: false,
       notifyRelease: false,
+      notifySpike: true,
       notifyThreshold: false,
       thresholdCount: DEFAULT_THRESHOLD.count.toString(),
       thresholdWindowMinutes: DEFAULT_THRESHOLD.window_minutes.toString(),
@@ -234,6 +236,7 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     notifyIgnored: channel.notify_ignored,
     notifyUnresolved: channel.notify_unresolved,
     notifyRelease: channel.notify_release,
+    notifySpike: channel.notify_spike,
     notifyThreshold: channel.threshold !== null,
     thresholdCount: (channel.threshold ?? DEFAULT_THRESHOLD).count.toString(),
     thresholdWindowMinutes: (channel.threshold ?? DEFAULT_THRESHOLD).window_minutes.toString(),
@@ -279,7 +282,8 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean,
     values.notifyResolved,
     values.notifyIgnored,
     values.notifyUnresolved,
-    values.notifyRelease
+    values.notifyRelease,
+    values.notifySpike
   ];
   if (!triggers.includes(true)) {
     errors.triggers = "Choose at least one thing to notify about.";
@@ -391,6 +395,7 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean, in
     notify_ignored: values.notifyIgnored,
     notify_unresolved: values.notifyUnresolved,
     notify_release: values.notifyRelease,
+    notify_spike: values.notifySpike,
     threshold: values.notifyThreshold
       ? { count: Number(values.thresholdCount.trim()), window_minutes: Number(values.thresholdWindowMinutes.trim()) }
       : null,
@@ -448,7 +453,8 @@ export function describeTriggers(channel: NotificationChannel): string {
     channel.notify_resolved ? "resolves" : null,
     channel.notify_ignored ? "ignores" : null,
     channel.notify_unresolved ? "reopens" : null,
-    channel.notify_release ? "new releases" : null
+    channel.notify_release ? "new releases" : null,
+    channel.notify_spike ? "event spikes" : null
   ].filter((trigger) => trigger !== null);
   const text = triggers.length > 1 ? `${triggers.slice(0, -1).join(", ")} and ${triggers.at(-1)}` : (triggers[0] ?? "");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;

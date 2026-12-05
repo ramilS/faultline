@@ -86,6 +86,7 @@ type notificationChannelResponse struct {
 	NotifyIgnored    bool                        `json:"notify_ignored"`
 	NotifyUnresolved bool                        `json:"notify_unresolved"`
 	NotifyRelease    bool                        `json:"notify_release"`
+	NotifySpike      bool                        `json:"notify_spike"`
 	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
@@ -184,6 +185,7 @@ type notificationChannelRequest struct {
 	NotifyIgnored    bool                        `json:"notify_ignored"`
 	NotifyUnresolved bool                        `json:"notify_unresolved"`
 	NotifyRelease    bool                        `json:"notify_release"`
+	NotifySpike      *bool                       `json:"notify_spike"`
 	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
@@ -222,6 +224,7 @@ func (r notificationChannelRequest) input() notify.ChannelInput {
 		NotifyIgnored:    r.NotifyIgnored,
 		NotifyUnresolved: r.NotifyUnresolved,
 		NotifyRelease:    r.NotifyRelease,
+		NotifySpike:      r.NotifySpike == nil || *r.NotifySpike,
 		Threshold:        (*notify.Threshold)(r.Threshold),
 		Environments:     r.Environments,
 		MinLevel:         r.MinLevel,
@@ -507,6 +510,7 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 		NotifyIgnored:    channel.NotifyIgnored,
 		NotifyUnresolved: channel.NotifyUnresolved,
 		NotifyRelease:    channel.NotifyRelease,
+		NotifySpike:      channel.NotifySpike,
 		Threshold:        (*notificationThreshold)(channel.Threshold),
 		Environments:     channel.Environments,
 		MinLevel:         channel.MinLevel,

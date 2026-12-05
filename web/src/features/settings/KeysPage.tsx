@@ -19,6 +19,7 @@ import { useProjectName } from "@/features/projects/useProjectName";
 import { RevealedKey } from "@/features/settings/RevealedKey";
 import { RevokeKeyDialog } from "@/features/settings/RevokeKeyDialog";
 import { SdkSetupCard } from "@/features/settings/SdkSetupCard";
+import { SpikeProtectionForm } from "@/features/settings/SpikeProtectionForm";
 import { SetupWithAiDialog } from "@/features/settings/SetupWithAiDialog";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -123,6 +124,7 @@ function KeysScreen({ slug }: KeysScreenProps) {
           <>
             <AllowedDomainsForm key={`domains-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
             <ProjectRateLimitForm key={`rate-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
+            {isOwner && <SpikeProtectionForm key={`spike-${project.id}`} slug={slug} />}
           </>
         )}
       </div>

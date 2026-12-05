@@ -59,7 +59,7 @@ func NormalizeMuteRules(rules []MuteRule) ([]MuteRule, error) {
 // validated when saved, so one failing here is a bug, and muting on it would
 // hide every notification.
 func Muted(rules []MuteRule, n Notification) bool {
-	if n.Trigger == TriggerTest {
+	if n.Trigger == TriggerTest || n.Trigger == TriggerSpike {
 		return false
 	}
 	for _, rule := range rules {

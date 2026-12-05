@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/pipeline"
+	"github.com/ramilS/faultline/internal/spike"
 	"github.com/ramilS/faultline/internal/storage"
 )
 
@@ -32,6 +33,7 @@ type FeedbackDispatcher func(shardHint string, projectID int64, feedback []stora
 type Handler struct {
 	keys             *KeyLookup
 	limiter          *Limiter
+	spikes           *spike.Guard
 	dedup            *Deduplicator
 	now              Clock
 	reportError      func(error)
@@ -78,6 +80,7 @@ type HandlerOptions struct {
 	// Symbols names native grouping frames; like Rules, only read on the
 	// non-durable dispatch path.
 	Symbols NativeSymbolLookup
+	Spikes  *spike.Guard
 	// Observer receives every request's outcome; nil observes nothing.
 	Observer Observer
 	// Drops counts events inbound filters drop; like Rules, only read on the
@@ -119,6 +122,7 @@ func NewHandlerWithOptions(opts HandlerOptions) *Handler {
 	return &Handler{
 		keys:             NewKeyLookup(opts.Store, opts.Now),
 		limiter:          NewLimiter(),
+		spikes:           opts.Spikes,
 		dedup:            dedup,
 		now:              opts.Now,
 		reportError:      reportError,

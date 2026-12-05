@@ -90,6 +90,7 @@ const (
 	// TriggerRelease reports the first event of a release new to the
 	// project; the issue is the one that event landed on.
 	TriggerRelease Trigger = "release"
+	TriggerSpike   Trigger = "spike"
 )
 
 const (
@@ -127,6 +128,7 @@ type Channel struct {
 	NotifyIgnored    bool
 	NotifyUnresolved bool
 	NotifyRelease    bool
+	NotifySpike      bool
 	Threshold        *Threshold
 	Environments     []string
 	MinLevel         string
@@ -161,6 +163,7 @@ type ChannelInput struct {
 	NotifyIgnored    bool
 	NotifyUnresolved bool
 	NotifyRelease    bool
+	NotifySpike      bool
 	Threshold        *Threshold
 	Environments     []string
 	MinLevel         string
@@ -173,7 +176,7 @@ type ChannelInput struct {
 
 func (input ChannelInput) wantsAnything() bool {
 	return input.NotifyNew || input.NotifyRegression || input.Threshold != nil ||
-		input.NotifyResolved || input.NotifyIgnored || input.NotifyUnresolved || input.NotifyRelease
+		input.NotifyResolved || input.NotifyIgnored || input.NotifyUnresolved || input.NotifyRelease || input.NotifySpike
 }
 
 // Destination is everything a Sender needs to reach a channel, including the
@@ -218,6 +221,14 @@ type Notification struct {
 	// Release is the new release a TriggerRelease notification announces;
 	// empty for every other trigger.
 	Release string
+	Spike   *Spike
+}
+
+type Spike struct {
+	LimitPerHour int64
+	// BaselinePerHour is the project's usual rate, or nil while it has too
+	// little history for one.
+	BaselinePerHour *int64
 }
 
 // levelRanks orders the levels ingest accepts (see ingest.validLevel).

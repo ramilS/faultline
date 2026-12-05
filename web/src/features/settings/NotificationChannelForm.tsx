@@ -318,6 +318,12 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
             checked={values.notifyRelease}
             onChange={(checked) => update({ notifyRelease: checked })}
           />
+          <CheckboxField
+            id="channel-notify-spike"
+            label="Event spike — spike protection started dropping a project's events"
+            checked={values.notifySpike}
+            onChange={(checked) => update({ notifySpike: checked })}
+          />
           {errors.triggers !== null && (
             <p role="alert" className="text-destructive text-xs">
               {errors.triggers}

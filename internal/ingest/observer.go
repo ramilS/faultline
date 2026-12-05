@@ -16,6 +16,7 @@ const (
 	RejectionSize      Rejection = "size"
 	RejectionParse     Rejection = "parse"
 	RejectionRateLimit Rejection = "rate_limit"
+	RejectionSpike     Rejection = "spike_protection"
 	RejectionSpillFull Rejection = "spill_full"
 	RejectionInternal  Rejection = "internal"
 )

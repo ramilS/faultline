@@ -75,7 +75,7 @@ func TestWebhookBodyWireShape(t *testing.T) {
 		`"project":{"slug":"shop","name":"Shop"},` +
 		`"issue":{"id":7,"title":"bu4: boom","culprit":"a.b.c","display_title":"SourceException: boom","display_culprit":"Source.open (Source.kt)",` +
 		`"level":"error","url":"https://faultline.example/shop/issues/7"},` +
-		`"environment":"production","event_id":"0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11","threshold":null,"release":null}`
+		`"environment":"production","event_id":"0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11","threshold":null,"release":null,"spike":null}`
 	if string(body) != want {
 		t.Fatalf("body =\n%s\nwant\n%s", body, want)
 	}
