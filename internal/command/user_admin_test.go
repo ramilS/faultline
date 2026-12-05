@@ -40,6 +40,7 @@ func TestParseUserArgumentsRejectsEmailSwallowingAFollowingFlag(t *testing.T) {
 	testCases := [][]string{
 		{"deactivate", "--email", "--force"},
 		{"password", "--email", "--force"},
+		{"mfa-reset", "--email", "--force"},
 	}
 	for _, args := range testCases {
 		if _, _, ok := ParseUserArguments(args); ok {
@@ -56,6 +57,11 @@ func TestParseUserArgumentsAcceptsDeactivateAndPassword(t *testing.T) {
 
 	mode, options, ok = ParseUserArguments([]string{"password", "--email", "a@example.com"})
 	if !ok || mode != "user-password" || options.Email != "a@example.com" {
+		t.Fatalf("mode = %q, options = %+v, ok = %v", mode, options, ok)
+	}
+
+	mode, options, ok = ParseUserArguments([]string{"mfa-reset", "--email", "a@example.com"})
+	if !ok || mode != "user-mfa-reset" || options.Email != "a@example.com" {
 		t.Fatalf("mode = %q, options = %+v, ok = %v", mode, options, ok)
 	}
 }

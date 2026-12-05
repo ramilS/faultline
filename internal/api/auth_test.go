@@ -25,12 +25,24 @@ type authServiceStub struct {
 	logoutErr   error
 	logout      []string
 	loginClient auth.SessionClient
+
+	loginChallenge string
+	mfaUser        auth.User
+	mfaToken       string
+	mfaErr         error
+	mfaChallenges  []string
+	mfaCodes       []string
 }
 
-func (s *authServiceStub) Login(_ context.Context, _, _ string, client auth.SessionClient) (auth.User, string, error) {
+func (s *authServiceStub) Login(_ context.Context, _, _ string, client auth.SessionClient) (auth.LoginOutcome, error) {
 	s.loginCalls++
 	s.loginClient = client
-	return s.loginUser, s.loginToken, s.loginErr
+	return auth.LoginOutcome{User: s.loginUser, SessionToken: s.loginToken, ChallengeToken: s.loginChallenge}, s.loginErr
+}
+func (s *authServiceStub) CompleteMFALogin(_ context.Context, challenge, code string, _ auth.SessionClient) (auth.User, string, error) {
+	s.mfaChallenges = append(s.mfaChallenges, challenge)
+	s.mfaCodes = append(s.mfaCodes, code)
+	return s.mfaUser, s.mfaToken, s.mfaErr
 }
 func (s *authServiceStub) Authenticate(_ context.Context, token string) (auth.Session, auth.User, error) {
 	s.authTokens = append(s.authTokens, token)

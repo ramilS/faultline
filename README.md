@@ -59,6 +59,8 @@ into the binary; there is no separate service, queue, or worker to run.
   (see [MCP](#mcp)).
 - **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
   accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
+- **Two-factor authentication** — authenticator-app codes and recovery codes for
+  password accounts (see [Two-factor authentication](#two-factor-authentication)).
 - **Explicit operations** — no implicit migrations, no implicit accounts.
 - **Prometheus metrics** — ingest, spill, notification and pool metrics on a
   separate, opt-in listener (see [Metrics](#metrics)).
@@ -112,7 +114,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 36 clean
+docker compose exec faultline faultline migrate version   # expect: 42 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -568,6 +570,51 @@ configuration.
 Event messages, stack frames and tags are written by the applications that report
 them. An assistant reads them as data; review what it proposes before acting on it.
 
+## Two-factor authentication
+
+Any password account can require a code from an authenticator app (1Password,
+Google Authenticator, Aegis and others: TOTP, 6 digits, 30 seconds) after the
+password. Turn it on under **Account → Profile**: confirm your password, scan
+the QR code or type the key shown under it, and enter a code to prove the app
+has it. Two-factor authentication is on only after that code is accepted, and
+your other sessions are signed out at that moment.
+
+You then get **10 recovery codes**, shown once. Each signs you in once in place
+of an authenticator code; the account page shows how many are left, and *New
+recovery codes* (with an authenticator code) replaces the whole set. Turning
+two-factor authentication off needs your password and a code.
+
+Sign-in then has two steps. The password step answers `{"mfa_required": true}`
+and sets a short-lived, HTTP-only cookie that is not a session; the code goes to
+`POST /api/v1/auth/login/mfa` within **5 minutes**. A code is accepted one step
+either side of the server's clock, and only once: it cannot be replayed within
+its step, so a code seen over a shoulder is already spent. After five wrong codes
+the sign-in has to start again from the password, and code attempts are
+rate-limited per account across all of them, at sign-in and on the account page
+alike: five in a burst, then one every twelve seconds.
+
+An owner can reset another user's two-factor authentication under **Settings →
+Users** (*Reset 2FA*) when they have lost their device and their recovery codes;
+the reset is written to the server log. An owner who is locked out themselves
+resets it from the host:
+
+```sh
+docker compose exec faultline faultline user mfa-reset --email admin@example.com
+```
+
+What it does not cover:
+
+- **SSO sign-ins skip it.** The identity provider owns the second factor for
+  Google and Zitadel accounts, so enforce it there. An account that has both a
+  password and a linked identity is asked for a code on the password path only.
+- **API tokens and MCP OAuth are unaffected.** A token keeps working whether or
+  not two-factor authentication is on; the browser consent for an MCP client
+  happens in a signed-in dashboard session, which already passed it.
+- **The TOTP secret is stored in the database in plain text**, like notification
+  credentials: faultline has no encryption key for stored secrets. Anyone who can
+  read the database can generate codes, so protect it and its backups as you would
+  the password hashes next to it. Recovery codes are stored only as SHA-256 hashes.
+
 ## Single sign-on (Google Workspace or Zitadel)
 
 Optional. Members of a Google Workspace domain or of a Zitadel organization
@@ -617,6 +664,8 @@ What a first sign-in produces:
   until an owner adds them to one (**Settings → Users**, or `faultline group
   members --add`). This is deliberate: no IdP attribute is mapped to a
   faultline role, so signing in cannot grant access to anything.
+- No [two-factor](#two-factor-authentication) step: the identity provider
+  owns it.
 - A session that lasts **12 hours**, against 7 days for a password session.
   Faultline speaks no SCIM, so it never learns that an IdP account was
   disabled; session expiry is its only revocation mechanism, and the shorter

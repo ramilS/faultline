@@ -14,7 +14,7 @@ import (
 
 // userOptions carries the flags common to the user subcommands. Not every
 // field is meaningful for every mode: create uses Email and Name;
-// deactivate and password use only Email.
+// deactivate, password and mfa-reset use only Email.
 type userOptions struct {
 	Email string
 	Name  string
@@ -38,8 +38,8 @@ func (value *singleStringFlag) Set(input string) error {
 
 // ParseUserArguments parses the arguments that follow "user" on the command
 // line — e.g. {"create", "--email", ...} for `faultline user create ...` —
-// into a dispatch mode ("user-create", "user-list", "user-deactivate", or
-// "user-password") and the flags for that mode. It is exported so
+// into a dispatch mode ("user-create", "user-list", "user-deactivate",
+// "user-password" or "user-mfa-reset") and the flags for that mode. It is exported so
 // internal/command's own tests can exercise it directly (see
 // user_admin_test.go), rather than only indirectly through Run.
 func ParseUserArguments(args []string) (string, userOptions, bool) {
@@ -55,6 +55,8 @@ func ParseUserArguments(args []string) (string, userOptions, bool) {
 		return parseUserEmailOnlyArguments(args[1:], "user-deactivate")
 	case "password":
 		return parseUserEmailOnlyArguments(args[1:], "user-password")
+	case "mfa-reset":
+		return parseUserEmailOnlyArguments(args[1:], "user-mfa-reset")
 	default:
 		return "", userOptions{}, false
 	}

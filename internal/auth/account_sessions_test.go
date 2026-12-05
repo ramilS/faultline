@@ -44,7 +44,7 @@ func TestLoginStoresTheClientsUserAgentOnTheSession(t *testing.T) {
 	users := &fakeUsers{user: User{ID: 7, Email: "admin@example.com", PasswordHash: hash, Role: RoleOwner}}
 	service := newServiceForTest(users, sessions, bytes.NewReader(make([]byte, 32)), nil)
 
-	if _, _, err := service.Login(t.Context(), "admin@example.com", "correct horse", SessionClient{UserAgent: " Firefox/133 "}); err != nil {
+	if _, err := service.Login(t.Context(), "admin@example.com", "correct horse", SessionClient{UserAgent: " Firefox/133 "}); err != nil {
 		t.Fatalf("Login() error = %v", err)
 	}
 	if len(sessions.creates) != 1 || sessions.creates[0].UserAgent != "Firefox/133" {

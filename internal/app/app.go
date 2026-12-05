@@ -29,6 +29,7 @@ type Dependencies struct {
 	AuthService                api.AuthService
 	UserAdminService           api.UserAdminService
 	AccountSessionService      api.AccountSessionService
+	MFAService                 api.MFAService
 	APITokenService            api.APITokenService
 	OAuthService               api.OAuthService
 	ProjectService             api.ProjectService
@@ -113,6 +114,7 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, authRoutes(authHandler)...)
 	routes = append(routes, ssoRoutes(dependencies)...)
 	routes = append(routes, userRoutes(dependencies)...)
+	routes = append(routes, mfaRoutes(dependencies)...)
 	routes = append(routes, apiTokenRoutes(dependencies)...)
 	routes = append(routes, mcpRoutes(dependencies)...)
 	routes = append(routes, oauthRoutes(dependencies)...)

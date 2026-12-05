@@ -53,6 +53,7 @@ const (
 	loginNamespace   = "login"
 	userNamespace    = "user"
 	addressNamespace = "address"
+	mfaNamespace     = "mfa"
 )
 
 // Allow applies the leaky-bucket limit for an unauthenticated login attempt,
@@ -77,6 +78,12 @@ func (l *LoginLimiter) AllowUser(userID int64) (bool, time.Duration) {
 // token exchange with the identity provider.
 func (l *LoginLimiter) AllowAddress(remoteAddr string) (bool, time.Duration) {
 	return l.allow(loginLimitKey(addressNamespace, "", directIP(remoteAddr)))
+}
+
+// AllowMFA is keyed on the account alone, so guesses spread across
+// challenges or sessions share one allowance.
+func (l *LoginLimiter) AllowMFA(userID int64) (bool, time.Duration) {
+	return l.allow(loginLimitKey(mfaNamespace, strconv.FormatInt(userID, 10), ""))
 }
 
 func (l *LoginLimiter) allow(key [sha256.Size]byte) (bool, time.Duration) {

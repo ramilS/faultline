@@ -614,6 +614,26 @@ export interface ManagedUser {
   created_at: string;
 }
 
+export interface ListedUser extends ManagedUser {
+  mfa_enabled: boolean;
+}
+
+export type LoginResult =
+  | { readonly kind: "authenticated"; readonly user: AuthenticatedUser }
+  | { readonly kind: "mfa_required" };
+
+export interface MfaStatus {
+  /** False for an account that signs in through SSO and has no password. */
+  available: boolean;
+  enabled: boolean;
+  recovery_codes_remaining: number;
+}
+
+export interface MfaSetup {
+  secret: string;
+  otpauth_uri: string;
+}
+
 export interface AccountSession {
   id: number;
   user_agent: string;
@@ -739,7 +759,16 @@ export interface GroupChanges {
 }
 
 export interface FaultlineApi {
-  login(credentials: Credentials): Promise<AuthenticatedUser>;
+  login(credentials: Credentials): Promise<LoginResult>;
+  /** Second sign-in step: an authenticator code or a recovery code. */
+  completeMfaLogin(code: string): Promise<AuthenticatedUser>;
+  getMfaStatus(): Promise<MfaStatus>;
+  beginMfaSetup(password: string): Promise<MfaSetup>;
+  /** Resolves to the recovery codes, shown this once. */
+  enableMfa(code: string): Promise<string[]>;
+  regenerateRecoveryCodes(code: string): Promise<string[]>;
+  disableMfa(password: string, code: string): Promise<void>;
+  resetUserMfa(id: number): Promise<void>;
   logout(): Promise<void>;
   me(): Promise<AuthenticatedUser>;
   listProjects(): Promise<Project[]>;
@@ -794,7 +823,7 @@ export interface FaultlineApi {
   deleteIssues(ids: readonly number[]): Promise<number>;
   /** Deletes up to 1000 issues matching `filters` per call; `has_more` asks for another. */
   deleteMatchingIssues(slug: string, filters: IssueFilters): Promise<DeletedMatchingIssues>;
-  listUsers(): Promise<ManagedUser[]>;
+  listUsers(): Promise<ListedUser[]>;
   /**
    * `GET /api/v1/users/assignable?project=`, the list behind the issue's
    * assignee menu. `?project=` is required server-side, and assignability is
@@ -834,11 +863,40 @@ export interface DigestLink {
 export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
   return {
     login: async (credentials) => {
-      const body = await request<{ user: AuthenticatedUser }>(fetchImpl, "/api/v1/auth/login", {
+      const body = await request<{ user?: AuthenticatedUser; mfa_required?: boolean }>(fetchImpl, "/api/v1/auth/login", {
         method: "POST",
         json: credentials
       });
+      if (body.mfa_required === true) {
+        return { kind: "mfa_required" };
+      }
+      if (body.user === undefined) {
+        throw new ApiError(500, "sign-in response carried no user");
+      }
+      return { kind: "authenticated", user: body.user };
+    },
+    completeMfaLogin: async (code) => {
+      const body = await request<{ user: AuthenticatedUser }>(fetchImpl, loginMfaPath, { method: "POST", json: { code } });
       return body.user;
+    },
+    getMfaStatus: async () => request<MfaStatus>(fetchImpl, mfaPath, { method: "GET" }),
+    beginMfaSetup: async (password) => request<MfaSetup>(fetchImpl, `${mfaPath}/setup`, { method: "POST", json: { password } }),
+    enableMfa: async (code) => {
+      const body = await request<{ recovery_codes: string[] }>(fetchImpl, `${mfaPath}/enable`, { method: "POST", json: { code } });
+      return body.recovery_codes;
+    },
+    regenerateRecoveryCodes: async (code) => {
+      const body = await request<{ recovery_codes: string[] }>(fetchImpl, `${mfaPath}/recovery-codes`, {
+        method: "POST",
+        json: { code }
+      });
+      return body.recovery_codes;
+    },
+    disableMfa: async (password, code) => {
+      await request<void>(fetchImpl, `${mfaPath}/disable`, { method: "POST", json: { password, code }, expectNoContent: true });
+    },
+    resetUserMfa: async (id) => {
+      await request<void>(fetchImpl, `${usersPath}/${id}/mfa`, { method: "DELETE", expectNoContent: true });
     },
     logout: async () => {
       await request<void>(fetchImpl, "/api/v1/auth/logout", { method: "POST", expectNoContent: true });
@@ -1069,7 +1127,7 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       return request<IssueDetail>(fetchImpl, `/api/v1/issues/${id}/merge`, { method: "POST", json: { target_id: targetId } });
     },
     listUsers: async () => {
-      const body = await request<{ users: ManagedUser[] }>(fetchImpl, usersPath, { method: "GET" });
+      const body = await request<{ users: ListedUser[] }>(fetchImpl, usersPath, { method: "GET" });
       return body.users;
     },
     listAssignableUsers: async (projectSlug) => {
@@ -1222,6 +1280,8 @@ async function errorMessage(response: Response): Promise<string> {
 
 const usersPath = "/api/v1/users";
 const sessionsPath = "/api/v1/auth/sessions";
+export const loginMfaPath = "/api/v1/auth/login/mfa";
+const mfaPath = "/api/v1/auth/mfa";
 const apiTokensPath = "/api/v1/auth/tokens";
 const oauthRequestsPath = "/api/v1/oauth/requests";
 const connectedAppsPath = "/api/v1/oauth/grants";

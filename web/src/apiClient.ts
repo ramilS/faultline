@@ -1,4 +1,4 @@
-import { createApi, type FetchLike } from "./api";
+import { createApi, loginMfaPath, type FetchLike } from "./api";
 
 type UnauthorizedListener = () => void;
 
@@ -14,11 +14,11 @@ export function setUnauthorizedListener(listener: UnauthorizedListener | null): 
   notifyUnauthorized = listener;
 }
 
-// Both of these interpret 401 themselves. On login it means "wrong
-// credentials" and belongs inline under the form; on the probe it is the
+// These interpret 401 themselves. On the two login steps it means "wrong
+// credentials" or "wrong code" and belongs inline under the form; on the probe it is the
 // normal anonymous answer, and the route guard already acts on it. Escalating
 // either one to a global redirect would bounce the user mid-typing.
-const SELF_HANDLED_401 = new Set(["/api/v1/auth/login", "/api/v1/auth/me"]);
+const SELF_HANDLED_401 = new Set(["/api/v1/auth/login", loginMfaPath, "/api/v1/auth/me"]);
 
 const sessionAwareFetch: FetchLike = async (url, init) => {
   const response = await fetch(url, init);

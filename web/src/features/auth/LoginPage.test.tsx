@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +17,7 @@ vi.mock("@/api", async (importOriginal) => ({
 // reads `session.state` to redirect an already-authenticated visitor) without
 // making a real network call in jsdom.
 vi.mock("@/apiClient", () => ({
-  api: { me: vi.fn().mockRejectedValue(new Error("not signed in")) },
+  api: { me: vi.fn().mockRejectedValue(new Error("not signed in")), login: vi.fn(), completeMfaLogin: vi.fn() },
   setUnauthorizedListener: vi.fn()
 }));
 
@@ -145,5 +145,92 @@ describe("LoginPage", () => {
     );
 
     expect(await screen.findByText("Issue stream")).toBeDefined();
+  });
+
+  describe("two-factor step", () => {
+    const user = { id: 1, name: "Ann", email: "ann@example.com", role: "member" as const };
+
+    function renderWithLanding() {
+      render(
+        <MemoryRouter initialEntries={["/login"]}>
+          <SessionProvider>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/issues" element={<p>Issue stream</p>} />
+            </Routes>
+          </SessionProvider>
+        </MemoryRouter>
+      );
+    }
+
+    async function submitPassword() {
+      fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "ann@example.com" } });
+      fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery" } });
+      fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
+    }
+
+    function submitCode(code: string) {
+      fireEvent.change(screen.getByLabelText("Authentication code"), { target: { value: code } });
+      fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+    }
+
+    beforeEach(() => {
+      mockProviders({ sso: { enabled: false } });
+      vi.mocked(api.login).mockReset();
+      vi.mocked(api.completeMfaLogin).mockReset();
+    });
+
+    it("asks for a code after the password and signs in with it", async () => {
+      vi.mocked(api.login).mockResolvedValue({ kind: "mfa_required" });
+      vi.mocked(api.completeMfaLogin).mockResolvedValue(user);
+      renderWithLanding();
+
+      await submitPassword();
+      await screen.findByLabelText("Authentication code");
+      submitCode(" 123456 ");
+
+      expect(await screen.findByText("Issue stream")).toBeDefined();
+      expect(api.completeMfaLogin).toHaveBeenCalledWith("123456");
+    });
+
+    it("keeps the code step and explains a wrong code", async () => {
+      vi.mocked(api.login).mockResolvedValue({ kind: "mfa_required" });
+      vi.mocked(api.completeMfaLogin).mockRejectedValue(new ApiError(401, "invalid code"));
+      renderWithLanding();
+
+      await submitPassword();
+      await screen.findByLabelText("Authentication code");
+      submitCode("000000");
+
+      expect((await screen.findByRole("alert")).textContent).toContain("That code is not valid");
+      expect(screen.getByLabelText("Authentication code")).toBeDefined();
+    });
+
+    it("returns to the password step when the sign-in expired", async () => {
+      vi.mocked(api.login).mockResolvedValue({ kind: "mfa_required" });
+      vi.mocked(api.completeMfaLogin).mockRejectedValue(new ApiError(410, "sign-in expired"));
+      renderWithLanding();
+
+      await submitPassword();
+      await screen.findByLabelText("Authentication code");
+      submitCode("123456");
+
+      expect((await screen.findByRole("alert")).textContent).toContain("Your sign-in expired");
+      expect(screen.getByLabelText("Password")).toBeDefined();
+    });
+
+    it("switches to a recovery code", async () => {
+      vi.mocked(api.login).mockResolvedValue({ kind: "mfa_required" });
+      vi.mocked(api.completeMfaLogin).mockResolvedValue(user);
+      renderWithLanding();
+
+      await submitPassword();
+      fireEvent.click(await screen.findByRole("button", { name: "Use a recovery code instead" }));
+      fireEvent.change(screen.getByLabelText("Recovery code"), { target: { value: "abcde-fghij" } });
+      fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+
+      expect(await screen.findByText("Issue stream")).toBeDefined();
+      expect(api.completeMfaLogin).toHaveBeenCalledWith("abcde-fghij");
+    });
   });
 });

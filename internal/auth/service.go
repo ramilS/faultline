@@ -88,6 +88,11 @@ type ServiceOptions struct {
 	// verification_gate.go), and this field exists only so a test can give
 	// one instance its own small, deterministic bound.
 	PasswordVerificationLimit int
+	// MFA enables the second sign-in step for accounts with an enabled
+	// factor. Leave it nil and Login always issues a session.
+	MFA        MFARepository
+	MFALimiter *LoginLimiter
+	Audit      func(string)
 	// verificationGate, when set, is the exact gate instance to use —
 	// how a test proves two different Service/Administration instances
 	// share one bound. Unexported: production code never needs to set it,
@@ -99,6 +104,8 @@ type Service struct {
 	users            UserRepository
 	sessions         SessionRepository
 	identities       IdentityRepository
+	factors          MFARepository
+	mfaLimiter       *LoginLimiter
 	clock            Clock
 	entropy          io.Reader
 	reportError      func(error)
@@ -123,6 +130,8 @@ func NewService(users UserRepository, sessions SessionRepository, options Servic
 		users:            users,
 		sessions:         sessions,
 		identities:       options.Identities,
+		factors:          options.MFA,
+		mfaLimiter:       options.MFALimiter,
 		clock:            clock,
 		entropy:          entropy,
 		reportError:      report,
@@ -170,7 +179,13 @@ func validateEmail(email string) error {
 	return nil
 }
 
-func (s *Service) Login(ctx context.Context, email, password string, client SessionClient) (User, string, error) {
+type LoginOutcome struct {
+	User           User
+	SessionToken   string
+	ChallengeToken string
+}
+
+func (s *Service) Login(ctx context.Context, email, password string, client SessionClient) (LoginOutcome, error) {
 	user, err := s.users.FindByEmail(ctx, NormalizeEmail(email))
 	passwordHash := user.PasswordHash
 	unknownUser := false
@@ -178,7 +193,7 @@ func (s *Service) Login(ctx context.Context, email, password string, client Sess
 		unknownUser = true
 		passwordHash = dummyPasswordHash
 	} else if err != nil {
-		return User{}, "", fmt.Errorf("find user: %w", err)
+		return LoginOutcome{}, fmt.Errorf("find user: %w", err)
 	}
 	// An SSO-provisioned account stores SQL NULL, which reads back empty.
 	// Substituting the dummy hash keeps its cost identical to an unknown
@@ -190,20 +205,31 @@ func (s *Service) Login(ctx context.Context, email, password string, client Sess
 
 	passwordOK, verifyErr := s.verifyLoginPassword(passwordHash, password)
 	if errors.Is(verifyErr, ErrAuthenticationBusy) {
-		return User{}, "", ErrAuthenticationBusy
+		return LoginOutcome{}, ErrAuthenticationBusy
 	}
 	// Checked after verification rather than before, so a deactivated account
 	// costs the same time as an active one with a wrong password. Returning
 	// early on !IsActive() would make deactivation observable by timing.
 	if unknownUser || verifyErr != nil || !passwordOK || !user.IsActive() {
-		return User{}, "", ErrInvalidCredentials
+		return LoginOutcome{}, ErrInvalidCredentials
 	}
 
+	required, err := s.mfaRequired(ctx, user.ID)
+	if err != nil {
+		return LoginOutcome{}, err
+	}
+	if required {
+		challenge, err := s.issueMFAChallenge(ctx, user.ID)
+		if err != nil {
+			return LoginOutcome{}, err
+		}
+		return LoginOutcome{User: user, ChallengeToken: challenge}, nil
+	}
 	token, err := s.issueSession(ctx, user, SessionLifetime, client)
 	if err != nil {
-		return User{}, "", err
+		return LoginOutcome{}, err
 	}
-	return user, token, nil
+	return LoginOutcome{User: user, SessionToken: token}, nil
 }
 
 func (s *Service) verifyLoginPassword(passwordHash, password string) (bool, error) {
@@ -314,14 +340,13 @@ func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Dur
 	now := s.clock.Now()
 	userAgent := client.storedUserAgent()
 	for range sessionCreationAttempts {
-		rawToken := make([]byte, sessionTokenBytes)
-		if _, err := io.ReadFull(s.entropy, rawToken); err != nil {
+		token, hash, err := newOpaqueToken(s.entropy)
+		if err != nil {
 			return "", fmt.Errorf("generate session token: %w", err)
 		}
-		token := base64.RawURLEncoding.EncodeToString(rawToken)
 		session := NewSession{
 			UserID:     user.ID,
-			TokenHash:  sha256.Sum256(rawToken),
+			TokenHash:  hash,
 			CreatedAt:  now,
 			ExpiresAt:  now.Add(lifetime),
 			LastSeenAt: now,
@@ -337,6 +362,14 @@ func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Dur
 		return token, nil
 	}
 	return "", errors.New("create session: token conflicts exhausted")
+}
+
+func newOpaqueToken(entropy io.Reader) (string, [32]byte, error) {
+	rawToken := make([]byte, sessionTokenBytes)
+	if _, err := io.ReadFull(entropy, rawToken); err != nil {
+		return "", [32]byte{}, err
+	}
+	return base64.RawURLEncoding.EncodeToString(rawToken), sha256.Sum256(rawToken), nil
 }
 
 func TokenHash(token string) ([32]byte, error) {
