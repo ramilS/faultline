@@ -57,6 +57,12 @@ func sentryCLIRoutes(dependencies Dependencies) []route {
 		// /repos/ MUST return a JSON array.
 		{pattern: "GET /api/0/organizations/{org}/repos/", gate: gatePublic, handler: http.HandlerFunc(handler.ListRepos)},
 		{pattern: "GET /api/0/organizations/{org}/releases/{version}/previous-with-commits/", gate: gatePublic, handler: http.HandlerFunc(handler.PreviousReleaseWithCommits)},
+		// sentry-cli 2.28.0, the one io.sentry.jvm.gradle 4.3.0 bundles, POSTs
+		// here after `upload-proguard` (2.58.6 no longer does), and the plugin
+		// does not pass --no-reprocessing. The CLI reads 404 as "server does
+		// not support reprocessing" and any other non-2xx as a failed upload;
+		// the /api/ fallback would answer 403.
+		{pattern: "POST /api/0/projects/{org}/{project}/reprocessing/", gate: gatePublic, handler: http.HandlerFunc(reprocessingUnsupported)},
 	}
 	if dependencies.ProguardMappings == nil && dependencies.NativeDebugFiles == nil {
 		return routes

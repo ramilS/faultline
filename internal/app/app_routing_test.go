@@ -237,6 +237,27 @@ func TestSentryCLIRoutesOutrankTheAPIFallback(t *testing.T) {
 	}
 }
 
+func TestLegacySentryCLIReprocessingTriggerIsAnsweredAsUnsupported(t *testing.T) {
+	handler := New(Dependencies{
+		Database:         &healthChecker{},
+		ArtifactService:  stubArtifactService{},
+		ProjectService:   stubProjectResolver{},
+		UploadChunks:     stubChunkStore{},
+		Releases:         stubReleaseStore{},
+		SourceMaps:       stubSourceMapRepository{},
+		ProguardMappings: stubProguardRepository{},
+	})
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/0/projects/demo/demo/reprocessing/", http.NoBody)
+	request.Header.Set("Authorization", "Bearer fl_art_prefix_secret")
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d: sentry-cli 2.x fails upload-proguard on anything but 404 or 2xx here", recorder.Code, http.StatusNotFound)
+	}
+}
+
 // The two upload-proguard routes exist only when a mapping repository is wired,
 // so a deployment without one does not answer a mapping upload with a handler
 // that would dereference a nil repository. Absent, the request lands on the

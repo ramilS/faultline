@@ -220,3 +220,7 @@ func health(w http.ResponseWriter, _ *http.Request) {
 func notImplemented(w http.ResponseWriter, _ *http.Request) {
 	httpjson.Write(w, http.StatusNotImplemented, apiErrorResponse{Error: "api route not implemented"})
 }
+
+func reprocessingUnsupported(w http.ResponseWriter, _ *http.Request) {
+	httpjson.Write(w, http.StatusNotFound, apiErrorResponse{Error: "reprocessing is not supported"})
+}
