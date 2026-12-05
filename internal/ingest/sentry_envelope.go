@@ -23,6 +23,7 @@ type SentryItem struct {
 // header and is echoed in the ingest response.
 type SentryEnvelope struct {
 	EventID string
+	DSN     string
 	Items   []SentryItem
 }
 
@@ -76,13 +77,14 @@ func parseSentryEnvelope(data []byte) (SentryEnvelope, error) {
 	offset = newOffset
 
 	var header struct {
-		EventID string `json:"event_id"`
+		EventID string          `json:"event_id"`
+		DSN     json.RawMessage `json:"dsn"`
 	}
 	if err := json.Unmarshal(headerLine, &header); err != nil {
 		return SentryEnvelope{}, fmt.Errorf("%w: envelope header: %w", ErrInvalidEnvelope, err)
 	}
 
-	envelope := SentryEnvelope{EventID: header.EventID, Items: []SentryItem{}}
+	envelope := SentryEnvelope{EventID: header.EventID, DSN: dsnString(header.DSN), Items: []SentryItem{}}
 	for offset < len(data) {
 		itemHeaderLine, newOffset, err := readLine(data, offset)
 		if err != nil {
@@ -115,6 +117,17 @@ func parseSentryEnvelope(data []byte) (SentryEnvelope, error) {
 	}
 
 	return envelope, nil
+}
+
+// dsnString drops a dsn that is not a JSON string instead of failing the
+// envelope: requests authenticated by a query or header key never read it, and
+// spilled envelopes accepted before it was parsed must still replay.
+func dsnString(raw json.RawMessage) string {
+	var dsn string
+	if json.Unmarshal(raw, &dsn) != nil {
+		return ""
+	}
+	return dsn
 }
 
 // readLine returns the next line without its terminator, and the new offset after the line.

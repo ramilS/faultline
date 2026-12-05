@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -33,6 +34,26 @@ func sentryKeyFromAuthHeader(header string) string {
 		}
 	}
 	return ""
+}
+
+// SentryKeyFromDSN reads the public key from an envelope header's dsn: an SDK
+// configured with the tunnel option posts through the application's own proxy
+// and sends neither the sentry_key query parameter nor X-Sentry-Auth.
+func SentryKeyFromDSN(dsn string, projectID int64) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(dsn))
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User == nil {
+		return "", false
+	}
+	key := strings.TrimSpace(parsed.User.Username())
+	if key == "" {
+		return "", false
+	}
+	path := strings.TrimSuffix(parsed.Path, "/")
+	dsnProjectID, ok := ProjectIDFromPath(path[strings.LastIndexByte(path, '/')+1:])
+	if !ok || dsnProjectID != projectID {
+		return "", false
+	}
+	return key, true
 }
 
 // ProjectIDFromPath parses the project id segment of an ingest path. Every DSN

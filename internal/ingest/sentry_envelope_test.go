@@ -229,3 +229,25 @@ func TestEnvelopeFromSentryItemsUsesTheHeaderIDOnlyForASingleEvent(t *testing.T)
 		}
 	})
 }
+
+func TestDecodeSentryEnvelopeReadsTheHeaderDSN(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{"string", `{"dsn":"https://abc@example.com/1"}`, "https://abc@example.com/1"},
+		{"absent", `{}`, ""},
+		{"not a string", `{"dsn":42}`, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			envelope, _, err := DecodeSentryEnvelope(strings.NewReader(test.header+"\n"), RequestOptions{})
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if envelope.DSN != test.want {
+				t.Fatalf("got dsn %q, want %q", envelope.DSN, test.want)
+			}
+		})
+	}
+}

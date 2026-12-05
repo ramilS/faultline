@@ -67,3 +67,36 @@ func TestProjectIDFromPath(t *testing.T) {
 		})
 	}
 }
+
+func TestSentryKeyFromDSN(t *testing.T) {
+	cases := []struct {
+		name   string
+		dsn    string
+		want   string
+		wantOK bool
+	}{
+		{"https DSN", "https://abc123@faultline.example.com/1", "abc123", true},
+		{"http DSN with port", "http://abc123@localhost:8080/1", "abc123", true},
+		{"deprecated secret is ignored", "https://abc123:secret@faultline.example.com/1", "abc123", true},
+		{"path prefix before the project id", "https://abc123@example.com/faultline/1", "abc123", true},
+		{"trailing slash", "https://abc123@example.com/1/", "abc123", true},
+		{"another project", "https://abc123@faultline.example.com/2", "", false},
+		{"empty", "", "", false},
+		{"not a URL", "not a dsn", "", false},
+		{"no public key", "https://faultline.example.com/1", "", false},
+		{"empty public key", "https://:secret@faultline.example.com/1", "", false},
+		{"unsupported scheme", "ftp://abc123@faultline.example.com/1", "", false},
+		{"no host", "https://abc123@/1", "", false},
+		{"no project id", "https://abc123@faultline.example.com/", "", false},
+		{"non-numeric project id", "https://abc123@faultline.example.com/web", "", false},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got, ok := SentryKeyFromDSN(testCase.dsn, 1)
+			if got != testCase.want || ok != testCase.wantOK {
+				t.Fatalf("got (%q, %v), want (%q, %v)", got, ok, testCase.want, testCase.wantOK)
+			}
+		})
+	}
+}
