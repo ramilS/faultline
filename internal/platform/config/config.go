@@ -114,6 +114,18 @@ const (
 // Enabled reports whether an OIDC provider is configured.
 func (c SSOConfig) Enabled() bool { return c.ClientID != "" }
 
+// MetricsConfig controls the Prometheus endpoint. It is off unless Address is
+// set, and served only on that listener, never on the public one. Token, when
+// set, is the bearer token a scrape must present.
+type MetricsConfig struct {
+	Address string
+	Token   string
+}
+
+func (c MetricsConfig) Enabled() bool { return c.Address != "" }
+
+const minMetricsTokenLength = 16
+
 // Config contains process-level configuration shared during application setup.
 type Config struct {
 	Address      string
@@ -130,6 +142,7 @@ type Config struct {
 	Database           DatabaseConfig
 	Durability         DurabilityConfig
 	SSO                SSOConfig
+	Metrics            MetricsConfig
 }
 
 // Load reads configuration from the environment and rejects invalid values.
@@ -243,6 +256,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	metrics, err := loadMetrics(address)
+	if err != nil {
+		return Config{}, err
+	}
 
 	return Config{
 		Address:            address,
@@ -268,8 +285,29 @@ func Load() (Config, error) {
 			SpillFsyncInterval: fsyncInterval,
 			SpillMaxBytes:      maxBytes,
 		},
-		SSO: sso,
+		SSO:     sso,
+		Metrics: metrics,
 	}, nil
+}
+
+func loadMetrics(publicAddress string) (MetricsConfig, error) {
+	metrics := MetricsConfig{
+		Address: strings.TrimSpace(os.Getenv("FAULTLINE_METRICS_ADDR")),
+		Token:   strings.TrimSpace(os.Getenv("FAULTLINE_METRICS_TOKEN")),
+	}
+	if metrics.Address == "" {
+		if metrics.Token != "" {
+			return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_TOKEN is set but FAULTLINE_METRICS_ADDR is not; metrics are only served on their own address")
+		}
+		return MetricsConfig{}, nil
+	}
+	if metrics.Address == publicAddress {
+		return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_ADDR must differ from FAULTLINE_ADDR: metrics are never served on the public listener")
+	}
+	if metrics.Token != "" && len(metrics.Token) < minMetricsTokenLength {
+		return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_TOKEN must be at least %d characters", minMetricsTokenLength)
+	}
+	return metrics, nil
 }
 
 // loadPublicURL reads the optional FAULTLINE_PUBLIC_URL, without a trailing

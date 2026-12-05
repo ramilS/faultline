@@ -353,6 +353,8 @@ func clearEnvironment(t *testing.T) {
 		"FAULTLINE_SPILL_MAX_BYTES",
 		"FAULTLINE_PUBLIC_URL",
 		"FAULTLINE_NOTIFY_ALLOW_PRIVATE",
+		"FAULTLINE_METRICS_ADDR",
+		"FAULTLINE_METRICS_TOKEN",
 		"FAULTLINE_OIDC_CLIENT_ID",
 		"FAULTLINE_OIDC_CLIENT_SECRET",
 		"FAULTLINE_OIDC_ISSUER",
@@ -512,6 +514,39 @@ func TestLoadNotifyAllowPrivate(t *testing.T) {
 			}
 			if err == nil && got.NotifyAllowPrivate != testCase.want {
 				t.Fatalf("NotifyAllowPrivate = %v, want %v", got.NotifyAllowPrivate, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadMetrics(t *testing.T) {
+	cases := map[string]struct {
+		address string
+		token   string
+		want    MetricsConfig
+		wantErr bool
+	}{
+		"off by default":                     {"", "", MetricsConfig{}, false},
+		"own address without a token":        {"127.0.0.1:9090", "", MetricsConfig{Address: "127.0.0.1:9090"}, false},
+		"own address with a token":           {":9090", "0123456789abcdef", MetricsConfig{Address: ":9090", Token: "0123456789abcdef"}, false},
+		"a token without an address":         {"", "0123456789abcdef", MetricsConfig{}, true},
+		"the public address is refused":      {":8080", "", MetricsConfig{}, true},
+		"a token shorter than 16 is refused": {":9090", "short", MetricsConfig{}, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_METRICS_ADDR", testCase.address)
+			t.Setenv("FAULTLINE_METRICS_TOKEN", testCase.token)
+
+			got, err := Load()
+
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if err == nil && got.Metrics != testCase.want {
+				t.Fatalf("Metrics = %+v, want %+v", got.Metrics, testCase.want)
 			}
 		})
 	}

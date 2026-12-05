@@ -318,3 +318,21 @@ func enqueueNotifications(ctx context.Context, tx pgx.Tx, projectID int64, chang
 	}
 	return nil
 }
+
+// NotificationBacklog counts the deliveries left in the outbox: due, leased,
+// or waiting out a retry delay.
+type NotificationBacklog struct {
+	pool *pgxpool.Pool
+}
+
+func NewNotificationBacklog(pool *pgxpool.Pool) *NotificationBacklog {
+	return &NotificationBacklog{pool: pool}
+}
+
+func (backlog *NotificationBacklog) Pending(ctx context.Context) (int64, error) {
+	var pending int64
+	if err := backlog.pool.QueryRow(ctx, `SELECT count(*) FROM notification_deliveries`).Scan(&pending); err != nil {
+		return 0, fmt.Errorf("count pending notification deliveries: %w", err)
+	}
+	return pending, nil
+}

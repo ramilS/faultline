@@ -36,6 +36,7 @@ type Handler struct {
 	rules         RuleLookup
 	settings      SettingsLookup
 	symbols       NativeSymbolLookup
+	observer      Observer
 }
 
 // Spiller durably appends an accepted envelope before the response. spill.Store
@@ -66,6 +67,8 @@ type HandlerOptions struct {
 	// Symbols names native grouping frames; like Rules, only read on the
 	// non-durable dispatch path.
 	Symbols NativeSymbolLookup
+	// Observer receives every request's outcome; nil observes nothing.
+	Observer Observer
 }
 
 func NewHandler(store KeyStore, now Clock, reportError func(error), dispatch Dispatcher, dispatchSpans SpanDispatcher) *Handler {
@@ -95,6 +98,10 @@ func NewHandlerWithOptions(opts HandlerOptions) *Handler {
 	if dedup == nil {
 		dedup = NewDeduplicator()
 	}
+	var observer Observer = noopObserver{}
+	if opts.Observer != nil {
+		observer = opts.Observer
+	}
 	return &Handler{
 		keys:          NewKeyLookup(opts.Store, opts.Now),
 		limiter:       NewLimiter(),
@@ -108,5 +115,6 @@ func NewHandlerWithOptions(opts HandlerOptions) *Handler {
 		rules:         opts.Rules,
 		settings:      opts.Settings,
 		symbols:       opts.Symbols,
+		observer:      observer,
 	}
 }

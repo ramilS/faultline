@@ -26,39 +26,46 @@ type sentryAcceptedResponse struct {
 // Order is credentials → decode → charge → dispatch, so an oversize or
 // malformed envelope is rejected before it can consume a key's rate budget.
 func (h *Handler) ServeSentry(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
+	outcome := h.admitSentry(w, r)
+	outcome.Elapsed = time.Since(started)
+	h.observer.EnvelopeServed(outcome)
+}
+
+func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOutcome {
 	projectID, ok := ProjectIDFromPath(r.PathValue("project_id"))
 	if !ok {
 		writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
-		return
+		return EnvelopeOutcome{Rejection: RejectionAuth}
 	}
 	publicKey := SentryKeyFromRequest(r)
 	if publicKey == "" {
 		writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
-		return
+		return EnvelopeOutcome{Rejection: RejectionAuth}
 	}
 
 	info, err := h.keys.Lookup(r.Context(), publicKey)
 	if errors.Is(err, ErrKeyNotFound) || (err == nil && info.ProjectID != projectID) {
 		writeSentryError(w, http.StatusUnauthorized, "invalid credentials")
-		return
+		return EnvelopeOutcome{Rejection: RejectionAuth}
 	}
 	if err != nil {
 		h.reportError(fmt.Errorf("ingest key lookup: %w", err))
 		writeSentryError(w, http.StatusInternalServerError, "internal server error")
-		return
+		return EnvelopeOutcome{Rejection: RejectionInternal}
 	}
 
 	body := http.MaxBytesReader(w, r.Body, MaxCompressedBytes)
 	envelope, captured, err := DecodeSentryEnvelope(body, RequestOptions{Gzip: r.Header.Get("Content-Encoding") == "gzip"})
 	if err != nil {
 		writeSentryDecodeError(w, err)
-		return
+		return EnvelopeOutcome{Rejection: decodeRejection(err)}
 	}
 
 	parsed, err := EnvelopeFromSentryItems(envelope, h.now())
 	if err != nil {
 		writeSentryDecodeError(w, err)
-		return
+		return EnvelopeOutcome{Rejection: decodeRejection(err)}
 	}
 
 	// At least 1, even for zero events: a transaction-only or session envelope
@@ -67,7 +74,7 @@ func (h *Handler) ServeSentry(w http.ResponseWriter, r *http.Request) {
 	// entirely — rate.Limiter.ReserveN(now, 0) always succeeds with no delay.
 	eventUnits := max(1, len(parsed.Events))
 	if !h.chargeSentryRateLimit(w, info, eventUnits) {
-		return
+		return EnvelopeOutcome{Rejection: RejectionRateLimit}
 	}
 
 	// A zero-item envelope (bare header, no event/transaction/session/... lines)
@@ -77,8 +84,7 @@ func (h *Handler) ServeSentry(w http.ResponseWriter, r *http.Request) {
 		receivedAt := h.now()
 		if h.durable {
 			if err := h.spiller.Append(info.ProjectID, receivedAt, captured); err != nil {
-				h.writeSpillFailure(w, err)
-				return
+				return EnvelopeOutcome{Rejection: h.writeSpillFailure(w, err)}
 			}
 		} else {
 			DispatchEnvelope(r.Context(), parsed, info.ProjectID, receivedAt, h.dedup, h.rules, h.settings, h.symbols, h.dispatch, h.dispatchSpans, h.reportError)
@@ -86,6 +92,7 @@ func (h *Handler) ServeSentry(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpjson.Write(w, http.StatusOK, sentryAcceptedResponse{ID: responseEventID(envelope, parsed)})
+	return EnvelopeOutcome{Items: envelope.Items, Events: len(parsed.Events)}
 }
 
 // EnvelopeFromSentryItems maps the item types we understand and silently
@@ -102,7 +109,7 @@ func EnvelopeFromSentryItems(envelope SentryEnvelope, receivedAt time.Time) (Env
 	}
 	for _, item := range envelope.Items {
 		switch item.Type {
-		case "event":
+		case ItemTypeEvent:
 			if len(parsed.Events) >= MaxEvents {
 				return Envelope{}, fmt.Errorf("%w: more than %d events", ErrTooLarge, MaxEvents)
 			}
@@ -111,7 +118,7 @@ func EnvelopeFromSentryItems(envelope SentryEnvelope, receivedAt time.Time) (Env
 				return Envelope{}, err
 			}
 			parsed.Events = append(parsed.Events, event)
-		case "transaction":
+		case ItemTypeTransaction:
 			spans, err := MapSentryTransaction(item.Payload)
 			if err != nil {
 				return Envelope{}, err
@@ -131,7 +138,7 @@ func EnvelopeFromSentryItems(envelope SentryEnvelope, receivedAt time.Time) (Env
 func countEventItems(items []SentryItem) int {
 	count := 0
 	for _, item := range items {
-		if item.Type == "event" {
+		if item.Type == ItemTypeEvent {
 			count++
 		}
 	}
@@ -173,13 +180,14 @@ func hexEventID(event Event) string {
 	return hex.EncodeToString(event.EventID[:])
 }
 
-func (h *Handler) writeSpillFailure(w http.ResponseWriter, err error) {
+func (h *Handler) writeSpillFailure(w http.ResponseWriter, err error) Rejection {
 	if errors.Is(err, spill.ErrSpillFull) {
 		writeSentryRateLimit(w, 30, "spill full")
-		return
+		return RejectionSpillFull
 	}
 	h.reportError(fmt.Errorf("spill append: %w", err))
 	writeSentryError(w, http.StatusServiceUnavailable, "durability unavailable")
+	return RejectionInternal
 }
 
 func (h *Handler) chargeSentryRateLimit(w http.ResponseWriter, info KeyInfo, eventCount int) bool {

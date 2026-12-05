@@ -47,6 +47,14 @@ type Queue interface {
 	Abandon(ctx context.Context, delivery PendingDelivery, message string, at time.Time) error
 }
 
+type DeliveryOutcome string
+
+const (
+	DeliverySent      DeliveryOutcome = "sent"
+	DeliveryRetried   DeliveryOutcome = "retried"
+	DeliveryAbandoned DeliveryOutcome = "abandoned"
+)
+
 // Transport sends one notification; *Sender satisfies it.
 type Transport interface {
 	Send(ctx context.Context, destination Destination, n Notification, deliveryID int64) error
@@ -59,6 +67,9 @@ type WorkerOptions struct {
 	PollEvery   time.Duration
 	Now         func() time.Time
 	ReportError func(error)
+	// ObserveDelivery receives every send attempt's outcome; nil observes
+	// nothing.
+	ObserveDelivery func(DeliveryOutcome)
 }
 
 // Worker drains the delivery queue in the background.
@@ -69,10 +80,11 @@ type Worker struct {
 	pollEvery   time.Duration
 	now         func() time.Time
 	reportError func(error)
+	observe     func(DeliveryOutcome)
 }
 
 func NewWorker(queue Queue, transport Transport, options WorkerOptions) *Worker {
-	worker := &Worker{queue: queue, transport: transport, publicURL: options.PublicURL, pollEvery: options.PollEvery, now: options.Now, reportError: options.ReportError}
+	worker := &Worker{queue: queue, transport: transport, publicURL: options.PublicURL, pollEvery: options.PollEvery, now: options.Now, reportError: options.ReportError, observe: options.ObserveDelivery}
 	if worker.pollEvery <= 0 {
 		worker.pollEvery = defaultPollEvery
 	}
@@ -81,6 +93,9 @@ func NewWorker(queue Queue, transport Transport, options WorkerOptions) *Worker 
 	}
 	if worker.reportError == nil {
 		worker.reportError = func(error) {}
+	}
+	if worker.observe == nil {
+		worker.observe = func(DeliveryOutcome) {}
 	}
 	return worker
 }
@@ -129,6 +144,7 @@ func (w *Worker) deliver(ctx context.Context, delivery PendingDelivery) error {
 	sendErr := w.transport.Send(ctx, delivery.Destination, notification, delivery.ID)
 	at := w.now()
 	if sendErr == nil {
+		w.observe(DeliverySent)
 		if err := w.queue.Complete(ctx, delivery, at); err != nil {
 			return fmt.Errorf("complete notification delivery %d: %w", delivery.ID, err)
 		}
@@ -139,11 +155,13 @@ func (w *Worker) deliver(ctx context.Context, delivery PendingDelivery) error {
 		failure = &SendError{Message: sendErr.Error()}
 	}
 	if failure.Permanent || delivery.Attempts >= MaxAttempts {
+		w.observe(DeliveryAbandoned)
 		if err := w.queue.Abandon(ctx, delivery, failure.Message, at); err != nil {
 			return fmt.Errorf("abandon notification delivery %d: %w", delivery.ID, err)
 		}
 		return nil
 	}
+	w.observe(DeliveryRetried)
 	next := at.Add(RetryDelay(delivery.Attempts, failure.RetryAfter))
 	if err := w.queue.Reschedule(ctx, delivery, next, failure.Message, at); err != nil {
 		return fmt.Errorf("reschedule notification delivery %d: %w", delivery.ID, err)

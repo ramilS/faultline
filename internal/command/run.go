@@ -24,6 +24,7 @@ import (
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/metrics"
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/oauth"
@@ -214,6 +215,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: ingestion: %v\n", err)
 	}
 
+	var registry *metrics.Registry
+	var ingestObserver ingest.Observer
+	var observeDelivery func(notify.DeliveryOutcome)
+	if configuration.Metrics.Enabled() {
+		registry = metricsRegistry(database)
+		ingestObserver = registry
+		observeDelivery = registry.DeliveryObserved
+	}
+
 	var persistence *pipeline.Pipeline
 	var envelopeHandler *ingest.Handler
 
@@ -230,6 +240,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		if err != nil {
 			fmt.Fprintf(stderr, "faultline: spill: %v\n", err)
 			return 1
+		}
+		if registry != nil {
+			registry.Register(metrics.SpillCollector(store.Stats))
 		}
 
 		persistence = pipeline.NewWithOptions(database.EventSink, pipeline.Options{Now: time.Now, ReportError: reportPersistenceError, Durable: true})
@@ -292,6 +305,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			Dedup:         dedup,
 			Spiller:       storeSpiller{store},
 			Durable:       true,
+			Observer:      ingestObserver,
 		})
 	} else {
 		persistence = pipeline.New(database.EventSink, 0, time.Now, reportPersistenceError)
@@ -313,6 +327,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			Rules:         database.GroupingRuleCache.Get,
 			Settings:      database.settingsLookup(),
 			Symbols:       nativeResolver.FunctionNames,
+			Observer:      ingestObserver,
 		})
 	}
 
@@ -356,6 +371,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			ReportError: func(err error) {
 				fmt.Fprintf(stderr, "faultline: notifications: %v\n", err)
 			},
+			ObserveDelivery: observeDelivery,
 		})
 		workerCtx, stopWorker := context.WithCancel(context.Background())
 		workerDone := make(chan struct{})
@@ -414,11 +430,57 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		CookieSecure:               configuration.CookieSecure,
 		ReportError:                reportAuthError,
 	})
-	if err := dependencies.serveHTTP(ctx, configuration.Address, handler); err != nil {
-		fmt.Fprintf(stderr, "faultline: server: %v\n", err)
-		return 1
+	var metricsHandler http.Handler
+	if registry != nil {
+		metricsHandler = registry.Handler(metrics.HandlerOptions{
+			Token: configuration.Metrics.Token,
+			ReportError: func(err error) {
+				fmt.Fprintf(stderr, "faultline: metrics: %v\n", err)
+			},
+		})
 	}
-	return 0
+	return serve(ctx, dependencies.serveHTTP, configuration, handler, metricsHandler, stderr)
+}
+
+func metricsRegistry(database *runtimeDatabase) *metrics.Registry {
+	registry := metrics.New()
+	if database.PoolStat != nil {
+		registry.Register(metrics.PoolCollector(database.PoolStat))
+	}
+	if database.NotificationBacklog != nil {
+		registry.Register(metrics.NotificationBacklogCollector(database.NotificationBacklog))
+	}
+	return registry
+}
+
+func serve(ctx context.Context, serveHTTP func(context.Context, string, http.Handler) error, configuration config.Config, handler, metricsHandler http.Handler, stderr io.Writer) int {
+	serveCtx, stopServing := context.WithCancel(ctx)
+	defer stopServing()
+
+	metricsDone := make(chan error, 1)
+	if metricsHandler == nil {
+		metricsDone <- nil
+	} else {
+		go func() {
+			err := serveHTTP(serveCtx, configuration.Metrics.Address, metricsHandler)
+			if err != nil {
+				stopServing()
+			}
+			metricsDone <- err
+		}()
+	}
+
+	exitCode := 0
+	if err := serveHTTP(serveCtx, configuration.Address, handler); err != nil {
+		fmt.Fprintf(stderr, "faultline: server: %v\n", err)
+		exitCode = 1
+	}
+	stopServing()
+	if err := <-metricsDone; err != nil {
+		fmt.Fprintf(stderr, "faultline: metrics server: %v\n", err)
+		exitCode = 1
+	}
+	return exitCode
 }
 
 // storeSpiller adapts *spill.Store to ingest.Spiller, keeping internal/spill
