@@ -15,6 +15,7 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/dashboard"
 	"github.com/ramilS/faultline/internal/feedback"
+	"github.com/ramilS/faultline/internal/ingest"
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/platform/httpjson"
 	"github.com/ramilS/faultline/internal/proguard"
@@ -53,6 +54,8 @@ type Dependencies struct {
 	TelegramLinkService        api.TelegramLinkService
 	GroupService               api.GroupService
 	EnvelopeHandler            http.Handler
+	StoreHandler               http.Handler
+	IngestOriginGate           ingest.OriginGate
 	LoginLimiter               *auth.LoginLimiter
 	ScopeResolver              api.ScopeResolver
 	SSOHandler                 *api.SSOHandler

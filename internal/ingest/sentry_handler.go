@@ -13,11 +13,6 @@ import (
 	"github.com/ramilS/faultline/internal/spill"
 )
 
-// sentryRateLimitScope labels the enforcement unit in X-Sentry-Rate-Limits.
-// Our bucket is per ingest key, so "key" is the accurate scope; the empty
-// category field means the limit applies to every data type.
-const sentryRateLimitScope = "key"
-
 type sentryAcceptedResponse struct {
 	ID string `json:"id"`
 }
@@ -44,7 +39,7 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 	var info KeyInfo
 	if publicKey != "" {
 		var rejection Rejection
-		if info, rejection, ok = h.authorizeSentryKey(w, r, publicKey, projectID); !ok {
+		if info, rejection, ok = h.admitSentryKey(w, r, publicKey, projectID); !ok {
 			return EnvelopeOutcome{Rejection: rejection}
 		}
 	}
@@ -63,11 +58,18 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 			return EnvelopeOutcome{Rejection: RejectionAuth}
 		}
 		var rejection Rejection
-		if info, rejection, ok = h.authorizeSentryKey(w, r, publicKey, projectID); !ok {
+		if info, rejection, ok = h.admitSentryKey(w, r, publicKey, projectID); !ok {
 			return EnvelopeOutcome{Rejection: rejection}
 		}
 	}
 
+	return h.acceptSentryEnvelope(w, r, info, envelope, captured)
+}
+
+// acceptSentryEnvelope maps, charges and dispatches a decoded envelope from an
+// authorized key, then answers with its event id. captured is what the durable
+// path spills; the feeder decodes it as an envelope.
+func (h *Handler) acceptSentryEnvelope(w http.ResponseWriter, r *http.Request, info KeyInfo, envelope SentryEnvelope, captured []byte) EnvelopeOutcome {
 	parsed, err := EnvelopeFromSentryItems(envelope, h.now())
 	if err != nil {
 		writeSentryDecodeError(w, err)
@@ -204,6 +206,37 @@ func hexEventID(event Event) string {
 	return hex.EncodeToString(event.EventID[:])
 }
 
+// admitSentryKey authorizes the key and then the request's browser origin
+// against its project's allowed domains.
+func (h *Handler) admitSentryKey(w http.ResponseWriter, r *http.Request, publicKey string, projectID int64) (KeyInfo, Rejection, bool) {
+	info, rejection, ok := h.authorizeSentryKey(w, r, publicKey, projectID)
+	if !ok {
+		return KeyInfo{}, rejection, false
+	}
+	if !info.AllowedDomains.AllowsRequest(r.Header.Get("Origin"), r.Header.Get("Referer")) {
+		writeSentryError(w, http.StatusForbidden, "origin not allowed")
+		return KeyInfo{}, RejectionOrigin, false
+	}
+	return info, RejectionNone, true
+}
+
+// RefusesOrigin reports whether a CORS preflight comes from an origin the
+// project of its sentry_key does not allow. A preflight carries no
+// X-Sentry-Auth header, and one whose key cannot be resolved is not refused
+// here: the request that follows meets the full admission.
+func (h *Handler) RefusesOrigin(r *http.Request) bool {
+	projectID, ok := ProjectIDFromPath(r.PathValue("project_id"))
+	publicKey := SentryKeyFromRequest(r)
+	if !ok || publicKey == "" {
+		return false
+	}
+	info, err := h.keys.Lookup(r.Context(), publicKey)
+	if err != nil || info.ProjectID != projectID {
+		return false
+	}
+	return !info.AllowedDomains.AllowsRequest(r.Header.Get("Origin"), r.Header.Get("Referer"))
+}
+
 func (h *Handler) authorizeSentryKey(w http.ResponseWriter, r *http.Request, publicKey string, projectID int64) (KeyInfo, Rejection, bool) {
 	info, err := h.keys.Lookup(r.Context(), publicKey)
 	if errors.Is(err, ErrKeyNotFound) || (err == nil && info.ProjectID != projectID) {
@@ -220,7 +253,7 @@ func (h *Handler) authorizeSentryKey(w http.ResponseWriter, r *http.Request, pub
 
 func (h *Handler) writeSpillFailure(w http.ResponseWriter, err error) Rejection {
 	if errors.Is(err, spill.ErrSpillFull) {
-		writeSentryRateLimit(w, 30, "spill full")
+		writeSentryRateLimit(w, 30, LimitScopeKey, "spill full")
 		return RejectionSpillFull
 	}
 	h.reportError(fmt.Errorf("spill append: %w", err))
@@ -229,22 +262,23 @@ func (h *Handler) writeSpillFailure(w http.ResponseWriter, err error) Rejection 
 }
 
 func (h *Handler) chargeSentryRateLimit(w http.ResponseWriter, info KeyInfo, eventCount int) bool {
-	retryAfter, ok := h.limiter.Allow(info, eventCount, h.now())
+	retryAfter, scope, ok := h.limiter.Allow(info, eventCount, h.now())
 	if ok {
 		return true
 	}
 	seconds := max(int(math.Ceil(retryAfter.Seconds())), 1)
-	writeSentryRateLimit(w, seconds, "rate limit exceeded")
+	writeSentryRateLimit(w, seconds, scope, "rate limit exceeded")
 	return false
 }
 
 // writeSentryRateLimit sends both headers. Retry-After alone is a valid
 // fallback, but the structured header lets a compliant SDK back off per data
-// category instead of globally.
-func writeSentryRateLimit(w http.ResponseWriter, seconds int, detail string) {
+// category instead of globally; its empty category field means the limit
+// applies to every data type.
+func writeSentryRateLimit(w http.ResponseWriter, seconds int, scope LimitScope, detail string) {
 	value := strconv.Itoa(seconds)
 	w.Header().Set("Retry-After", value)
-	w.Header().Set("X-Sentry-Rate-Limits", value+"::"+sentryRateLimitScope)
+	w.Header().Set("X-Sentry-Rate-Limits", value+"::"+string(scope))
 	writeSentryError(w, http.StatusTooManyRequests, detail)
 }
 

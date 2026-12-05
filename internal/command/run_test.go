@@ -371,6 +371,14 @@ func (projectsForArtifactRoute) UpdateSourceLinks(context.Context, string, proje
 	return project.Project{}, errors.New("unexpected source links update")
 }
 
+func (projectsForArtifactRoute) UpdateAllowedDomains(context.Context, string, []string) (project.Project, error) {
+	return project.Project{}, errors.New("unexpected allowed domains update")
+}
+
+func (projectsForArtifactRoute) UpdateEventRateLimit(context.Context, string, *int) (project.Project, error) {
+	return project.Project{}, errors.New("unexpected event rate limit update")
+}
+
 type artifactRouteKeys struct{}
 
 func (artifactRouteKeys) Create(context.Context, project.CreateKey) (project.Key, error) {

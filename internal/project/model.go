@@ -47,7 +47,13 @@ type Project struct {
 	Name        string
 	Platform    string
 	SourceLinks SourceLinks
-	CreatedAt   time.Time
+	// AllowedDomains are the browser origins ingest accepts; empty accepts
+	// every origin.
+	AllowedDomains []string
+	// EventRateLimitPerMinute bounds the events the project accepts across all
+	// of its keys; nil means no project-wide limit.
+	EventRateLimitPerMinute *int
+	CreatedAt               time.Time
 }
 
 // Key is the persisted public ingest credential and its admission settings.

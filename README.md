@@ -20,9 +20,10 @@ into the binary; there is no separate service, queue, or worker to run.
 
 ## What you get
 
-- **Sentry-protocol-compatible ingestion** — one gzip-capable envelope endpoint
-  reachable from any browser origin, per-key rate limits, and optional durable
-  ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
+- **Sentry-protocol-compatible ingestion** — a gzip-capable envelope endpoint
+  plus the legacy `store` endpoint for SDKs older than envelopes, reachable from
+  any browser origin or only from a project's allowed domains, per-key and
+  per-project rate limits, and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
   maps directly, authenticated with a per-project artifact token; Faultline's own
   upload endpoint keeps working alongside them. `sentry-cli upload-proguard` and
   the Sentry Android Gradle plugin upload ProGuard/R8 mappings the same way (see
@@ -119,7 +120,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 42 clean
+docker compose exec faultline faultline migrate version   # expect: 44 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -159,6 +160,16 @@ envelope unchanged to `/api/<project id>/envelope/`, is authenticated by the
 `dsn` in the envelope header: its public key is used, and its project id must
 match the one in the path, otherwise the request is rejected with `401`. The
 DSN's host is not compared, so the tunnel may forward through any proxy.
+
+SDKs released before envelopes post one JSON event to the legacy
+`POST /api/<project id>/store/` instead. Faultline accepts it as a one-event
+envelope: the same key authentication (`X-Sentry-Auth` or `sentry_key`; a store
+body has no `dsn`, so a request with neither gets `401`), allowed domains, rate
+limits, inbound filters, durable ingestion and metrics, and the same `200`
+`{"id":"…"}`. The body may be sent plain or with `Content-Encoding: gzip` or
+`deflate` (zlib); any other encoding gets `415`, and the base64-wrapped bodies of
+very old raven clients are not read. An event without an `event_id` is given
+one, and an event with `"type":"transaction"` is stored as a transaction.
 
 ## SDK setup
 
@@ -211,6 +222,44 @@ An issue outlives its events. Its status, assignee, tag counts and event total
 stay, and the occurrence charts keep their hourly counts for the full 90 days
 even when events expire sooner. Once every event of an issue has expired, its
 page says it has no stored events.
+## Allowed domains
+
+Owners can list the sites a project accepts browser events from, under
+*Allowed domains* on the project's **Ingest keys** page or with
+`PUT /api/v1/projects/<slug>/allowed-domains` (`{"allowed_domains": [...]}`), so
+another site that copied the DSN from your page source cannot send events with
+it. Each entry is a
+host (`app.example.com`, `localhost`, an IPv4 address) or `*.example.com` for
+every subdomain of example.com — but not example.com itself; ports are ignored,
+and a pasted URL is reduced to its host. An empty list, the default, accepts
+every site.
+
+A request's `Origin` header is checked, or its `Referer` when it has no
+`Origin`; one from an unlisted site, or with `Origin: null`, gets `403`
+`{"detail":"origin not allowed"}` before its body is read. A request with
+neither header, which is what server SDKs send, is always accepted: the list
+keeps other websites out, not a client that can set any header it likes. A CORS
+preflight that carries the `sentry_key` query parameter is refused the same way.
+A tunnelled envelope authenticated only by the `dsn` in its header is checked
+after it is decoded, once its key is known. Changes apply within about 30
+seconds.
+
+## Project rate limit
+
+Each ingest key has its own rate limit, set when the key is created. An owner
+can also cap the whole project, across all of its keys, under *Project rate
+limit* on the project's **Ingest keys** page or with
+`PUT /api/v1/projects/<slug>/rate-limit`
+(`{"event_rate_limit_per_minute": 600}`, or `null` for no cap, the default; 1 to
+1,000,000). The cap is a token bucket that refills at the set number of events a
+minute and holds at most that many, so after a quiet minute that many can arrive
+at once. A request must fit both the key's bucket and the project's; when the
+project's is short, nothing is charged to the key, and the SDK gets the same
+`429` with `Retry-After` and `X-Sentry-Rate-Limits` as for a key limit, with
+`project` instead of `key` as its scope. Every event and feedback item of an
+envelope counts, and an envelope without any counts as one. Changes apply within
+about 30 seconds.
+
 ## Inbound filters
 
 Owners drop events before they are grouped or stored under *Inbound filters* in
@@ -846,7 +895,7 @@ published and the number of series is fixed:
 
 - `faultline_ingest_envelopes_accepted_total`, and
   `faultline_ingest_envelopes_rejected_total{reason}` with `reason` one of
-  `auth`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
+  `auth`, `origin`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
 - `faultline_ingest_events_accepted_total` — error events in accepted
   envelopes, counted before deduplication.
 - `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted

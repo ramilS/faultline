@@ -147,3 +147,47 @@ func TestRetiredEnvelopePathFailsClosedThroughTheRealHandler(t *testing.T) {
 		t.Fatalf("status = %d, want 401: %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestEnvelopePreflightIsRefusedWhenTheOriginGateRefusesIt(t *testing.T) {
+	for _, refused := range []bool{false, true} {
+		dependencies := authDependencies(&authServiceStub{authErr: auth.ErrInvalidSession})
+		dependencies.EnvelopeHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+		dependencies.IngestOriginGate = func(*http.Request) bool { return refused }
+
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodOptions, "/api/1/envelope/?sentry_key=public", http.NoBody)
+		request.Header.Set("Origin", "https://copied-dsn.test")
+		request.Header.Set("Access-Control-Request-Method", "POST")
+
+		New(dependencies).ServeHTTP(recorder, request)
+
+		want := http.StatusNoContent
+		if refused {
+			want = http.StatusForbidden
+		}
+		if recorder.Code != want {
+			t.Fatalf("refused = %v: status = %d, want %d", refused, recorder.Code, want)
+		}
+	}
+}
+
+func TestStoreRouteIsPublicWithAndWithoutTheTrailingSlash(t *testing.T) {
+	for _, path := range []string{"/api/1/store/", "/api/1/store"} {
+		reached := ""
+		dependencies := authDependencies(&authServiceStub{authErr: auth.ErrInvalidSession})
+		dependencies.StoreHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reached = r.PathValue("project_id")
+			w.WriteHeader(http.StatusOK)
+		})
+
+		recorder := httptest.NewRecorder()
+		New(dependencies).ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, path, http.NoBody))
+
+		if reached != "1" || recorder.Code != http.StatusOK {
+			t.Fatalf("%s: reached project %q, status %d", path, reached, recorder.Code)
+		}
+		if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+			t.Fatalf("%s: Access-Control-Allow-Origin = %q, want *", path, got)
+		}
+	}
+}

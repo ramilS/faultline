@@ -391,7 +391,7 @@ func authDependencies(service api.AuthService) Dependencies {
 
 // testDependencies builds a fully-wired Dependencies: every optional service
 // (ArtifactService, GroupingRuleService, GroupService, UploadChunks,
-// EnvelopeHandler) is populated, so routeTable registers every route this
+// EnvelopeHandler, StoreHandler) is populated, so routeTable registers every route this
 // package can produce, including all four conditional blocks. Tests that
 // want to exercise the "absent" branches build a narrower Dependencies of
 // their own, as the routing tests already do.
@@ -415,6 +415,7 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.UploadChunks = stubChunkStore{}
 	dependencies.Releases = stubReleaseStore{}
 	dependencies.EnvelopeHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	dependencies.StoreHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	return dependencies
 }
 

@@ -25,16 +25,22 @@ func NewIngestKeyStore(pool *pgxpool.Pool) ingest.KeyStore {
 
 func (store *ingestKeyStore) FindByPublicKey(ctx context.Context, publicKey string) (ingest.KeyInfo, error) {
 	var info ingest.KeyInfo
+	var allowedDomains []string
+	var projectPerMinute *int
 	err := store.pool.QueryRow(ctx, `
-		SELECT project_id, public_key, rate_limit_rps, rate_limit_burst
-		FROM project_keys
-		WHERE public_key = $1 AND revoked_at IS NULL
-	`, publicKey).Scan(&info.ProjectID, &info.PublicKey, &info.RateLimitRPS, &info.RateLimitBurst)
+		SELECT k.project_id, k.public_key, k.rate_limit_rps, k.rate_limit_burst, p.allowed_domains, p.event_rate_limit_per_minute
+		FROM project_keys k JOIN projects p ON p.id = k.project_id
+		WHERE k.public_key = $1 AND k.revoked_at IS NULL
+	`, publicKey).Scan(&info.ProjectID, &info.PublicKey, &info.RateLimitRPS, &info.RateLimitBurst, &allowedDomains, &projectPerMinute)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ingest.KeyInfo{}, ingest.ErrKeyNotFound
 	}
 	if err != nil {
 		return ingest.KeyInfo{}, fmt.Errorf("find ingest key: %w", err)
+	}
+	info.AllowedDomains = allowedDomains
+	if projectPerMinute != nil {
+		info.ProjectEventsPerMinute = *projectPerMinute
 	}
 	return info, nil
 }

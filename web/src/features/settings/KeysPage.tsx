@@ -10,8 +10,10 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/SessionProvider";
+import { AllowedDomainsForm } from "@/features/settings/AllowedDomainsForm";
 import { CreateKeyDialog } from "@/features/settings/CreateKeyDialog";
 import { KeyList } from "@/features/settings/KeyList";
+import { ProjectRateLimitForm } from "@/features/settings/ProjectRateLimitForm";
 import { useProjects } from "@/features/projects/ProjectsProvider";
 import { useProjectName } from "@/features/projects/useProjectName";
 import { RevealedKey } from "@/features/settings/RevealedKey";
@@ -40,9 +42,9 @@ function KeysScreen({ slug }: KeysScreenProps) {
   const { state, reload } = useAsyncResource<Key[]>(useCallback(() => api.listKeys(slug), [slug]));
   const [revealed, setRevealed] = useState<CreatedKey | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<Key | null>(null);
-  const { state: projects } = useProjects();
-  const platform =
-    projects.status === "ready" ? projects.projects.find((project) => project.slug === slug)?.platform : undefined;
+  const { state: projects, reload: reloadProjects } = useProjects();
+  const project = projects.status === "ready" ? projects.projects.find((candidate) => candidate.slug === slug) : undefined;
+  const platform = project?.platform;
 
   const revealCreated = async (created: CreatedKey) => {
     setRevealed(created);
@@ -115,6 +117,13 @@ function KeysScreen({ slug }: KeysScreenProps) {
 
         {state.status === "ready" && platform !== undefined && (
           <SdkSetupCard platform={platform} dsn={usableDsn(state.value, isOwner)} />
+        )}
+
+        {state.status === "ready" && project !== undefined && (
+          <>
+            <AllowedDomainsForm key={`domains-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
+            <ProjectRateLimitForm key={`rate-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
+          </>
         )}
       </div>
 

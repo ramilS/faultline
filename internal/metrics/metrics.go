@@ -27,7 +27,7 @@ const (
 )
 
 var rejections = []ingest.Rejection{
-	ingest.RejectionAuth, ingest.RejectionSize, ingest.RejectionParse,
+	ingest.RejectionAuth, ingest.RejectionOrigin, ingest.RejectionSize, ingest.RejectionParse,
 	ingest.RejectionRateLimit, ingest.RejectionSpillFull, ingest.RejectionInternal,
 }
 

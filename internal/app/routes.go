@@ -223,6 +223,8 @@ func projectRoutes(dependencies Dependencies) []route {
 		{pattern: "POST /api/v1/projects", gate: gateOwner, handler: http.HandlerFunc(projectHandler.CreateProject)},
 		{pattern: "PATCH /api/v1/projects/{slug}", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateProject)},
 		{pattern: "PUT /api/v1/projects/{slug}/source-links", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateSourceLinks)},
+		{pattern: "PUT /api/v1/projects/{slug}/allowed-domains", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateAllowedDomains)},
+		{pattern: "PUT /api/v1/projects/{slug}/rate-limit", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateEventRateLimit)},
 		{pattern: "GET /api/v1/projects/{slug}/keys", gate: gateMember, handler: http.HandlerFunc(projectHandler.ListKeys)},
 		{pattern: "POST /api/v1/projects/{slug}/keys", gate: gateOwner, handler: http.HandlerFunc(projectHandler.CreateKey)},
 		{pattern: "POST /api/v1/projects/{slug}/keys/{id}/revoke", gate: gateOwner, handler: http.HandlerFunc(projectHandler.RevokeKey)},
@@ -436,18 +438,25 @@ func groupRoutes(dependencies Dependencies) []route {
 // below like any other numeric-looking segment; ProjectIDFromPath rejecting
 // "v1" as non-numeric is what fails it closed (see
 // TestRetiredEnvelopePathFailsClosedThroughTheRealHandler). The no-slash
-// variants spare clients a redirect on a POST body. It registers nothing when
-// no envelope handler is wired.
+// variants spare clients a redirect on a POST body. The legacy store endpoint
+// follows the same shape. Each registers nothing when its handler is not wired.
 func ingestRoutes(dependencies Dependencies) []route {
-	if dependencies.EnvelopeHandler == nil {
-		return nil
+	var routes []route
+	if dependencies.EnvelopeHandler != nil {
+		routes = append(routes, publicIngestRoutes("envelope", ingest.WithCORS(dependencies.EnvelopeHandler, dependencies.IngestOriginGate))...)
 	}
-	envelopeHandler := ingest.WithCORS(dependencies.EnvelopeHandler)
+	if dependencies.StoreHandler != nil {
+		routes = append(routes, publicIngestRoutes("store", ingest.WithCORS(dependencies.StoreHandler, dependencies.IngestOriginGate))...)
+	}
+	return routes
+}
+
+func publicIngestRoutes(endpoint string, handler http.Handler) []route {
 	return []route{
-		{pattern: "POST /api/{project_id}/envelope/{$}", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "POST /api/{project_id}/envelope", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "OPTIONS /api/{project_id}/envelope/{$}", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "OPTIONS /api/{project_id}/envelope", gate: gatePublic, handler: envelopeHandler},
+		{pattern: "POST /api/{project_id}/" + endpoint + "/{$}", gate: gatePublic, handler: handler},
+		{pattern: "POST /api/{project_id}/" + endpoint, gate: gatePublic, handler: handler},
+		{pattern: "OPTIONS /api/{project_id}/" + endpoint + "/{$}", gate: gatePublic, handler: handler},
+		{pattern: "OPTIONS /api/{project_id}/" + endpoint, gate: gatePublic, handler: handler},
 	}
 }
 
