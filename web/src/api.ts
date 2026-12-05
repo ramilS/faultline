@@ -536,6 +536,12 @@ export interface NotificationChannel {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** Someone resolved, ignored or reopened the issue, from the dashboard, MCP or a Telegram button. */
+  notify_resolved: boolean;
+  notify_ignored: boolean;
+  notify_unresolved: boolean;
+  /** The first event of a release new to the project. */
+  notify_release: boolean;
   threshold: NotificationThreshold | null;
   /** Empty means every environment. */
   environments: string[];
@@ -568,6 +574,11 @@ export interface NotificationChannelInput {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** Omitted means off. */
+  notify_resolved?: boolean;
+  notify_ignored?: boolean;
+  notify_unresolved?: boolean;
+  notify_release?: boolean;
   /** null or omitted means no frequency alert. */
   threshold?: NotificationThreshold | null;
   environments: string[];

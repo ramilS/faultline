@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -88,4 +89,49 @@ func globMatch(pattern, value string) bool {
 		value = value[index+len(part):]
 	}
 	return len(value) >= len(last) && strings.HasSuffix(value, last)
+}
+
+// PayloadTags reads the tags of a stored event payload's "tags" member, which
+// Sentry SDKs send as an object or as a list of [key, value] pairs. Values
+// that are not strings, numbers or booleans are skipped.
+func PayloadTags(raw []byte) map[string]string {
+	tags := make(map[string]string)
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &object); err == nil {
+		for key, value := range object {
+			if text, ok := scalarTag(value); ok && key != "" {
+				tags[key] = text
+			}
+		}
+		return tags
+	}
+	var pairs [][]json.RawMessage
+	if err := json.Unmarshal(raw, &pairs); err != nil {
+		return tags
+	}
+	for _, pair := range pairs {
+		if len(pair) != 2 {
+			continue
+		}
+		key, keyOK := scalarTag(pair[0])
+		value, valueOK := scalarTag(pair[1])
+		if keyOK && valueOK && key != "" {
+			tags[key] = value
+		}
+	}
+	return tags
+}
+
+func scalarTag(raw json.RawMessage) (string, bool) {
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", false
+	}
+	switch typed := value.(type) {
+	case string:
+		return typed, true
+	case float64, bool:
+		return strings.TrimSpace(string(raw)), true
+	}
+	return "", false
 }

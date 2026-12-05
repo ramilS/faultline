@@ -255,3 +255,31 @@ func TestPresetsStateTheFrequencyOfAThresholdAlert(t *testing.T) {
 		})
 	}
 }
+
+func TestPresetsNameTheReleaseOfANewRelease(t *testing.T) {
+	n := richNotification
+	n.Trigger = TriggerRelease
+	n.Release = "shop@2.4.0"
+	for _, kind := range []Kind{KindSlack, KindDiscord, KindTeams, KindGoogleChat, KindNtfy, KindGotify, KindZulip} {
+		t.Run(string(kind), func(t *testing.T) {
+			server, captured := recordingServer(t, http.StatusOK, "ok", nil)
+			destination := Destination{Kind: kind, Target: server.URL + "/alerts", Secret: "token", Settings: Settings{BotEmail: "bot@zulip.example", Stream: "ops", Topic: "errors"}}
+
+			if err := loopbackSender(SenderOptions{}).Send(t.Context(), destination, n, 1); err != nil {
+				t.Fatalf("Send = %v", err)
+			}
+
+			body := string(captured.body)
+			if kind == KindZulip {
+				form, err := url.ParseQuery(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body = form.Get("content")
+			}
+			if !strings.Contains(body, "Release") || !strings.Contains(body, "shop@2.4.0") || !strings.Contains(body, "New release") {
+				t.Fatalf("body = %s", body)
+			}
+		})
+	}
+}

@@ -55,6 +55,10 @@ const telegram: NotificationChannel = {
   enabled: true,
   notify_new: true,
   notify_regression: true,
+  notify_resolved: false,
+  notify_ignored: false,
+  notify_unresolved: false,
+  notify_release: false,
   threshold: null,
   environments: ["production"],
   min_level: "error",
@@ -153,6 +157,8 @@ describe("NotificationsPage", () => {
     fireEvent.change(screen.getByLabelText("Tag filter 1 value"), { target: { value: "acme-*" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Resolve and Ignore buttons under each message" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Resolved — someone resolved the issue" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "New release — the first event of a release" }));
     fireEvent.click(screen.getByRole("button", { name: "Add mute rule" }));
     chooseOption("Mute rule 1 field", "Exception type");
     fireEvent.change(screen.getByLabelText("Mute rule 1 pattern"), { target: { value: " ^ChunkLoadError$ " } });
@@ -167,6 +173,10 @@ describe("NotificationsPage", () => {
         enabled: true,
         notify_new: true,
         notify_regression: false,
+        notify_resolved: true,
+        notify_ignored: false,
+        notify_unresolved: false,
+        notify_release: true,
         threshold: null,
         environments: ["production", "staging"],
         min_level: "error",

@@ -112,7 +112,7 @@ export interface HeaderRow {
 }
 
 export const TEMPLATE_VARIABLES =
-  ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Threshold.Count .Threshold.WindowMinutes .Text";
+  ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Threshold.Count .Threshold.WindowMinutes .Release .Text";
 
 export interface ChannelFormValues {
   name: string;
@@ -128,6 +128,10 @@ export interface ChannelFormValues {
   enabled: boolean;
   notifyNew: boolean;
   notifyRegression: boolean;
+  notifyResolved: boolean;
+  notifyIgnored: boolean;
+  notifyUnresolved: boolean;
+  notifyRelease: boolean;
   notifyThreshold: boolean;
   /** Kept as typed so a half-edited number is not reset; parsed on submit. */
   thresholdCount: string;
@@ -190,6 +194,10 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       enabled: true,
       notifyNew: true,
       notifyRegression: true,
+      notifyResolved: false,
+      notifyIgnored: false,
+      notifyUnresolved: false,
+      notifyRelease: false,
       notifyThreshold: false,
       thresholdCount: DEFAULT_THRESHOLD.count.toString(),
       thresholdWindowMinutes: DEFAULT_THRESHOLD.window_minutes.toString(),
@@ -215,6 +223,10 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     enabled: channel.enabled,
     notifyNew: channel.notify_new,
     notifyRegression: channel.notify_regression,
+    notifyResolved: channel.notify_resolved,
+    notifyIgnored: channel.notify_ignored,
+    notifyUnresolved: channel.notify_unresolved,
+    notifyRelease: channel.notify_release,
     notifyThreshold: channel.threshold !== null,
     thresholdCount: (channel.threshold ?? DEFAULT_THRESHOLD).count.toString(),
     thresholdWindowMinutes: (channel.threshold ?? DEFAULT_THRESHOLD).window_minutes.toString(),
@@ -251,8 +263,17 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean)
   if (values.name.trim() === "") {
     errors.name = "Give the channel a name.";
   }
-  if (!values.notifyNew && !values.notifyRegression && !values.notifyThreshold) {
-    errors.triggers = "Choose at least one of new issues, regressions and frequency.";
+  const triggers = [
+    values.notifyNew,
+    values.notifyRegression,
+    values.notifyThreshold,
+    values.notifyResolved,
+    values.notifyIgnored,
+    values.notifyUnresolved,
+    values.notifyRelease
+  ];
+  if (!triggers.includes(true)) {
+    errors.triggers = "Choose at least one thing to notify about.";
   }
   if (values.notifyThreshold) {
     errors.threshold = thresholdError(values);
@@ -354,6 +375,10 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     enabled: values.enabled,
     notify_new: values.notifyNew,
     notify_regression: values.notifyRegression,
+    notify_resolved: values.notifyResolved,
+    notify_ignored: values.notifyIgnored,
+    notify_unresolved: values.notifyUnresolved,
+    notify_release: values.notifyRelease,
     threshold: values.notifyThreshold
       ? { count: Number(values.thresholdCount.trim()), window_minutes: Number(values.thresholdWindowMinutes.trim()) }
       : null,
@@ -403,7 +428,11 @@ export function describeTriggers(channel: NotificationChannel): string {
   const triggers = [
     channel.notify_new ? "new issues" : null,
     channel.notify_regression ? "regressions" : null,
-    channel.threshold !== null ? describeThreshold(channel.threshold) : null
+    channel.threshold !== null ? describeThreshold(channel.threshold) : null,
+    channel.notify_resolved ? "resolves" : null,
+    channel.notify_ignored ? "ignores" : null,
+    channel.notify_unresolved ? "reopens" : null,
+    channel.notify_release ? "new releases" : null
   ].filter((trigger) => trigger !== null);
   const text = triggers.length > 1 ? `${triggers.slice(0, -1).join(", ")} and ${triggers.at(-1)}` : (triggers[0] ?? "");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;

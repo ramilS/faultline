@@ -75,6 +75,14 @@ const (
 	// TriggerAssigned is a personal Telegram message to the user an issue was
 	// assigned to. No channel receives it.
 	TriggerAssigned Trigger = "assigned"
+	// TriggerResolved, TriggerIgnored and TriggerUnresolved report a status
+	// someone set on the issue, from the dashboard, MCP or a Telegram button.
+	TriggerResolved   Trigger = "resolved"
+	TriggerIgnored    Trigger = "ignored"
+	TriggerUnresolved Trigger = "unresolved"
+	// TriggerRelease reports the first event of a release new to the
+	// project; the issue is the one that event landed on.
+	TriggerRelease Trigger = "release"
 )
 
 const (
@@ -108,6 +116,10 @@ type Channel struct {
 	Enabled          bool
 	NotifyNew        bool
 	NotifyRegression bool
+	NotifyResolved   bool
+	NotifyIgnored    bool
+	NotifyUnresolved bool
+	NotifyRelease    bool
 	Threshold        *Threshold
 	Environments     []string
 	MinLevel         string
@@ -136,12 +148,21 @@ type ChannelInput struct {
 	Enabled          bool
 	NotifyNew        bool
 	NotifyRegression bool
+	NotifyResolved   bool
+	NotifyIgnored    bool
+	NotifyUnresolved bool
+	NotifyRelease    bool
 	Threshold        *Threshold
 	Environments     []string
 	MinLevel         string
 	TelegramButtons  bool
 	MuteRules        []MuteRule
 	TagFilters       []TagFilter
+}
+
+func (input ChannelInput) wantsAnything() bool {
+	return input.NotifyNew || input.NotifyRegression || input.Threshold != nil ||
+		input.NotifyResolved || input.NotifyIgnored || input.NotifyUnresolved || input.NotifyRelease
 }
 
 // Destination is everything a Sender needs to reach a channel, including the
@@ -183,6 +204,9 @@ type Notification struct {
 	// Threshold is the rule a TriggerThreshold notification crossed; nil for
 	// every other trigger.
 	Threshold *Threshold
+	// Release is the new release a TriggerRelease notification announces;
+	// empty for every other trigger.
+	Release string
 }
 
 // levelRanks orders the levels ingest accepts (see ingest.validLevel).

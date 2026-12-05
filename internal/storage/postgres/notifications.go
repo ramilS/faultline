@@ -20,7 +20,7 @@ import (
 const notificationChannelColumns = `
 	id, project_id, name, kind, target, secret <> '', proxy_url, body_template,
 	ARRAY(SELECT header->>'name' FROM jsonb_array_elements(headers) WITH ORDINALITY AS listed(header, position) ORDER BY position),
-	settings, enabled, notify_new, notify_regression,
+	settings, enabled, notify_new, notify_regression, notify_resolved, notify_ignored, notify_unresolved, notify_release,
 	CASE WHEN threshold_count IS NOT NULL THEN jsonb_build_object('Count', threshold_count, 'WindowMinutes', threshold_window_minutes) END,
 	environments, min_level, telegram_buttons, mute_rules, tag_filters, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
 
@@ -111,13 +111,15 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 	var channel notify.Channel
 	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, body_template, headers, settings,
-			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons, mute_rules, tag_filters)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons, mute_rules, tag_filters,
+			notify_resolved, notify_ignored, notify_unresolved, notify_release)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
 		RETURNING `+notificationChannelColumns,
 		projectID, input.Name, string(input.Kind), input.Target, valueOrEmpty(input.Secret), valueOrEmpty(input.Proxy),
 		input.BodyTemplate, *headers, input.Settings,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
+		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease,
 	).Scan(notificationChannelTargets(&channel)...)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("insert notification channel: %w", err)
@@ -142,6 +144,7 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 			notify_new = $8, notify_regression = $9, environments = $10, min_level = $11,
 			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14,
 			threshold_count = $15, threshold_window_minutes = $16, telegram_buttons = $17, mute_rules = $18, tag_filters = $19,
+			notify_resolved = $20, notify_ignored = $21, notify_unresolved = $22, notify_release = $23,
 			last_error = NULL, last_error_at = NULL
 		WHERE project_id = $1 AND id = $2
 		RETURNING `+notificationChannelColumns,
@@ -149,6 +152,7 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		input.BodyTemplate, headers, input.Settings,
 		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
+		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease,
 	).Scan(notificationChannelTargets(&channel)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.ErrChannelNotFound
@@ -173,7 +177,8 @@ func (repository *notificationChannelRepository) Delete(ctx context.Context, pro
 func notificationChannelTargets(channel *notify.Channel) []any {
 	return []any{
 		&channel.ID, &channel.ProjectID, &channel.Name, &channel.Kind, &channel.Target, &channel.HasSecret, &channel.Proxy,
-		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression, &channel.Threshold, &channel.Environments, &channel.MinLevel,
+		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression,
+		&channel.NotifyResolved, &channel.NotifyIgnored, &channel.NotifyUnresolved, &channel.NotifyRelease, &channel.Threshold, &channel.Environments, &channel.MinLevel,
 		&channel.TelegramButtons, &channel.MuteRules, &channel.TagFilters, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
 	}
 }
@@ -299,9 +304,9 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		), claimed AS (
 			UPDATE notification_deliveries d SET attempts = d.attempts + 1, next_attempt_at = $3
 			FROM due WHERE d.id = due.id
-			RETURNING d.id, d.channel_id, d.issue_id, d.trigger, d.environment, d.event_id, d.attempts, d.threshold_count, d.threshold_window_minutes
+			RETURNING d.id, d.channel_id, d.issue_id, d.trigger, d.environment, d.event_id, d.attempts, d.threshold_count, d.threshold_window_minutes, d.release
 		)
-		SELECT claimed.id, claimed.channel_id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''),
+		SELECT claimed.id, claimed.channel_id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''), COALESCE(claimed.release, ''),
 		       claimed.threshold_count, claimed.threshold_window_minutes,
 		       c.kind, c.target, c.secret, c.proxy_url, c.body_template, c.headers, c.settings, c.telegram_buttons,
 		       c.mute_rules || COALESCE(m.rules, '[]'::jsonb), p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
@@ -325,7 +330,7 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		)
 		n := &delivery.Notification
 		d := &delivery.Destination
-		if err := rows.Scan(&delivery.ID, &delivery.ChannelID, &delivery.Attempts, &n.Trigger, &n.Environment, &n.EventID, &count, &window,
+		if err := rows.Scan(&delivery.ID, &delivery.ChannelID, &delivery.Attempts, &n.Trigger, &n.Environment, &n.EventID, &n.Release, &count, &window,
 			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &d.BodyTemplate, &d.Headers, &d.Settings, &d.TelegramButtons, &delivery.MuteRules, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level); err != nil {
 			return nil, fmt.Errorf("scan notification delivery: %w", err)
 		}
@@ -374,11 +379,11 @@ func (queue *notificationQueue) exec(ctx context.Context, operation, sql string,
 }
 
 // enqueueNotifications writes, inside the batch's own transaction, one
-// delivery per (change, matching enabled channel), one per threshold the
-// batch's events pushed an issue over, and the personal Telegram messages
-// subscribers are owed. A project without enabled channels costs one indexed
-// read per flush.
-func enqueueNotifications(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64, transitions map[int64]issueTransition) error {
+// delivery per (change, matching enabled channel), one per new release, one
+// per threshold the batch's events pushed an issue over, and the personal
+// Telegram messages subscribers are owed. A project without enabled channels
+// costs one indexed read per flush.
+func enqueueNotifications(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64, transitions map[int64]issueTransition, newReleases []string) error {
 	changes := issueChanges(batch, issueIDs, transitions)
 	if len(changes) == 0 && len(batch.Events) == 0 {
 		return nil
@@ -390,15 +395,74 @@ func enqueueNotifications(ctx context.Context, tx pgx.Tx, batch storage.Batch, i
 	if err != nil || len(channels) == 0 {
 		return err
 	}
-	if err := insertDeliveries(ctx, tx, notify.Match(channels, changes)); err != nil {
+	matched := notify.Match(channels, append(changes, releaseChanges(batch, issueIDs, newReleases)...))
+	if err := insertDeliveries(ctx, tx, matched); err != nil {
 		return err
 	}
 	return enqueueThresholdAlerts(ctx, tx, batch, issueIDs, channels)
 }
 
+// enqueueStatusNotifications queues, in the transaction that changed the
+// issue's status, a delivery to every enabled channel that wants trigger.
+// Environment and tag filters are judged on the issue's latest event, the one
+// the notification links to; an issue whose events have all expired reaches
+// only channels without those filters.
+func enqueueStatusNotifications(ctx context.Context, tx pgx.Tx, projectID, issueID int64, trigger notify.Trigger, level string) error {
+	channels, err := loadChannelFilters(ctx, tx, projectID)
+	if err != nil || len(channels) == 0 {
+		return err
+	}
+	change := notify.IssueChange{IssueID: issueID, Trigger: trigger, Level: level}
+	var (
+		event   notify.ChangeEvent
+		release string
+		tags    []byte
+	)
+	err = tx.QueryRow(ctx, `
+		SELECT environment, event_id::text, COALESCE(release, ''), payload->'tags'
+		FROM events WHERE issue_id = $1 ORDER BY received_at DESC LIMIT 1
+	`, issueID).Scan(&event.Environment, &event.EventID, &release, &tags)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("load latest event of issue %d: %w", issueID, err)
+	default:
+		event.Tags = notify.EventTags(notify.PayloadTags(tags), event.Environment, release)
+		change.Events = []notify.ChangeEvent{event}
+	}
+	return insertDeliveries(ctx, tx, notify.Match(channels, []notify.IssueChange{change}))
+}
+
+// releaseChanges announces each new release with the batch's events in it;
+// the issue is the one the release's first event landed on.
+func releaseChanges(batch storage.Batch, issueIDs map[string]int64, newReleases []string) []notify.IssueChange {
+	changes := make([]notify.IssueChange, 0, len(newReleases))
+	for _, release := range newReleases {
+		change := notify.IssueChange{Trigger: notify.TriggerRelease, Release: release}
+		for _, event := range batch.Events {
+			if valueOrEmpty(event.Release) != release {
+				continue
+			}
+			if change.IssueID == 0 {
+				change.IssueID = issueIDs[event.Fingerprint]
+			}
+			change.Events = append(change.Events, notify.ChangeEvent{
+				Environment: event.Environment,
+				EventID:     event.EventID.String(),
+				Tags:        notify.EventTags(event.Tags, event.Environment, release),
+			})
+		}
+		if change.IssueID != 0 {
+			changes = append(changes, change)
+		}
+	}
+	return changes
+}
+
 func loadChannelFilters(ctx context.Context, tx pgx.Tx, projectID int64) ([]notify.ChannelFilter, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, notify_new, notify_regression, threshold_count, threshold_window_minutes, environments, min_level, tag_filters
+		SELECT id, notify_new, notify_regression, notify_resolved, notify_ignored, notify_unresolved, notify_release,
+		       threshold_count, threshold_window_minutes, environments, min_level, tag_filters
 		FROM notification_channels WHERE project_id = $1 AND enabled ORDER BY id
 	`, projectID)
 	if err != nil {
@@ -409,7 +473,8 @@ func loadChannelFilters(ctx context.Context, tx pgx.Tx, projectID int64) ([]noti
 			channel       notify.ChannelFilter
 			count, window *int
 		)
-		err := row.Scan(&channel.ID, &channel.NotifyNew, &channel.NotifyRegression, &count, &window, &channel.Environments, &channel.MinLevel, &channel.TagFilters)
+		err := row.Scan(&channel.ID, &channel.NotifyNew, &channel.NotifyRegression,
+			&channel.NotifyResolved, &channel.NotifyIgnored, &channel.NotifyUnresolved, &channel.NotifyRelease, &count, &window, &channel.Environments, &channel.MinLevel, &channel.TagFilters)
 		channel.Threshold = thresholdOf(count, window)
 		return channel, err
 	})
@@ -449,19 +514,21 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, deliveries []notify.Delive
 	triggers := make([]string, len(deliveries))
 	environments := make([]string, len(deliveries))
 	eventIDs := make([]string, len(deliveries))
+	releases := make([]string, len(deliveries))
 	for index, delivery := range deliveries {
 		channelIDs[index] = delivery.ChannelID
 		issueIDs[index] = delivery.IssueID
 		triggers[index] = string(delivery.Trigger)
 		environments[index] = delivery.Environment
 		eventIDs[index] = delivery.EventID
+		releases[index] = delivery.Release
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO notification_deliveries (channel_id, issue_id, trigger, environment, event_id)
-		SELECT channel_id, issue_id, trigger, environment, NULLIF(event_id, '')::uuid
-		FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::text[], $5::text[])
-			AS delivery(channel_id, issue_id, trigger, environment, event_id)
-	`, channelIDs, issueIDs, triggers, environments, eventIDs)
+		INSERT INTO notification_deliveries (channel_id, issue_id, trigger, environment, event_id, release)
+		SELECT channel_id, issue_id, trigger, environment, NULLIF(event_id, '')::uuid, NULLIF(release, '')
+		FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[])
+			AS delivery(channel_id, issue_id, trigger, environment, event_id, release)
+	`, channelIDs, issueIDs, triggers, environments, eventIDs, releases)
 	if err != nil {
 		return fmt.Errorf("enqueue notification deliveries: %w", err)
 	}

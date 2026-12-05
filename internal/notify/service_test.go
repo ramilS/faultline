@@ -451,3 +451,20 @@ func TestSetProjectMuteRulesStoresNormalizedRules(t *testing.T) {
 		t.Fatalf("a rejected update replaced the stored rules with %v", repository.projectMute)
 	}
 }
+
+func TestCreateAcceptsAChannelForStatusChangesOrReleasesAlone(t *testing.T) {
+	for name, mutate := range map[string]func(*ChannelInput){
+		"resolved":   func(i *ChannelInput) { i.NotifyResolved = true },
+		"ignored":    func(i *ChannelInput) { i.NotifyIgnored = true },
+		"unresolved": func(i *ChannelInput) { i.NotifyUnresolved = true },
+		"release":    func(i *ChannelInput) { i.NotifyRelease = true },
+	} {
+		input := validWebhook()
+		input.NotifyNew, input.NotifyRegression = false, false
+		mutate(&input)
+
+		if _, err := NewService(newMemoryChannels(), nil, ServiceOptions{}).Create(t.Context(), 1, input); err != nil {
+			t.Errorf("%s only: Create = %v", name, err)
+		}
+	}
+}

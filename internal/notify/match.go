@@ -6,11 +6,15 @@ import (
 )
 
 // IssueChange is one issue a batch created or reopened, with the events of
-// that batch that landed on it, in the order they were received.
+// that batch that landed on it, in the order they were received. A status
+// change carries the issue's latest event, and a new release the batch's
+// events in it.
 type IssueChange struct {
 	IssueID int64
 	Trigger Trigger
 	Level   string
+	// Release names the new release of a TriggerRelease change.
+	Release string
 	Events  []ChangeEvent
 }
 
@@ -30,6 +34,10 @@ type ChannelFilter struct {
 	ID               int64
 	NotifyNew        bool
 	NotifyRegression bool
+	NotifyResolved   bool
+	NotifyIgnored    bool
+	NotifyUnresolved bool
+	NotifyRelease    bool
 	Threshold        *Threshold
 	Environments     []string
 	MinLevel         string
@@ -45,6 +53,7 @@ type Delivery struct {
 	// EventID is the event that caused the change in Environment, or "" when
 	// the change carried none.
 	EventID string
+	Release string
 }
 
 // Match pairs every change with every channel whose filters accept it.
@@ -58,14 +67,14 @@ func Match(channels []ChannelFilter, changes []IssueChange) []Delivery {
 	var deliveries []Delivery
 	for _, change := range changes {
 		for _, channel := range channels {
-			if !channel.wants(change.Trigger) || !levelAtLeast(change.Level, channel.MinLevel) {
+			if !channel.wants(change.Trigger) || (change.Trigger != TriggerRelease && !levelAtLeast(change.Level, channel.MinLevel)) {
 				continue
 			}
 			event, ok := channel.firstAccepted(change.Events)
 			if !ok {
 				continue
 			}
-			deliveries = append(deliveries, Delivery{ChannelID: channel.ID, IssueID: change.IssueID, Trigger: change.Trigger, Environment: event.Environment, EventID: event.EventID})
+			deliveries = append(deliveries, Delivery{ChannelID: channel.ID, IssueID: change.IssueID, Trigger: change.Trigger, Environment: event.Environment, EventID: event.EventID, Release: change.Release})
 		}
 	}
 	return deliveries
@@ -77,6 +86,14 @@ func (c ChannelFilter) wants(trigger Trigger) bool {
 		return c.NotifyNew
 	case TriggerRegression, TriggerEscalation:
 		return c.NotifyRegression
+	case TriggerResolved:
+		return c.NotifyResolved
+	case TriggerIgnored:
+		return c.NotifyIgnored
+	case TriggerUnresolved:
+		return c.NotifyUnresolved
+	case TriggerRelease:
+		return c.NotifyRelease
 	case TriggerThreshold, TriggerTest, TriggerAssigned:
 		return false
 	}

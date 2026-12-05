@@ -103,6 +103,52 @@ func TestMatch(t *testing.T) {
 	}
 }
 
+func TestMatchStatusChangesAndReleases(t *testing.T) {
+	statusChannel := ChannelFilter{ID: 1, NotifyResolved: true, NotifyIgnored: true, NotifyUnresolved: true, NotifyRelease: true, MinLevel: "error", Environments: []string{"production"}}
+	latest := []ChangeEvent{{Environment: "production", EventID: "evt-latest"}}
+	cases := map[string]struct {
+		channel ChannelFilter
+		change  IssueChange
+		want    []Delivery
+	}{
+		"a resolve reaches a channel that wants it": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "error", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerResolved, Environment: "production", EventID: "evt-latest"}},
+		},
+		"an ignore reaches a channel that wants it": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerIgnored, Level: "error", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerIgnored, Environment: "production", EventID: "evt-latest"}},
+		},
+		"an unresolve reaches a channel that wants it": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerUnresolved, Level: "error", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerUnresolved, Environment: "production", EventID: "evt-latest"}},
+		},
+		"a status change is judged on the issue's latest event": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "error", Events: []ChangeEvent{{Environment: "staging", EventID: "evt-staging"}}}, nil,
+		},
+		"a status change below the minimum level is skipped": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "warning", Events: latest}, nil,
+		},
+		"a channel that wants only new issues skips a resolve": {
+			ChannelFilter{ID: 1, NotifyNew: true, NotifyRegression: true, MinLevel: "debug"}, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "error", Events: latest}, nil,
+		},
+		"a new release ignores the minimum level and carries its name": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerRelease, Level: "debug", Release: "2.4.0", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerRelease, Environment: "production", EventID: "evt-latest", Release: "2.4.0"}},
+		},
+		"a channel that does not want releases skips one": {
+			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug"}, IssueChange{IssueID: 10, Trigger: TriggerRelease, Release: "2.4.0", Events: latest}, nil,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := Match([]ChannelFilter{tc.channel}, []IssueChange{tc.change}); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("Match = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestMatchFansEveryChangeOutToEveryAcceptingChannel(t *testing.T) {
 	channels := []ChannelFilter{
 		{ID: 1, NotifyNew: true, NotifyRegression: true, MinLevel: "debug"},

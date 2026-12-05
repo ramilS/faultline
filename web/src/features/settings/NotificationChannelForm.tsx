@@ -291,6 +291,30 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
               )}
             </div>
           )}
+          <CheckboxField
+            id="channel-notify-resolved"
+            label="Resolved — someone resolved the issue"
+            checked={values.notifyResolved}
+            onChange={(checked) => update({ notifyResolved: checked })}
+          />
+          <CheckboxField
+            id="channel-notify-ignored"
+            label="Ignored — someone ignored the issue"
+            checked={values.notifyIgnored}
+            onChange={(checked) => update({ notifyIgnored: checked })}
+          />
+          <CheckboxField
+            id="channel-notify-unresolved"
+            label="Unresolved — someone reopened the issue"
+            checked={values.notifyUnresolved}
+            onChange={(checked) => update({ notifyUnresolved: checked })}
+          />
+          <CheckboxField
+            id="channel-notify-release"
+            label="New release — the first event of a release"
+            checked={values.notifyRelease}
+            onChange={(checked) => update({ notifyRelease: checked })}
+          />
           {errors.triggers !== null && (
             <p role="alert" className="text-destructive text-xs">
               {errors.triggers}

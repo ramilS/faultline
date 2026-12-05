@@ -79,7 +79,8 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	}
 	defer tx.Rollback(ctx)
 
-	if err := insertReleases(ctx, tx, batch); err != nil {
+	newReleases, err := insertReleases(ctx, tx, batch)
+	if err != nil {
 		return err
 	}
 	issueIDs, transitions, err := upsertIssues(ctx, tx, batch)
@@ -108,7 +109,7 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	if err := markRegressions(ctx, tx, batch, issueIDs, transitions); err != nil {
 		return err
 	}
-	if err := enqueueNotifications(ctx, tx, batch, issueIDs, transitions); err != nil {
+	if err := enqueueNotifications(ctx, tx, batch, issueIDs, transitions, newReleases); err != nil {
 		return err
 	}
 
@@ -132,19 +133,41 @@ func (sink *eventSink) linkFeedbackAfterCommit(ctx context.Context, batch storag
 	}
 }
 
-func insertReleases(ctx context.Context, tx pgx.Tx, batch storage.Batch) error {
+// insertReleases registers the batch's releases and returns the ones that
+// receive their first event with it. Locking the rows in id order makes a
+// second batch of the same release wait, without deadlocking against one that
+// holds another release, and then see first_event_at set, so each release is
+// returned once.
+func insertReleases(ctx context.Context, tx pgx.Tx, batch storage.Batch) ([]string, error) {
 	if len(batch.Releases) == 0 {
-		return nil
+		return nil, nil
 	}
-	_, err := tx.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO releases (project_id, version)
 		SELECT $1, version FROM unnest($2::text[]) AS version
 		ON CONFLICT (project_id, version) DO NOTHING
+	`, batch.ProjectID, batch.Releases); err != nil {
+		return nil, fmt.Errorf("insert releases: %w", err)
+	}
+	rows, err := tx.Query(ctx, `
+		WITH unseen AS (
+			SELECT id FROM releases
+			WHERE project_id = $1 AND version = ANY($2::text[]) AND first_event_at IS NULL
+			ORDER BY id
+			FOR UPDATE
+		)
+		UPDATE releases r SET first_event_at = now()
+		FROM unseen WHERE r.id = unseen.id AND r.first_event_at IS NULL
+		RETURNING r.version
 	`, batch.ProjectID, batch.Releases)
 	if err != nil {
-		return fmt.Errorf("insert releases: %w", err)
+		return nil, fmt.Errorf("mark first events of releases: %w", err)
 	}
-	return nil
+	live, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("mark first events of releases: %w", err)
+	}
+	return live, nil
 }
 
 // issueTransition is an issue a batch created, reopened from resolved, or

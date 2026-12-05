@@ -57,6 +57,10 @@ type notificationChannelResponse struct {
 	Enabled          bool                        `json:"enabled"`
 	NotifyNew        bool                        `json:"notify_new"`
 	NotifyRegression bool                        `json:"notify_regression"`
+	NotifyResolved   bool                        `json:"notify_resolved"`
+	NotifyIgnored    bool                        `json:"notify_ignored"`
+	NotifyUnresolved bool                        `json:"notify_unresolved"`
+	NotifyRelease    bool                        `json:"notify_release"`
 	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
@@ -115,7 +119,8 @@ type notificationChannelsResponse struct {
 // so a partial body is refused instead of switching a filter off. Secret,
 // Proxy and Headers stay optional: on update, omitting one keeps the stored
 // value, and an empty proxy removes it. Threshold is optional too, but
-// omitting it means no threshold, as for clients written before it existed.
+// omitting it means no threshold, as for clients written before it existed;
+// the status and release events likewise default to off.
 type notificationChannelRequest struct {
 	Name             string                      `json:"name"`
 	Kind             string                      `json:"kind"`
@@ -128,6 +133,10 @@ type notificationChannelRequest struct {
 	Enabled          *bool                       `json:"enabled"`
 	NotifyNew        *bool                       `json:"notify_new"`
 	NotifyRegression *bool                       `json:"notify_regression"`
+	NotifyResolved   bool                        `json:"notify_resolved"`
+	NotifyIgnored    bool                        `json:"notify_ignored"`
+	NotifyUnresolved bool                        `json:"notify_unresolved"`
+	NotifyRelease    bool                        `json:"notify_release"`
 	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
@@ -160,6 +169,10 @@ func (r notificationChannelRequest) input() notify.ChannelInput {
 		Enabled:          *r.Enabled,
 		NotifyNew:        *r.NotifyNew,
 		NotifyRegression: *r.NotifyRegression,
+		NotifyResolved:   r.NotifyResolved,
+		NotifyIgnored:    r.NotifyIgnored,
+		NotifyUnresolved: r.NotifyUnresolved,
+		NotifyRelease:    r.NotifyRelease,
 		Threshold:        (*notify.Threshold)(r.Threshold),
 		Environments:     r.Environments,
 		MinLevel:         r.MinLevel,
@@ -393,6 +406,10 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 		Enabled:          channel.Enabled,
 		NotifyNew:        channel.NotifyNew,
 		NotifyRegression: channel.NotifyRegression,
+		NotifyResolved:   channel.NotifyResolved,
+		NotifyIgnored:    channel.NotifyIgnored,
+		NotifyUnresolved: channel.NotifyUnresolved,
+		NotifyRelease:    channel.NotifyRelease,
 		Threshold:        (*notificationThreshold)(channel.Threshold),
 		Environments:     channel.Environments,
 		MinLevel:         channel.MinLevel,

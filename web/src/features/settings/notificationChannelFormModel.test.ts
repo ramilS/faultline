@@ -26,6 +26,10 @@ const stored: NotificationChannel = {
   enabled: true,
   notify_new: true,
   notify_regression: false,
+  notify_resolved: true,
+  notify_ignored: false,
+  notify_unresolved: false,
+  notify_release: true,
   threshold: null,
   environments: ["production", "staging"],
   min_level: "warning",
@@ -54,6 +58,10 @@ test("editing starts from the stored channel with a blank secret", () => {
     enabled: true,
     notifyNew: true,
     notifyRegression: false,
+    notifyResolved: true,
+    notifyIgnored: false,
+    notifyUnresolved: false,
+    notifyRelease: true,
     notifyThreshold: false,
     thresholdCount: "100",
     thresholdWindowMinutes: "10",
@@ -137,6 +145,10 @@ test("toChannelInput trims and maps every field to its wire name", () => {
     enabled: true,
     notify_new: true,
     notify_regression: true,
+    notify_resolved: false,
+    notify_ignored: false,
+    notify_unresolved: false,
+    notify_release: false,
     threshold: null,
     environments: ["prod"],
     min_level: "error",
@@ -164,9 +176,16 @@ test("toChannelInput sends the threshold only while it is on", () => {
 
 test("describeTriggers lists every trigger, the threshold in words", () => {
   const cases: ReadonlyArray<[Partial<NotificationChannel>, string]> = [
-    [{ notify_new: true, notify_regression: true }, "New issues and regressions"],
-    [{ notify_new: true, notify_regression: true, threshold: { count: 100, window_minutes: 10 } }, "New issues, regressions and 100 events in 10 minutes"],
-    [{ notify_new: false, notify_regression: false, threshold: { count: 1, window_minutes: 1 } }, "1 event in 1 minute"]
+    [{ notify_new: true, notify_regression: true, notify_resolved: false, notify_release: false }, "New issues and regressions"],
+    [
+      { notify_new: false, notify_regression: false, notify_resolved: true, notify_ignored: true, notify_unresolved: true, notify_release: true },
+      "Resolves, ignores, reopens and new releases"
+    ],
+    [
+      { notify_new: true, notify_regression: true, notify_resolved: false, notify_release: false, threshold: { count: 100, window_minutes: 10 } },
+      "New issues, regressions and 100 events in 10 minutes"
+    ],
+    [{ notify_new: false, notify_regression: false, notify_resolved: false, notify_release: false, threshold: { count: 1, window_minutes: 1 } }, "1 event in 1 minute"]
   ];
   for (const [changes, want] of cases) {
     assert.equal(describeTriggers({ ...stored, ...changes }), want);

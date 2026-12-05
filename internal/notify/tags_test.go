@@ -64,3 +64,21 @@ func TestNormalizeTagFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestPayloadTagsReadsBothShapesSentryAccepts(t *testing.T) {
+	cases := map[string]struct {
+		raw  string
+		want map[string]string
+	}{
+		"object":           {`{"customer":"acme","shard":7,"beta":true,"nested":{"x":1},"":"blank"}`, map[string]string{"customer": "acme", "shard": "7", "beta": "true"}},
+		"pairs":            {`[["customer","acme"],["shard",7],["broken"],["nested",{"x":1}]]`, map[string]string{"customer": "acme", "shard": "7"}},
+		"absent":           {``, map[string]string{}},
+		"neither shape":    {`"customer"`, map[string]string{}},
+		"null tags member": {`null`, map[string]string{}},
+	}
+	for name, tc := range cases {
+		if got := PayloadTags([]byte(tc.raw)); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: PayloadTags = %v, want %v", name, got, tc.want)
+		}
+	}
+}

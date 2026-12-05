@@ -75,7 +75,7 @@ func TestWebhookBodyWireShape(t *testing.T) {
 		`"project":{"slug":"shop","name":"Shop"},` +
 		`"issue":{"id":7,"title":"bu4: boom","culprit":"a.b.c","display_title":"SourceException: boom","display_culprit":"Source.open (Source.kt)",` +
 		`"level":"error","url":"https://faultline.example/shop/issues/7"},` +
-		`"environment":"production","event_id":"0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11","threshold":null}`
+		`"environment":"production","event_id":"0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11","threshold":null,"release":null}`
 	if string(body) != want {
 		t.Fatalf("body =\n%s\nwant\n%s", body, want)
 	}
@@ -168,6 +168,10 @@ func TestEveryTriggerHasItsOwnWording(t *testing.T) {
 		{TriggerEscalation, "📈 Ignored issue is back", "issue.escalation"},
 		{TriggerThreshold, "🔥 Frequent issue", "issue.threshold"},
 		{TriggerTest, "🧪 Test notification", "issue.test"},
+		{TriggerResolved, "✅ Resolved", "issue.resolved"},
+		{TriggerIgnored, "🔕 Ignored", "issue.ignored"},
+		{TriggerUnresolved, "↩️ Unresolved", "issue.unresolved"},
+		{TriggerRelease, "🚀 New release", "release.new"},
 		{Trigger("unknown"), "❔ Issue", "issue.unknown"},
 	}
 	for _, tc := range cases {
@@ -187,5 +191,20 @@ func TestTelegramTextNamesWhoAssignedTheIssue(t *testing.T) {
 	text := TelegramText(Notification{Trigger: TriggerAssigned, ProjectName: "Shop", Title: "boom", Level: "error", AssignedBy: "Ann <admin>"})
 	if !strings.Contains(text, "👤 Assigned to you") || !strings.Contains(text, "<b>Assigned by:</b> Ann &lt;admin&gt;") {
 		t.Fatalf("text = %q", text)
+	}
+}
+
+func TestANewReleaseNamesItsReleaseEverywhere(t *testing.T) {
+	n := Notification{Trigger: TriggerRelease, ProjectSlug: "shop", ProjectName: "Shop", IssueID: 7, Title: "boom", Level: "error", Release: "shop@2.4.0 <rc>"}
+
+	if text := TelegramText(n); !strings.Contains(text, "<b>Release:</b> <code>shop@2.4.0 &lt;rc&gt;</code>") {
+		t.Fatalf("TelegramText = %q", text)
+	}
+	body, err := WebhookBody(n, 1, time.Unix(0, 0))
+	if err != nil || !strings.Contains(string(body), `"event":"release.new"`) || !strings.Contains(string(body), `"release":"shop@2.4.0 \u003crc\u003e"`) {
+		t.Fatalf("WebhookBody = %s, %v", body, err)
+	}
+	if rendered, err := RenderBodyTemplate(`{{.Event}} {{.Release}}`, n, 1, time.Unix(0, 0)); err != nil || string(rendered) != "release.new shop@2.4.0 <rc>" {
+		t.Fatalf("RenderBodyTemplate = %q, %v", rendered, err)
 	}
 }

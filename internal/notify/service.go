@@ -190,8 +190,8 @@ func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (Chann
 	if input.Name == "" || utf8.RuneCountInString(input.Name) > maxNameRunes {
 		return ChannelInput{}, invalid(fmt.Sprintf("name must be 1 to %d characters", maxNameRunes))
 	}
-	if !input.NotifyNew && !input.NotifyRegression && input.Threshold == nil {
-		return ChannelInput{}, invalid("choose at least one of new issues, regressions and a frequency threshold")
+	if !input.wantsAnything() {
+		return ChannelInput{}, invalid("choose at least one of new issues, regressions, a frequency threshold, status changes and new releases")
 	}
 	if err := validateThreshold(input.Threshold); err != nil {
 		return ChannelInput{}, err

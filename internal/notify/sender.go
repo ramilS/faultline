@@ -197,17 +197,20 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 	return &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfter}
 }
 
-// issueKeyboard returns the buttons for a message about an open issue, or
-// nil when the channel has none or the message is about no issue.
+// issueKeyboard returns the buttons for a message about an issue: Resolve
+// and Ignore for one that is open, Unresolve for one just resolved or
+// ignored. A test message, a new release and a channel without buttons get
+// none.
 func (s *Sender) issueKeyboard(destination Destination, n Notification) *InlineKeyboard {
-	if !destination.TelegramButtons || s.buttons == nil || n.IssueID <= 0 || n.Trigger == TriggerTest {
+	if !destination.TelegramButtons || s.buttons == nil || n.IssueID <= 0 || n.Trigger == TriggerTest || n.Trigger == TriggerRelease {
 		return nil
 	}
 	botID, ok := BotID(destination.Secret)
 	if !ok {
 		return nil
 	}
-	keyboard := s.buttons.IssueKeyboard(botID, n.IssueID, true)
+	open := n.Trigger != TriggerResolved && n.Trigger != TriggerIgnored
+	keyboard := s.buttons.IssueKeyboard(botID, n.IssueID, open)
 	return &keyboard
 }
 

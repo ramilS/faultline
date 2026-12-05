@@ -387,6 +387,19 @@ Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.
 
+A channel can also be told when someone resolves, ignores or reopens an issue
+(from the dashboard, an MCP client or a Telegram button alike; setting the status
+an issue already has sends nothing), and when a project receives the first event
+of a new release. Each is chosen per channel, off by default. A status change
+respects the minimum level, and its environment and tag filters are judged on the
+issue's latest event, which the message links to. A new release ignores the
+minimum level; its filters are judged on the events of that release in the batch
+that brought its first one, and the message names the release and links to that
+event's issue. A release that exists before any event, as one a source map upload
+creates does, is announced on its first event; releases that existed before the
+upgrade are not announced. Telegram buttons under a resolve or ignore message
+offer *Unresolve*.
+
 A channel can also require tags: with `customer = acme-*` it is notified only
 when the event that triggered the notification has a `customer` tag starting
 with `acme-` (`*` stands for any text; with several filters, every one must
@@ -507,12 +520,15 @@ A webhook receives `POST` with a JSON body:
   "issue": { "id": 7, "title": "TypeError: x is undefined", "culprit": "app.js", "level": "error", "url": "https://faultline.example.com/shop/issues/7?environment=production&event=0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11" },
   "environment": "production",
   "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
-  "threshold": null
+  "threshold": null,
+  "release": null
 }
 ```
 
 `event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
-is back) or `issue.threshold`, also sent as the `X-Faultline-Event` header;
+is back), `issue.threshold`, `issue.resolved`, `issue.ignored`,
+`issue.unresolved` or `release.new`, also sent as the `X-Faultline-Event` header;
+`release` names the release of a `release.new` event and is `null` otherwise;
 `issue.url` is `null` without a public URL. An `issue.threshold` delivery
 carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
 its `event_id` is the newest event of the batch that reached it, and
@@ -534,8 +550,9 @@ and the connection headers cannot be set. A `Content-Type` header replaces
 and is checked when the channel is saved: it must render for a sample issue,
 and, while the body is sent as JSON, render valid JSON. It can read:
 
-- `.Event` (`issue.new`, …), `.Trigger` (`new`, `regression`, `escalation`,
-  `threshold`, `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
+- `.Event` (`issue.new`, …, `release.new`), `.Trigger` (`new`, `regression`,
+  `escalation`, `threshold`, `resolved`, `ignored`, `unresolved`, `release`,
+  `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
   (RFC 3339);
 - `.Project.Slug`, `.Project.Name`, `.Project.Emoji`;
 - `.Issue.ID`, `.Issue.Title`, `.Issue.Culprit`, `.Issue.Level`, `.Issue.URL`
@@ -543,6 +560,7 @@ and, while the body is sent as JSON, render valid JSON. It can read:
 - `.Environment`, `.EventID` (either may be empty);
 - `.Threshold.Count`, `.Threshold.WindowMinutes` (zero unless the event is
   `issue.threshold`);
+- `.Release` (empty unless the event is `release.new`);
 - `.Text`, the whole message as plain text, as ntfy shows it.
 
 `{{json .Issue.Title}}` writes a value as JSON, quotes included, so issue text
