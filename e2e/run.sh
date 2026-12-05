@@ -258,50 +258,82 @@ echo "==> Installing e2e npm dependencies"
 # exited 0). This check is optional: skip it visibly rather than failing the
 # whole E2E over a binary this repository does not vendor.
 SENTRY_CLI_BIN="$SCRIPT_DIR/node_modules/.bin/sentry-cli"
-if [[ ! -x "$SENTRY_CLI_BIN" ]]; then
-  echo "==> sentry-cli binary not found at $SENTRY_CLI_BIN; skipping the real sentry-cli source map upload check"
-else
-  echo "==> Running the real sentry-cli source map upload"
-  SOURCEMAP_DIR="$BUILD_DIR/dist"
-  mkdir -p "$SOURCEMAP_DIR"
-  cat > "$SOURCEMAP_DIR/app.js" <<'JS'
-export function boom() { throw new Error("e2e sourcemap probe"); }
+LEGACY_SENTRY_CLI_BIN="$SCRIPT_DIR/legacy/node_modules/.bin/sentry-cli"
+# sentry 4.x replaces sentry-cli: the binary is `sentry`, the commands are
+# singular, and org and project come from the environment instead of flags.
+# It is plain JavaScript with no postinstall download, so it is never skipped.
+SENTRY_BIN="$SCRIPT_DIR/node_modules/.bin/sentry"
+MAPPING_FILE="$REPO_ROOT/internal/sentrycli/testdata/proguard/mapping.txt"
+
+# sentry-cli's `sourcemaps upload` does not inject debug ids itself — that is
+# the bundler plugins' job at build time, not this CLI subcommand's. Without
+# the inject step the manifest carries no per-file debug-id header at all and
+# the debug-id assertion below can never pass.
+sentry_cli_upload_sourcemaps() {
+  local cli="$1" dir="$2" release="$3"
+  "$cli" sourcemaps inject "$dir"
+  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
+    "$cli" sourcemaps upload --org e2e --project "$FAULTLINE_E2E_PROJECT_SLUG" --release "$release" "$dir"
+}
+
+sentry_upload_sourcemaps() {
+  local cli="$1" dir="$2" release="$3"
+  "$cli" sourcemap inject "$dir"
+  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
+    SENTRY_ORG=e2e SENTRY_PROJECT="$FAULTLINE_E2E_PROJECT_SLUG" \
+    "$cli" sourcemap upload "$dir" --release "$release"
+}
+
+# The arguments io.sentry.jvm.gradle passes for a JVM project; 2.28.0 is the
+# sentry-cli its 4.3.0 release bundles, and the 2.x line uploads through the
+# legacy files/dsyms route rather than chunk upload.
+sentry_cli_upload_proguard() {
+  local cli="$1" uuid="$2"
+  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
+    "$cli" upload-proguard --uuid "$uuid" "$MAPPING_FILE" --org e2e --project "$FAULTLINE_E2E_PROJECT_SLUG"
+}
+
+sentry_upload_proguard() {
+  local cli="$1" uuid="$2"
+  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
+    SENTRY_ORG=e2e SENTRY_PROJECT="$FAULTLINE_E2E_PROJECT_SLUG" \
+    "$cli" proguard upload "$MAPPING_FILE" --uuid "$uuid"
+}
+
+# Each CLI uploads its own bundle under its own release, and the assertions
+# read only that release's rows, so one CLI's upload cannot satisfy another's.
+check_sourcemap_upload() {
+  local cli="$1" upload="$2" version release dir debug_refs path_refs generated_path
+  version="$("$cli" --version)"
+  release="e2e@$(new_nonce)"
+  dir="$(mktemp -d "$BUILD_DIR/dist.XXXXXX")"
+  echo "==> Running $version source map upload"
+  cat > "$dir/app.js" <<JS
+export function boom() { throw new Error("e2e sourcemap probe $release"); }
+//# sourceMappingURL=app.js.map
 JS
-  cat > "$SOURCEMAP_DIR/app.js.map" <<'MAP'
-{"version":3,"file":"app.js","sources":["app.ts"],"sourcesContent":["export function boom(){ throw new Error('e2e sourcemap probe') }\n"],"names":["boom"],"mappings":"AAAA,SAASA"}
+  cat > "$dir/app.js.map" <<MAP
+{"version":3,"file":"app.js","sources":["app.ts"],"sourcesContent":["export function boom(){ throw new Error('e2e sourcemap probe $release') }\n"],"names":["boom"],"mappings":"AAAA,SAASA"}
 MAP
+  "$upload" "$cli" "$dir" "$release"
 
-  # sentry-cli's `sourcemaps upload` does not inject debug ids itself — that is
-  # the bundler plugins' job at build time, not this CLI subcommand's. Without
-  # this step the manifest carries no per-file debug-id header at all and the
-  # debug_refs assertion below can never pass.
-  "$SENTRY_CLI_BIN" sourcemaps inject "$SOURCEMAP_DIR"
-
-  SENTRY_URL="$FAULTLINE_E2E_URL" \
-    SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
-    "$SENTRY_CLI_BIN" sourcemaps upload \
-      --org e2e --project "$FAULTLINE_E2E_PROJECT_SLUG" \
-      --release 'e2e@1.0.0' "$SOURCEMAP_DIR"
-
-  echo "==> Asserting the bundle landed under both addresses"
-  docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline <<'SQL' > "$BUILD_DIR/refs.txt"
-SELECT count(*) FILTER (WHERE debug_id IS NOT NULL),
-       count(*) FILTER (WHERE debug_id IS NULL),
-       count(DISTINCT blob_id),
-       coalesce(max(generated_path), '')
-FROM source_map_refs;
+  IFS='|' read -r debug_refs path_refs generated_path < <(
+    docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
+      -v release="$release" <<'SQL'
+SELECT (SELECT count(*) FROM source_map_refs d WHERE d.debug_id IS NOT NULL AND d.blob_id = p.blob_id),
+       count(*) OVER (),
+       p.generated_path
+FROM source_map_refs p JOIN releases r ON r.id = p.release_id
+WHERE p.debug_id IS NULL AND r.version = :'release'
+LIMIT 1;
 SQL
-  IFS='|' read -r debug_refs path_refs blobs generated_path < "$BUILD_DIR/refs.txt"
+  )
+  if [[ -z "$path_refs" ]]; then
+    echo "$version stored no release+path ref under $release; the --release branch of assemble is broken" >&2
+    exit 1
+  fi
   if [[ "$debug_refs" -lt 1 ]]; then
-    echo "no debug-id refs stored; sentry-cli upload did not land" >&2
-    exit 1
-  fi
-  if [[ "$path_refs" -lt 1 ]]; then
-    echo "no release+path refs stored; the --release branch of assemble is broken" >&2
-    exit 1
-  fi
-  if [[ "$blobs" -ne 1 ]]; then
-    echo "stored $blobs blobs for one map; both refs must share one blob" >&2
+    echo "$version stored no debug-id ref on the blob of its release+path ref; both must address one stored copy" >&2
     exit 1
   fi
   # The release+path ref is addressed by what a browser stack frame names —
@@ -309,44 +341,40 @@ SQL
   # a row the resolver can never look up, and every count above still passes
   # with one stored there.
   if [[ "$generated_path" != "/app.js" ]]; then
-    echo "release+path ref stored at '$generated_path'; the resolver looks up /app.js" >&2
+    echo "$version stored its release+path ref at '$generated_path'; the resolver looks up /app.js" >&2
     exit 1
   fi
-  echo "==> sentry-cli upload stored $debug_refs debug-id and $path_refs release+path refs on 1 blob at $generated_path"
-fi
+  echo "==> $version stored $debug_refs debug-id and $path_refs release+path refs on 1 blob at $generated_path"
+}
 
-MAPPING_FILE="$REPO_ROOT/internal/sentrycli/testdata/proguard/mapping.txt"
-
-# The arguments io.sentry.jvm.gradle passes for a JVM project; 2.28.0 is the
-# sentry-cli its 4.3.0 release bundles, and the 2.x line uploads through the
-# legacy files/dsyms route rather than chunk upload.
-upload_proguard_with() {
-  local cli="$1" version uuid stored
-  if [[ ! -x "$cli" ]]; then
-    echo "==> sentry-cli binary not found at $cli; skipping its upload-proguard check"
-    return
-  fi
+check_proguard_upload() {
+  local cli="$1" upload="$2" version uuid stored
   version="$("$cli" --version)"
   uuid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
-  echo "==> Running $version upload-proguard"
-  SENTRY_URL="$FAULTLINE_E2E_URL" \
-    SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
-    "$cli" upload-proguard --uuid "$uuid" "$MAPPING_FILE" \
-      --org e2e --project "$FAULTLINE_E2E_PROJECT_SLUG"
+  echo "==> Running $version ProGuard upload"
+  "$upload" "$cli" "$uuid"
   stored="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
     -v project_id="$PROJECT_ID" -v uuid="$uuid" <<'SQL'
 SELECT count(*) FROM proguard_mappings WHERE project_id = :'project_id'::bigint AND mapping_uuid = :'uuid'::uuid;
 SQL
 )"
   if [[ "$stored" != "1" ]]; then
-    echo "$version upload-proguard stored no mapping under $uuid" >&2
+    echo "$version ProGuard upload stored no mapping under $uuid" >&2
     exit 1
   fi
   echo "==> $version stored the mapping under $uuid"
 }
 
-upload_proguard_with "$SENTRY_CLI_BIN"
-upload_proguard_with "$SCRIPT_DIR/legacy/node_modules/.bin/sentry-cli"
+check_sourcemap_upload "$SENTRY_BIN" sentry_upload_sourcemaps
+check_proguard_upload "$SENTRY_BIN" sentry_upload_proguard
+for cli in "$SENTRY_CLI_BIN" "$LEGACY_SENTRY_CLI_BIN"; do
+  if [[ ! -x "$cli" ]]; then
+    echo "==> sentry-cli binary not found at $cli; skipping its checks"
+    continue
+  fi
+  check_sourcemap_upload "$cli" sentry_cli_upload_sourcemaps
+  check_proguard_upload "$cli" sentry_cli_upload_proguard
+done
 
 LEGACY_NODE_MAJOR="$(node -p "require('$SCRIPT_DIR/legacy/package.json').devDependencies['@sentry/node'].split('.')[0]")"
 LEGACY_PYTHON_MAJOR="$(sed -nE 's/^sentry-sdk==([0-9]+)\..*/\1/p' "$SCRIPT_DIR/legacy/requirements.txt")"

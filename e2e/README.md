@@ -26,9 +26,12 @@ purpose; move a version there by hand when a new major lands in `e2e/`. Each
 run asserts the major it loaded, so a resolution mistake cannot test the same
 SDK twice.
 
-`upload-proguard` runs with both `sentry-cli` 2.58.6 and 2.28.0, the CLI the
-`io.sentry.jvm.gradle` 4.3.0 plugin bundles, with the arguments that plugin
-passes, and asserts the mapping is stored under the UUID it sent.
+The source map and ProGuard uploads run with three CLIs: `sentry` 4.2.0, the
+rewrite that replaced `sentry-cli` (binary `sentry`, singular commands, org and
+project from the environment); `sentry-cli` 2.58.6; and `sentry-cli` 2.28.0,
+the CLI the `io.sentry.jvm.gradle` 4.3.0 plugin bundles, with the arguments
+that plugin passes. Each asserts the mapping is stored under the UUID it sent
+and its source map under its own release.
 
 Both send a real nested exception (an outer error wrapping an inner cause)
 through a real call stack. The harness asserts on the resulting issue's
@@ -90,25 +93,27 @@ populated from `e2e/requirements.txt` by `run.sh`). Delivers over the
 
 ### The real `sentry-cli` check (inline in `run.sh`)
 
-`@sentry/cli` is pinned to `2.58.6` in `e2e/package.json` — the exact version
+`sentry` is pinned to `4.2.0` and `@sentry/cli` to `2.58.6` in
+`e2e/package.json`; the latter is the exact version
 `internal/sentrycli/testdata/VERSION` records, not a caret range. A caret
 range would let the CLI drift to a newer protocol silently; pinning makes
 that drift a loud, explicit failure here instead, which is the entire point
 of running a real binary rather than a fixture.
 
-The check itself, run by `run.sh` before the SDK checks:
+The check itself, run by `run.sh` for each CLI before the SDK checks:
 
 1. Writes a throwaway `app.js` / `app.js.map` pair to a scratch directory.
-2. Runs `sentry-cli sourcemaps inject` on that directory. `sourcemaps
+2. Runs `sourcemaps inject` (`sourcemap inject` in `sentry` 4.x) on that
+   directory. `sourcemaps
    upload` does not inject debug ids itself — the `@sentry/*` bundler
    plugins inject at build time, before ever calling `upload` — so without
    this step the manifest carries no debug-id header and the assertion below
    can never pass.
-3. Runs `sentry-cli sourcemaps upload`, authenticated with the seeded
+3. Runs the upload under a release of its own, authenticated with the seeded
    artifact bearer token, against the running Faultline.
 4. Asserts on the **shape of the stored rows**, not merely a 200: it queries
-   `source_map_refs` directly via SQL for a debug-id ref, a release+path ref,
-   and confirms both point at the same `blob_id` — proving the one file the
+   `source_map_refs` directly via SQL for that release's release+path ref and
+   a debug-id ref, and confirms both point at the same `blob_id` — proving the one file the
    CLI uploaded was addressed both ways from a single stored copy. It also
    asserts the release+path ref's `generated_path` is `/app.js`, the minified
    file a browser stack frame names, which is the address the resolver in
@@ -116,7 +121,8 @@ The check itself, run by `run.sh` before the SDK checks:
    happily with the ref stored at the map's own `/app.js.map`, where nothing
    can ever reach it.
 
-`sentry-cli`'s own binary is fetched by its npm postinstall script; if that
+`sentry` 4.x is plain JavaScript and always runs. `sentry-cli`'s own binary is
+fetched by its npm postinstall script; if that
 download is unavailable (a restricted network), the check logs that it is
 skipping and the rest of the harness still runs — a missing optional binary
 is not a harness failure.
