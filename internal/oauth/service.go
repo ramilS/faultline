@@ -10,10 +10,9 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
-
-	"github.com/ramilS/faultline/internal/auth"
 )
 
 const (
@@ -89,6 +88,12 @@ type Consent struct {
 	RedirectHost        string
 	RedirectHostDiffers bool
 	LoopbackRedirect    bool
+	RequestedWrite      bool
+}
+
+type Decision struct {
+	Approve bool
+	Write   bool
 }
 
 type authorization struct {
@@ -98,6 +103,7 @@ type authorization struct {
 	state       string
 	challenge   string
 	resource    string
+	requested   []string
 }
 
 func (s *Service) StartRequest(ctx context.Context, rawQuery string) (string, error) {
@@ -145,6 +151,7 @@ func consentFor(validated authorization) Consent {
 		Verified:         validated.client.Kind == ClientKindMetadataDocument,
 		RedirectHost:     validated.redirect.Hostname(),
 		LoopbackRedirect: isLoopbackRedirect(validated.redirect),
+		RequestedWrite:   slices.Contains(validated.requested, ScopeWrite),
 	}
 	if consent.Verified {
 		consent.ClientHost = ClientHost(validated.client)
@@ -153,7 +160,7 @@ func consentFor(validated authorization) Consent {
 	return consent
 }
 
-func (s *Service) Decide(ctx context.Context, userID int64, requestID string, approve bool) (string, *Refusal, error) {
+func (s *Service) Decide(ctx context.Context, userID int64, requestID string, decision Decision) (string, *Refusal, error) {
 	request, err := s.repository.ConsumeRequest(ctx, sha256.Sum256([]byte(requestID)), userID, s.now())
 	if errors.Is(err, ErrNotFound) {
 		return "", nil, ErrRequestNotFound
@@ -171,7 +178,7 @@ func (s *Service) Decide(ctx context.Context, userID int64, requestID string, ap
 		}
 		return "", refusal, nil
 	}
-	if !approve {
+	if !decision.Approve {
 		return s.errorRedirect(validated.redirect, validated.state, "access_denied", "the user denied access"), nil, nil
 	}
 	raw, err := s.randomPart()
@@ -185,7 +192,7 @@ func (s *Service) Decide(ctx context.Context, userID int64, requestID string, ap
 		RedirectURI:   validated.redirectURI,
 		CodeChallenge: validated.challenge,
 		Resource:      validated.resource,
-		Scope:         ScopeRead,
+		Scope:         GrantScope(decision.Write),
 		ExpiresAt:     s.now().Add(codeLifetime).UTC(),
 	}); err != nil {
 		return "", nil, fmt.Errorf("store authorization code: %w", err)
@@ -233,7 +240,15 @@ func (s *Service) validateAuthorization(ctx context.Context, rawQuery string) (a
 	if resource != s.resource {
 		return refuse("invalid_target", "the only resource is "+s.resource)
 	}
-	return authorization{client: client, redirectURI: redirectURI, redirect: redirect, state: state, challenge: challenge, resource: resource}, nil, nil
+	return authorization{
+		client:      client,
+		redirectURI: redirectURI,
+		redirect:    redirect,
+		state:       state,
+		challenge:   challenge,
+		resource:    resource,
+		requested:   strings.Fields(values.Get("scope")),
+	}, nil, nil
 }
 
 func parseQuery(rawQuery string) (url.Values, bool) {
@@ -352,7 +367,7 @@ func (s *Service) ExchangeCode(ctx context.Context, exchange CodeExchange) (Toke
 		!verifierMatches(exchange.CodeVerifier, code.CodeChallenge) || !record.User.IsActive() {
 		return TokenPair{}, ErrInvalidGrant
 	}
-	tokens, pair, err := s.newTokens()
+	tokens, pair, err := s.newTokens(code.Scope)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -419,7 +434,7 @@ func (s *Service) Refresh(ctx context.Context, exchange RefreshExchange) (TokenP
 	if !spent {
 		return TokenPair{}, s.revokeReplayed(ctx, record.Grant.ID)
 	}
-	tokens, pair, err := s.newTokens()
+	tokens, pair, err := s.newTokens(record.Grant.Scope)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -439,19 +454,19 @@ func (s *Service) revokeReplayed(ctx context.Context, grantID int64) error {
 	return ErrInvalidGrant
 }
 
-func (s *Service) Authenticate(ctx context.Context, raw string) (auth.User, error) {
+func (s *Service) Authenticate(ctx context.Context, raw string) (Access, error) {
 	record, err := s.findToken(ctx, raw, accessTokenMarker, TokenKindAccess)
 	if err != nil {
-		return auth.User{}, err
+		return Access{}, err
 	}
 	if !s.now().Before(record.Token.ExpiresAt) || record.Grant.RevokedAt != nil ||
 		record.Grant.Resource != s.resource || !record.User.IsActive() {
-		return auth.User{}, ErrUnauthorized
+		return Access{}, ErrUnauthorized
 	}
 	if err := s.repository.TouchGrant(ctx, record.Grant.ID); err != nil {
-		return auth.User{}, fmt.Errorf("touch grant: %w", err)
+		return Access{}, fmt.Errorf("touch grant: %w", err)
 	}
-	return record.User, nil
+	return Access{User: record.User, Scope: record.Grant.Scope}, nil
 }
 
 func IsAccessToken(raw string) bool {
@@ -477,7 +492,7 @@ func (s *Service) findToken(ctx context.Context, raw, marker string, kind TokenK
 	return record, nil
 }
 
-func (s *Service) newTokens() ([]Token, TokenPair, error) {
+func (s *Service) newTokens(scope string) ([]Token, TokenPair, error) {
 	now := s.now().UTC()
 	access, accessRaw, err := s.newToken(accessTokenMarker, TokenKindAccess, now.Add(accessTokenLifetime))
 	if err != nil {
@@ -491,7 +506,7 @@ func (s *Service) newTokens() ([]Token, TokenPair, error) {
 		AccessToken:  accessRaw,
 		RefreshToken: refreshRaw,
 		ExpiresIn:    accessTokenLifetime,
-		Scope:        ScopeRead,
+		Scope:        scope,
 	}, nil
 }
 

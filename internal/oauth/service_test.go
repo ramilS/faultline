@@ -80,7 +80,7 @@ func (h *harness) start(t *testing.T, query string) string {
 
 func (h *harness) approve(t *testing.T, query string) *url.URL {
 	t.Helper()
-	redirect, refusal, err := h.service.Decide(t.Context(), testUserID, h.start(t, query), true)
+	redirect, refusal, err := h.service.Decide(t.Context(), testUserID, h.start(t, query), Decision{Approve: true})
 	if err != nil || refusal != nil {
 		t.Fatalf("Decide = %q, %+v, %v", redirect, refusal, err)
 	}
@@ -214,7 +214,7 @@ func TestRequestIsBoundToTheFirstUserWhoOpensIt(t *testing.T) {
 	if _, _, err := h.service.Describe(t.Context(), testUserID+1, rid); !errors.Is(err, ErrRequestNotFound) {
 		t.Fatalf("Describe by another user = %v, want ErrRequestNotFound", err)
 	}
-	if _, _, err := h.service.Decide(t.Context(), testUserID+1, rid, true); !errors.Is(err, ErrRequestNotFound) {
+	if _, _, err := h.service.Decide(t.Context(), testUserID+1, rid, Decision{Approve: true}); !errors.Is(err, ErrRequestNotFound) {
 		t.Fatalf("Decide by another user = %v, want ErrRequestNotFound", err)
 	}
 	h.now = h.now.Add(requestLifetime)
@@ -227,7 +227,7 @@ func TestDenyRedirectsWithAccessDenied(t *testing.T) {
 	h := newHarness(t)
 	client := h.register(t, "http://127.0.0.1/callback")
 	rid := h.start(t, authorizeQuery(client.ClientID, loopbackRedir, nil))
-	redirect, refusal, err := h.service.Decide(t.Context(), testUserID, rid, false)
+	redirect, refusal, err := h.service.Decide(t.Context(), testUserID, rid, Decision{})
 	if err != nil || refusal != nil {
 		t.Fatalf("Decide(deny) = %+v, %v", refusal, err)
 	}
@@ -238,7 +238,7 @@ func TestDenyRedirectsWithAccessDenied(t *testing.T) {
 	if len(h.repository.codes) != 0 {
 		t.Fatal("a denial issued a code")
 	}
-	if _, _, err := h.service.Decide(t.Context(), testUserID, rid, true); !errors.Is(err, ErrRequestNotFound) {
+	if _, _, err := h.service.Decide(t.Context(), testUserID, rid, Decision{Approve: true}); !errors.Is(err, ErrRequestNotFound) {
 		t.Fatalf("a decided request can be decided again: %v", err)
 	}
 }
@@ -260,9 +260,9 @@ func TestCodeFlowIssuesReadOnlyTokens(t *testing.T) {
 	if h.repository.grants[0].Scope != ScopeRead || h.repository.grants[0].Resource != testIssuer+"/mcp" {
 		t.Fatalf("grant = %+v", h.repository.grants[0])
 	}
-	user, err := h.service.Authenticate(t.Context(), pair.AccessToken)
-	if err != nil || user.ID != testUserID {
-		t.Fatalf("Authenticate = %+v, %v", user, err)
+	access, err := h.service.Authenticate(t.Context(), pair.AccessToken)
+	if err != nil || access.User.ID != testUserID || access.CanWrite() {
+		t.Fatalf("Authenticate = %+v, %v", access, err)
 	}
 	if _, err := h.service.Authenticate(t.Context(), pair.RefreshToken); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("a refresh token authenticated at /mcp: %v", err)
@@ -517,5 +517,51 @@ func TestDynamicClientIsMarkedUnverified(t *testing.T) {
 	}
 	if consent.Verified || consent.ClientHost != "" || consent.ClientName != "Test client" || !consent.LoopbackRedirect || consent.RedirectHost != "127.0.0.1" {
 		t.Fatalf("consent = %+v", consent)
+	}
+}
+
+func TestWriteScopeFollowsTheUsersChoice(t *testing.T) {
+	cases := []struct {
+		name            string
+		requested       string
+		write           bool
+		wantRequested   bool
+		wantScope       string
+		wantWriteAccess bool
+	}{
+		{name: "client asks for write, user grants it", requested: "mcp:read mcp:write", write: true, wantRequested: true, wantScope: "mcp:read mcp:write", wantWriteAccess: true},
+		{name: "client asks for write, user keeps read", requested: "mcp:read mcp:write", write: false, wantRequested: true, wantScope: "mcp:read"},
+		{name: "client asks for read, user grants write", requested: "mcp:read", write: true, wantScope: "mcp:read mcp:write", wantWriteAccess: true},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			h := newHarness(t)
+			client := h.register(t, "http://127.0.0.1/callback")
+			query := authorizeQuery(client.ClientID, loopbackRedir, map[string]string{"scope": testCase.requested})
+			consent, refusal, err := h.service.Describe(t.Context(), testUserID, h.start(t, query))
+			if err != nil || refusal != nil || consent.RequestedWrite != testCase.wantRequested {
+				t.Fatalf("Describe = %+v, %+v, %v", consent, refusal, err)
+			}
+			redirectURL, refusal, err := h.service.Decide(t.Context(), testUserID, h.start(t, query), Decision{Approve: true, Write: testCase.write})
+			if err != nil || refusal != nil {
+				t.Fatalf("Decide = %q, %+v, %v", redirectURL, refusal, err)
+			}
+			redirect, err := url.Parse(redirectURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pair, err := h.service.ExchangeCode(t.Context(), CodeExchange{Code: redirect.Query().Get("code"), ClientID: client.ClientID, CodeVerifier: testVerifier})
+			if err != nil || pair.Scope != testCase.wantScope {
+				t.Fatalf("ExchangeCode = %+v, %v", pair, err)
+			}
+			access, err := h.service.Authenticate(t.Context(), pair.AccessToken)
+			if err != nil || access.CanWrite() != testCase.wantWriteAccess {
+				t.Fatalf("Authenticate = %+v, %v", access, err)
+			}
+			refreshed, err := h.service.Refresh(t.Context(), RefreshExchange{RefreshToken: pair.RefreshToken, ClientID: client.ClientID})
+			if err != nil || refreshed.Scope != testCase.wantScope {
+				t.Fatalf("Refresh = %+v, %v", refreshed, err)
+			}
+		})
 	}
 }

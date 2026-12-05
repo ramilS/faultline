@@ -24,6 +24,7 @@ type stubOAuthService struct {
 	registerErr  error
 	authUser     auth.User
 	authErr      error
+	decision     oauth.Decision
 }
 
 func (s *stubOAuthService) Issuer() string   { return "https://faultline.example" }
@@ -34,7 +35,8 @@ func (s *stubOAuthService) StartRequest(context.Context, string) (string, error)
 func (s *stubOAuthService) Describe(context.Context, int64, string) (oauth.Consent, *oauth.Refusal, error) {
 	return oauth.Consent{}, nil, nil
 }
-func (s *stubOAuthService) Decide(context.Context, int64, string, bool) (string, *oauth.Refusal, error) {
+func (s *stubOAuthService) Decide(_ context.Context, _ int64, _ string, decision oauth.Decision) (string, *oauth.Refusal, error) {
+	s.decision = decision
 	return "", nil, nil
 }
 func (s *stubOAuthService) ExchangeCode(_ context.Context, exchange oauth.CodeExchange) (oauth.TokenPair, error) {
@@ -54,8 +56,8 @@ func (s *stubOAuthService) Register(_ context.Context, registration oauth.Regist
 	}
 	return oauth.Client{ClientID: "abc", Kind: oauth.ClientKindDynamic, Name: registration.ClientName, RedirectURIs: registration.RedirectURIs, CreatedAt: time.Unix(1700000000, 0)}, nil
 }
-func (s *stubOAuthService) Authenticate(context.Context, string) (auth.User, error) {
-	return s.authUser, s.authErr
+func (s *stubOAuthService) Authenticate(context.Context, string) (oauth.Access, error) {
+	return oauth.Access{User: s.authUser, Scope: oauth.ScopeRead}, s.authErr
 }
 func (s *stubOAuthService) ListConnectedApps(context.Context, int64) ([]oauth.ConnectedApp, error) {
 	return nil, nil
@@ -69,7 +71,7 @@ func TestAuthorizationServerMetadataDocument(t *testing.T) {
 
 	want := `{"issuer":"https://faultline.example","authorization_endpoint":"https://faultline.example/oauth/authorize",` +
 		`"token_endpoint":"https://faultline.example/oauth/token","registration_endpoint":"https://faultline.example/oauth/register",` +
-		`"scopes_supported":["mcp:read"],"response_types_supported":["code"],"grant_types_supported":["authorization_code","refresh_token"],` +
+		`"scopes_supported":["mcp:read","mcp:write"],"response_types_supported":["code"],"grant_types_supported":["authorization_code","refresh_token"],` +
 		`"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"],` +
 		`"client_id_metadata_document_supported":true,"authorization_response_iss_parameter_supported":true}`
 	if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != want {
@@ -146,7 +148,7 @@ func TestRegisterAlwaysRegistersAPublicClient(t *testing.T) {
 	api.NewOAuthHandler(service, api.Options{}).Register(recorder, request)
 
 	want := `{"client_id":"abc","client_id_issued_at":1700000000,"client_name":"Cursor","redirect_uris":["http://localhost:4000/cb"],` +
-		`"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"scope":"mcp:read"}`
+		`"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"scope":"mcp:read mcp:write"}`
 	if recorder.Code != http.StatusCreated || strings.TrimSpace(recorder.Body.String()) != want {
 		t.Fatalf("register = %d %s", recorder.Code, recorder.Body)
 	}
@@ -185,8 +187,8 @@ func (allowAllScopes) ScopeFor(context.Context, auth.User) (access.Scope, error)
 
 type refusingAPITokens struct{ api.APITokenService }
 
-func (refusingAPITokens) Authenticate(context.Context, string) (auth.User, error) {
-	return auth.User{}, apitoken.ErrUnauthorized
+func (refusingAPITokens) Authenticate(context.Context, string) (apitoken.Access, error) {
+	return apitoken.Access{}, apitoken.ErrUnauthorized
 }
 
 func TestMCPChallengePointsAtTheResourceMetadataWhenOAuthIsOn(t *testing.T) {
@@ -216,6 +218,32 @@ func TestMCPChallengePointsAtTheResourceMetadataWhenOAuthIsOn(t *testing.T) {
 			api.NewMCPHandler(dependencies, api.Options{}).ServeHTTP(recorder, request)
 			if recorder.Code != http.StatusUnauthorized || recorder.Header().Get("WWW-Authenticate") != testCase.wantChallenge {
 				t.Fatalf("mcp = %d, WWW-Authenticate %q, want %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"), testCase.wantChallenge)
+			}
+		})
+	}
+}
+
+func TestDecisionGrantsWriteOnlyWithAnApproval(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		want oauth.Decision
+	}{
+		"approve with write":    {`{"approve":true,"write":true}`, oauth.Decision{Approve: true, Write: true}},
+		"approve without write": {`{"approve":true}`, oauth.Decision{Approve: true}},
+		"deny with write":       {`{"approve":false,"write":true}`, oauth.Decision{}},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			service := &stubOAuthService{}
+			handler := api.NewOAuthHandler(service, api.Options{})
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/oauth/requests/rid/decision", strings.NewReader(testCase.body))
+			request.Header.Set("Content-Type", "application/json")
+			request.SetPathValue("rid", "rid")
+			request = request.WithContext(api.ContextWithUser(request.Context(), auth.User{ID: 3}))
+			recorder := httptest.NewRecorder()
+			handler.Decide(recorder, request)
+			if recorder.Code != http.StatusOK || service.decision != testCase.want {
+				t.Fatalf("Decide(%s) = %d, decision %+v; want %+v", testCase.body, recorder.Code, service.decision, testCase.want)
 			}
 		})
 	}

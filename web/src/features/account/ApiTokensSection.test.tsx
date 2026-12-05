@@ -12,6 +12,13 @@ import { api } from "@/apiClient";
 import { ApiTokensSection } from "./ApiTokensSection";
 import { claudeCodeCommand, vsCodeConfig } from "./mcpConnection";
 
+// Radix Select opens on pointerdown and probes pointer capture and scrolling
+// APIs that jsdom does not implement.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
+
 const listApiTokens = vi.mocked(api.listApiTokens);
 const createApiToken = vi.mocked(api.createApiToken);
 const revokeApiToken = vi.mocked(api.revokeApiToken);
@@ -20,6 +27,7 @@ const laptop: ApiToken = {
   id: 4,
   name: "Claude Code",
   token_prefix: "AbCdEfGhIjKlMnOp",
+  scope: "read",
   created_at: "2026-12-01T10:00:00Z",
   last_used_at: null,
   expires_at: "2099-03-01T10:00:00Z",
@@ -82,11 +90,33 @@ describe("ApiTokensSection", () => {
     expect(screen.getByLabelText("Claude Code command").textContent).toBe(
       `claude mcp add --transport http faultline ${window.location.origin}/mcp --header "Authorization: Bearer fl_pat_secret_value"`
     );
-    expect(createApiToken).toHaveBeenCalledWith("Claude Code", 90);
+    expect(createApiToken).toHaveBeenCalledWith("Claude Code", 90, "read");
 
     fireEvent.click(screen.getByRole("button", { name: "I have stored it" }));
     expect(screen.queryByLabelText("API token")).toBeNull();
     await screen.findByRole("list", { name: "API tokens" });
+  });
+
+  it("creates a read and write token when that access is chosen, and lists each token's access", async () => {
+    const writer: ApiToken = { ...laptop, id: 5, name: "Assistant", scope: "read_write" };
+    listApiTokens.mockResolvedValueOnce([laptop]).mockResolvedValueOnce([laptop, writer]);
+    createApiToken.mockResolvedValue({ token: writer, raw_token: "fl_pat_writer" });
+    render(<ApiTokensSection oauthEnabled={false} />);
+
+    const list = await screen.findByRole("list", { name: "API tokens" });
+    expect(within(list).getByText("Read only")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "New token" }));
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "Assistant" } });
+    fireEvent.pointerDown(screen.getByLabelText("Access"), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("option", { name: "Read and write" }));
+    expect(screen.getByText(/can also resolve, ignore, reopen and assign issues/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+
+    await screen.findByLabelText("API token");
+    expect(createApiToken).toHaveBeenCalledWith("Assistant", 90, "read_write");
+    fireEvent.click(screen.getByRole("button", { name: "I have stored it" }));
+    const [, second] = within(await screen.findByRole("list", { name: "API tokens" })).getAllByRole("listitem");
+    expect(within(second).getByText("Read and write")).toBeDefined();
   });
 
   it("asks for a name instead of creating an unnamed token", async () => {

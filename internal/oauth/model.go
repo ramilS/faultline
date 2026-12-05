@@ -4,12 +4,37 @@ package oauth
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/ramilS/faultline/internal/auth"
 )
 
-const ScopeRead = "mcp:read"
+const (
+	ScopeRead  = "mcp:read"
+	ScopeWrite = "mcp:write"
+)
+
+func GrantScope(write bool) string {
+	if write {
+		return ScopeRead + " " + ScopeWrite
+	}
+	return ScopeRead
+}
+
+func AllowsWrite(scope string) bool {
+	return slices.Contains(strings.Fields(scope), ScopeWrite)
+}
+
+type Access struct {
+	User  auth.User
+	Scope string
+}
+
+func (a Access) CanWrite() bool {
+	return AllowsWrite(a.Scope)
+}
 
 var (
 	ErrNotFound                = errors.New("not found")
@@ -106,6 +131,7 @@ type TokenRecord struct {
 type ConnectedApp struct {
 	GrantID    int64
 	Client     Client
+	Scope      string
 	CreatedAt  time.Time
 	LastUsedAt *time.Time
 }

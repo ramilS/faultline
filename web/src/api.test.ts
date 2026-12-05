@@ -1039,6 +1039,7 @@ test("createApiToken posts the name and returns the one-time raw token", async (
       id: 5,
       name: "cursor",
       token_prefix: "x",
+      scope: "read_write",
       created_at: "2026-12-03T10:00:00Z",
       last_used_at: null,
       expires_at: null,
@@ -1049,12 +1050,24 @@ test("createApiToken posts the name and returns the one-time raw token", async (
   const { fetch, calls } = recordingFetch(jsonResponse(201, created));
   const api = createApi(fetch);
 
-  const result = await api.createApiToken("cursor", 90);
+  const result = await api.createApiToken("cursor", 90, "read_write");
 
   assert.equal(calls[0].url, "/api/v1/auth/tokens");
   assert.equal(calls[0].init.method, "POST");
-  assert.deepEqual(JSON.parse(calls[0].init.body as string), { name: "cursor", expires_in_days: 90 });
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { name: "cursor", expires_in_days: 90, scope: "read_write" });
   assert.equal(result.raw_token, "fl_pat_secret");
+});
+
+test("decideOAuthRequest posts the approval and the write choice to the request's decision path", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { redirect: "https://claude.ai/cb?code=c" }));
+  const api = createApi(fetch);
+
+  const state = await api.decideOAuthRequest("r/1", true, true);
+
+  assert.equal(calls[0].url, "/api/v1/oauth/requests/r%2F1/decision");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { approve: true, write: true });
+  assert.equal(state.redirect, "https://claude.ai/cb?code=c");
 });
 
 test("revokeApiToken posts to the token's revoke path", async () => {

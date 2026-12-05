@@ -309,7 +309,7 @@ func (r *oauthRepository) RevokeUserGrant(ctx context.Context, userID, grantID i
 
 func (r *oauthRepository) ListConnectedApps(ctx context.Context, userID int64, now time.Time) ([]oauth.ConnectedApp, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT g.id, g.created_at, g.last_used_at, `+oauthClientColumns+`
+		SELECT g.id, g.scope, g.created_at, g.last_used_at, `+oauthClientColumns+`
 		FROM oauth_grants AS g
 		JOIN oauth_clients AS c ON c.id = g.client_id
 		WHERE g.user_id = $1 AND g.revoked_at IS NULL
@@ -326,7 +326,7 @@ func (r *oauthRepository) ListConnectedApps(ctx context.Context, userID int64, n
 	apps := make([]oauth.ConnectedApp, 0)
 	for rows.Next() {
 		var app oauth.ConnectedApp
-		targets := append([]any{&app.GrantID, &app.CreatedAt, &app.LastUsedAt}, oauthClientTargets(&app.Client)...)
+		targets := append([]any{&app.GrantID, &app.Scope, &app.CreatedAt, &app.LastUsedAt}, oauthClientTargets(&app.Client)...)
 		if err := rows.Scan(targets...); err != nil {
 			return nil, translateOAuthError("scan connected app", err)
 		}
