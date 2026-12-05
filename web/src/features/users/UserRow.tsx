@@ -11,7 +11,8 @@ interface UserRowProps {
   user: ListedUser;
   /** The signed-in user's own row: no Deactivate or Set-password action. */
   isSelf: boolean;
-  onSetPasswordRequested: (user: ManagedUser) => void;
+  /** Omitted when members cannot have a password (members sign in only with SSO). */
+  onSetPasswordRequested?: (user: ManagedUser) => void;
   onDeactivateRequested: (user: ManagedUser) => void;
   onReactivateRequested: (user: ManagedUser) => void;
   onResetMfaRequested: (user: ManagedUser) => void;
@@ -88,15 +89,17 @@ export function UserRow({
                 Reset 2FA
               </Button>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onSetPasswordRequested(user)}
-              aria-label={`Set password for ${user.email}`}
-            >
-              Set password
-            </Button>
+            {onSetPasswordRequested !== undefined && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onSetPasswordRequested(user)}
+                aria-label={`Set password for ${user.email}`}
+              >
+                Set password
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

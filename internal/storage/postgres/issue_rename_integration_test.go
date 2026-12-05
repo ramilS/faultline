@@ -94,3 +94,29 @@ func TestNotificationsCarryTheCustomTitle(t *testing.T) {
 		t.Fatalf("notification = %+v, want the raw title and the custom one as display title", n)
 	}
 }
+
+func TestStatusChangeNotificationsCarryTheCustomTitle(t *testing.T) {
+	ctx, pool, projectID := issueTestEnv(t)
+	channels := storagepostgres.NewNotificationChannelRepository(pool)
+	createChannel(t, ctx, channels, projectID, notify.ChannelInput{Name: "statuses", Enabled: true, NotifyResolved: true})
+	fingerprint := hex64("notify-rename-resolved")
+	persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, fingerprint, "error", "production", time.Now())
+	issueID := issueIDFor(t, ctx, pool, projectID, fingerprint)
+	clearDeliveries(t, ctx, pool)
+	repository := storagepostgres.NewIssueRepository(pool)
+	if err := repository.Rename(ctx, access.Unrestricted(), issueID, "Checkout fails"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repository.UpdateStatus(ctx, access.Unrestricted(), issueID, issue.StatusResolved); err != nil {
+		t.Fatal(err)
+	}
+
+	claimed, err := storagepostgres.NewNotificationQueue(pool).Claim(ctx, time.Now(), 10, time.Minute)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("Claim = %+v, %v; want the resolved delivery", claimed, err)
+	}
+	if n := claimed[0].Notification; n.Trigger != notify.TriggerResolved || n.DisplayTitle != "Checkout fails" {
+		t.Fatalf("notification = %+v, want issue.resolved with the custom title", n)
+	}
+}

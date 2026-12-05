@@ -60,6 +60,8 @@ var (
 	ErrEmailRequired = errors.New("email is required")
 	ErrEmailInvalid  = errors.New("email is invalid")
 	ErrNameRequired  = errors.New("name is required")
+
+	ErrPasswordSignInDisabled = errors.New("members sign in with single sign-on")
 )
 
 // Clock supplies wall-clock time to authentication policy.
@@ -93,6 +95,10 @@ type ServiceOptions struct {
 	MFA        MFARepository
 	MFALimiter *LoginLimiter
 	Audit      func(string)
+	Invites    InviteRepository
+	// MembersUseSSOOnly refuses password sign-in, password changes and
+	// password accounts for members. Owners keep their password.
+	MembersUseSSOOnly bool
 	// verificationGate, when set, is the exact gate instance to use —
 	// how a test proves two different Service/Administration instances
 	// share one bound. Unexported: production code never needs to set it,
@@ -106,6 +112,9 @@ type Service struct {
 	identities       IdentityRepository
 	factors          MFARepository
 	mfaLimiter       *LoginLimiter
+	invites          InviteRepository
+	membersSSOOnly   bool
+	audit            func(string)
 	clock            Clock
 	entropy          io.Reader
 	reportError      func(error)
@@ -126,12 +135,19 @@ func NewService(users UserRepository, sessions SessionRepository, options Servic
 	if report == nil {
 		report = func(error) {}
 	}
+	audit := options.Audit
+	if audit == nil {
+		audit = func(string) {}
+	}
 	return &Service{
 		users:            users,
 		sessions:         sessions,
 		identities:       options.Identities,
 		factors:          options.MFA,
 		mfaLimiter:       options.MFALimiter,
+		invites:          options.Invites,
+		membersSSOOnly:   options.MembersUseSSOOnly,
+		audit:            audit,
 		clock:            clock,
 		entropy:          entropy,
 		reportError:      report,
@@ -210,7 +226,7 @@ func (s *Service) Login(ctx context.Context, email, password string, client Sess
 	// Checked after verification rather than before, so a deactivated account
 	// costs the same time as an active one with a wrong password. Returning
 	// early on !IsActive() would make deactivation observable by timing.
-	if unknownUser || verifyErr != nil || !passwordOK || !user.IsActive() {
+	if unknownUser || verifyErr != nil || !passwordOK || !user.IsActive() || !passwordAllowed(user.Role, s.membersSSOOnly) {
 		return LoginOutcome{}, ErrInvalidCredentials
 	}
 
@@ -230,6 +246,10 @@ func (s *Service) Login(ctx context.Context, email, password string, client Sess
 		return LoginOutcome{}, err
 	}
 	return LoginOutcome{User: user, SessionToken: token}, nil
+}
+
+func passwordAllowed(role Role, membersSSOOnly bool) bool {
+	return !membersSSOOnly || role == RoleOwner
 }
 
 func (s *Service) verifyLoginPassword(passwordHash, password string) (bool, error) {

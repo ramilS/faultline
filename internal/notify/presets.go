@@ -26,8 +26,27 @@ type messageParts struct {
 	level       string
 	levelIcon   string
 	environment string
-	frequency   string
+	details     []messageDetail
 	url         string
+}
+
+// messageDetail is a labelled line some triggers add under the title: the
+// release a new-release notification announces, or the threshold a frequency
+// alert reached. Value may come from an SDK and must be escaped like a title.
+type messageDetail struct {
+	label string
+	value string
+}
+
+func notificationDetails(n Notification) []messageDetail {
+	var details []messageDetail
+	if n.Release != "" {
+		details = append(details, messageDetail{label: "Release", value: oneLine(n.Release)})
+	}
+	if frequency := n.Frequency(); frequency != "" {
+		details = append(details, messageDetail{label: "Frequency", value: frequency})
+	}
+	return details
 }
 
 func newMessageParts(n Notification) messageParts {
@@ -43,7 +62,7 @@ func newMessageParts(n Notification) messageParts {
 		level:       n.Level,
 		levelIcon:   levelIcon(n.Level),
 		environment: oneLine(n.Environment),
-		frequency:   n.Frequency(),
+		details:     notificationDetails(n),
 		url:         n.IssueURL,
 	}
 }
@@ -69,8 +88,8 @@ func (m messageParts) levelLine() string {
 func PlainText(n Notification) string {
 	m := newMessageParts(n)
 	lines := []string{m.summary(), m.title}
-	if m.frequency != "" {
-		lines = append(lines, "Frequency: "+m.frequency)
+	for _, detail := range m.details {
+		lines = append(lines, detail.label+": "+detail.value)
 	}
 	if m.culprit != "" {
 		lines = append(lines, "Location: "+m.culprit)
@@ -108,8 +127,8 @@ func slackRequest(destination Destination, n Notification) (outgoing, error) {
 	m := newMessageParts(n)
 	var text strings.Builder
 	fmt.Fprintf(&text, "*%s* · %s\n>%s", slackEscaper.Replace(m.headline), slackEscaper.Replace(m.project), slackEscaper.Replace(m.title))
-	if m.frequency != "" {
-		fmt.Fprintf(&text, "\n*Frequency:* %s", m.frequency)
+	for _, detail := range m.details {
+		fmt.Fprintf(&text, "\n*%s:* %s", detail.label, slackEscaper.Replace(detail.value))
 	}
 	if m.culprit != "" {
 		fmt.Fprintf(&text, "\n*Location:* `%s`", slackEscaper.Replace(m.culprit))
@@ -158,8 +177,8 @@ func discordRequest(destination Destination, n Notification) (outgoing, error) {
 		description += "\n**Location:** " + discordEscaper.Replace(m.culprit)
 	}
 	var fields []discordEmbedField
-	if m.frequency != "" {
-		fields = append(fields, discordEmbedField{Name: "Frequency", Value: m.frequency, Inline: true})
+	for _, detail := range m.details {
+		fields = append(fields, discordEmbedField{Name: detail.label, Value: discordEscaper.Replace(detail.value), Inline: true})
 	}
 	fields = append(fields, discordEmbedField{Name: "Level", Value: m.levelIcon + " " + m.level, Inline: true})
 	if m.environment != "" {
@@ -234,8 +253,8 @@ type teamsMessage struct {
 func teamsRequest(destination Destination, n Notification) (outgoing, error) {
 	m := newMessageParts(n)
 	var facts []teamsFact
-	if m.frequency != "" {
-		facts = append(facts, teamsFact{Title: "Frequency", Value: m.frequency})
+	for _, detail := range m.details {
+		facts = append(facts, teamsFact{Title: detail.label, Value: detail.value})
 	}
 	if m.culprit != "" {
 		facts = append(facts, teamsFact{Title: "Location", Value: m.culprit})
@@ -271,8 +290,8 @@ func googleChatRequest(destination Destination, n Notification) (outgoing, error
 	m := newMessageParts(n)
 	var text strings.Builder
 	fmt.Fprintf(&text, "*%s* · %s\n%s", m.headline, googleChatEscaper.Replace(m.project), googleChatEscaper.Replace(m.title))
-	if m.frequency != "" {
-		fmt.Fprintf(&text, "\n*Frequency:* %s", m.frequency)
+	for _, detail := range m.details {
+		fmt.Fprintf(&text, "\n*%s:* %s", detail.label, googleChatEscaper.Replace(detail.value))
 	}
 	if m.culprit != "" {
 		fmt.Fprintf(&text, "\n*Location:* `%s`", googleChatEscaper.Replace(m.culprit))
@@ -289,8 +308,8 @@ func googleChatRequest(destination Destination, n Notification) (outgoing, error
 
 func plainBody(m messageParts) string {
 	lines := []string{m.title}
-	if m.frequency != "" {
-		lines = append(lines, "Frequency: "+m.frequency)
+	for _, detail := range m.details {
+		lines = append(lines, detail.label+": "+detail.value)
 	}
 	if m.culprit != "" {
 		lines = append(lines, "Location: "+m.culprit)
@@ -424,8 +443,8 @@ func zulipRequest(destination Destination, n Notification) (outgoing, error) {
 	}
 	fence := codeFence(block)
 	fmt.Fprintf(&content, "%stext\n%s\n%s\n", fence, block, fence)
-	if m.frequency != "" {
-		fmt.Fprintf(&content, "**Frequency:** %s\n", m.frequency)
+	for _, detail := range m.details {
+		fmt.Fprintf(&content, "**%s:** `%s`\n", detail.label, strings.ReplaceAll(detail.value, "`", "'"))
 	}
 	fmt.Fprintf(&content, "**Level:** %s `%s`", m.levelIcon, m.level)
 	if m.environment != "" {

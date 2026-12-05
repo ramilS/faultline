@@ -12,6 +12,7 @@ type Rejection string
 const (
 	RejectionNone      Rejection = ""
 	RejectionAuth      Rejection = "auth"
+	RejectionOrigin    Rejection = "origin"
 	RejectionSize      Rejection = "size"
 	RejectionParse     Rejection = "parse"
 	RejectionRateLimit Rejection = "rate_limit"

@@ -9,16 +9,15 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/auth"
 )
 
 const apiTokenBodyLimit = 16 << 10
 
 type APITokenService interface {
-	Create(ctx context.Context, userID int64, name string, lifetime *time.Duration) (apitoken.Token, string, error)
+	Create(ctx context.Context, userID int64, input apitoken.NewToken) (apitoken.Token, string, error)
 	List(ctx context.Context, userID int64) ([]apitoken.Token, error)
 	Revoke(ctx context.Context, userID, tokenID int64) error
-	Authenticate(ctx context.Context, raw string) (auth.User, error)
+	Authenticate(ctx context.Context, raw string) (apitoken.Access, error)
 }
 
 type APITokenHandler struct {
@@ -38,6 +37,7 @@ type apiTokenResponse struct {
 	ID          int64   `json:"id"`
 	Name        string  `json:"name"`
 	TokenPrefix string  `json:"token_prefix"`
+	Scope       string  `json:"scope"`
 	CreatedAt   string  `json:"created_at"`
 	LastUsedAt  *string `json:"last_used_at"`
 	ExpiresAt   *string `json:"expires_at"`
@@ -49,8 +49,16 @@ type apiTokensResponse struct {
 }
 
 type createAPITokenRequest struct {
-	Name          string `json:"name"`
-	ExpiresInDays *int   `json:"expires_in_days"`
+	Name          string  `json:"name"`
+	ExpiresInDays *int    `json:"expires_in_days"`
+	Scope         *string `json:"scope"`
+}
+
+func (r createAPITokenRequest) scope() apitoken.Scope {
+	if r.Scope == nil {
+		return apitoken.ScopeRead
+	}
+	return apitoken.Scope(*r.Scope)
 }
 
 const maximumAPITokenDays = int(apitoken.MaximumLifetime / (24 * time.Hour))
@@ -112,8 +120,8 @@ func (h *APITokenHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid api token lifetime")
 		return
 	}
-	token, raw, err := h.service.Create(r.Context(), user.ID, input.Name, lifetime)
-	if errors.Is(err, apitoken.ErrInvalidName) || errors.Is(err, apitoken.ErrInvalidLifetime) {
+	token, raw, err := h.service.Create(r.Context(), user.ID, apitoken.NewToken{Name: input.Name, Lifetime: lifetime, Scope: input.scope()})
+	if errors.Is(err, apitoken.ErrInvalidName) || errors.Is(err, apitoken.ErrInvalidLifetime) || errors.Is(err, apitoken.ErrInvalidScope) {
 		writeError(w, http.StatusBadRequest, "invalid api token")
 		return
 	}
@@ -153,6 +161,7 @@ func toAPITokenResponse(source apitoken.Token) apiTokenResponse {
 		ID:          source.ID,
 		Name:        source.Name,
 		TokenPrefix: source.TokenPrefix,
+		Scope:       string(source.Scope),
 		CreatedAt:   source.CreatedAt.Format(time.RFC3339),
 		LastUsedAt:  formatOptionalTime(source.LastUsedAt),
 		ExpiresAt:   formatOptionalTime(source.ExpiresAt),

@@ -36,6 +36,7 @@ function AppRow({ app, busy, onRevoke }: AppRowProps) {
           ) : (
             <Badge variant="secondary">Unverified</Badge>
           )}
+          <Badge variant="outline">{app.scope.split(" ").includes("mcp:write") ? "Read and write" : "Read only"}</Badge>
         </p>
         <p className="text-muted-foreground text-xs">
           {app.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={app.last_used_at} /></>} ·

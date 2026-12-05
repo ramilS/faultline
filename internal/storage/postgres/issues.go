@@ -19,6 +19,7 @@ import (
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/notify"
 )
 
 // maxTimelineSpans bounds the spans returned for one request timeline; legitimate
@@ -403,20 +404,37 @@ func (repository *issueRepository) RecordView(ctx context.Context, scope access.
 	return nil
 }
 
+// UpdateStatus queues the channels' status notifications in the same
+// transaction, when the status actually changed.
 func (repository *issueRepository) UpdateStatus(ctx context.Context, scope access.Scope, id int64, status issue.Status) error {
-	predicate, scopeArgs := scopePredicate(scope, "project_id", 3)
-	args := append([]any{id, string(status)}, scopeArgs...)
-	var updated int64
-	err := repository.pool.QueryRow(ctx, `
+	tx, err := repository.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin update issue status: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	previous, err := lockIssueStatus(ctx, tx, scope, id)
+	if err != nil {
+		return translateIssueError("update issue status", err)
+	}
+	_, err = tx.Exec(ctx, `
 		UPDATE issues SET status = $2::issue_status,
 		       regressed_at         = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_at END,
 		       regressed_in_release = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_in_release END,
 		       escalated_at         = CASE WHEN $2::issue_status = 'unresolved' THEN escalated_at END,
 		       ignored_until = NULL, ignore_until_times_seen = NULL, ignore_until_users_seen = NULL, ignore_threshold = NULL
-		WHERE id = $1`+predicate+` RETURNING id
-	`, args...).Scan(&updated)
+		WHERE id = $1
+	`, id, string(status))
 	if err != nil {
-		return translateIssueError("update issue status", err)
+		return fmt.Errorf("update issue status: %w", err)
+	}
+	if previous.status != status {
+		if err := enqueueStatusNotifications(ctx, tx, previous.projectID, id, statusTrigger(status), previous.level); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit issue status: %w", err)
 	}
 	return nil
 }
@@ -435,6 +453,32 @@ func (repository *issueRepository) Rename(ctx context.Context, scope access.Scop
 	return nil
 }
 
+type lockedIssueStatus struct {
+	projectID int64
+	status    issue.Status
+	level     string
+}
+
+func lockIssueStatus(ctx context.Context, tx pgx.Tx, scope access.Scope, id int64) (lockedIssueStatus, error) {
+	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
+	var locked lockedIssueStatus
+	err := tx.QueryRow(ctx, `SELECT project_id, status::text, level FROM issues WHERE id = $1`+predicate+` FOR NO KEY UPDATE`,
+		append([]any{id}, scopeArgs...)...).Scan(&locked.projectID, &locked.status, &locked.level)
+	return locked, err
+}
+
+func statusTrigger(status issue.Status) notify.Trigger {
+	switch status {
+	case issue.StatusResolved:
+		return notify.TriggerResolved
+	case issue.StatusIgnored:
+		return notify.TriggerIgnored
+	case issue.StatusUnresolved:
+		return notify.TriggerUnresolved
+	}
+	return notify.TriggerUnresolved
+}
+
 func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scope, id int64, condition issue.IgnoreCondition) error {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
@@ -442,8 +486,11 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 	}
 	defer tx.Rollback(ctx)
 
-	predicate, scopeArgs := scopePredicate(scope, "project_id", 5)
-	args := append([]any{id, string(condition.Kind), int64(condition.Duration / time.Second), condition.Count}, scopeArgs...)
+	previous, err := lockIssueStatus(ctx, tx, scope, id)
+	if err != nil {
+		return translateIssueError("ignore issue", err)
+	}
+	args := []any{id, string(condition.Kind), int64(condition.Duration / time.Second), condition.Count}
 	var usersTarget *int64
 	err = tx.QueryRow(ctx, `
 		UPDATE issues SET status = 'ignored',
@@ -452,7 +499,7 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 		       ignore_until_times_seen = CASE WHEN $2::text = 'events' THEN times_seen + $4::bigint END,
 		       ignore_until_users_seen = CASE WHEN $2::text = 'users' THEN users_seen + $4::bigint END,
 		       ignore_threshold        = CASE WHEN $2::text IN ('events', 'users') THEN $4::bigint END
-		WHERE id = $1`+predicate+` RETURNING ignore_until_users_seen
+		WHERE id = $1 RETURNING ignore_until_users_seen
 	`, args...).Scan(&usersTarget)
 	if err != nil {
 		return translateIssueError("ignore issue", err)
@@ -461,6 +508,11 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 		return &issue.IgnoreConditionError{
 			Field:  "users",
 			Reason: fmt.Sprintf("the issue would come back only past %d affected users, beyond which users are no longer counted", ingest.MaxUsersPerIssue),
+		}
+	}
+	if previous.status != issue.StatusIgnored {
+		if err := enqueueStatusNotifications(ctx, tx, previous.projectID, id, notify.TriggerIgnored, previous.level); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

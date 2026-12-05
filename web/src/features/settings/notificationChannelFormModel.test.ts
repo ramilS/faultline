@@ -5,6 +5,7 @@ import type { NotificationChannel } from "../../api.ts";
 import {
   channelFormErrors,
   channelHealth,
+  describeProjects,
   describeTriggers,
   hasChannelFormError,
   initialChannelFormValues,
@@ -26,10 +27,18 @@ const stored: NotificationChannel = {
   enabled: true,
   notify_new: true,
   notify_regression: false,
+  notify_resolved: true,
+  notify_ignored: false,
+  notify_unresolved: false,
+  notify_release: true,
   threshold: null,
   environments: ["production", "staging"],
   min_level: "warning",
   telegram_buttons: true,
+  mute_rules: [{ field: "culprit", pattern: "^vendor/" }],
+  tag_filters: [{ key: "customer", value: "acme" }],
+  all_projects: false,
+  projects: [],
   last_success_at: null,
   last_error: null,
   last_error_at: null,
@@ -52,6 +61,10 @@ test("editing starts from the stored channel with a blank secret", () => {
     enabled: true,
     notifyNew: true,
     notifyRegression: false,
+    notifyResolved: true,
+    notifyIgnored: false,
+    notifyUnresolved: false,
+    notifyRelease: true,
     notifyThreshold: false,
     thresholdCount: "100",
     thresholdWindowMinutes: "10",
@@ -61,7 +74,11 @@ test("editing starts from the stored channel with a blank secret", () => {
     headers: [],
     botEmail: "",
     stream: "",
-    topic: ""
+    topic: "",
+    muteRules: [{ field: "culprit", pattern: "^vendor/" }],
+    tagFilters: [{ key: "customer", value: "acme" }],
+    allProjects: false,
+    projects: []
   });
 });
 
@@ -133,9 +150,15 @@ test("toChannelInput trims and maps every field to its wire name", () => {
     enabled: true,
     notify_new: true,
     notify_regression: true,
+    notify_resolved: false,
+    notify_ignored: false,
+    notify_unresolved: false,
+    notify_release: false,
     threshold: null,
     environments: ["prod"],
     min_level: "error",
+    mute_rules: [],
+    tag_filters: [],
     telegram_buttons: false
   });
 });
@@ -158,9 +181,16 @@ test("toChannelInput sends the threshold only while it is on", () => {
 
 test("describeTriggers lists every trigger, the threshold in words", () => {
   const cases: ReadonlyArray<[Partial<NotificationChannel>, string]> = [
-    [{ notify_new: true, notify_regression: true }, "New issues and regressions"],
-    [{ notify_new: true, notify_regression: true, threshold: { count: 100, window_minutes: 10 } }, "New issues, regressions and 100 events in 10 minutes"],
-    [{ notify_new: false, notify_regression: false, threshold: { count: 1, window_minutes: 1 } }, "1 event in 1 minute"]
+    [{ notify_new: true, notify_regression: true, notify_resolved: false, notify_release: false }, "New issues and regressions"],
+    [
+      { notify_new: false, notify_regression: false, notify_resolved: true, notify_ignored: true, notify_unresolved: true, notify_release: true },
+      "Resolves, ignores, reopens and new releases"
+    ],
+    [
+      { notify_new: true, notify_regression: true, notify_resolved: false, notify_release: false, threshold: { count: 100, window_minutes: 10 } },
+      "New issues, regressions and 100 events in 10 minutes"
+    ],
+    [{ notify_new: false, notify_regression: false, notify_resolved: false, notify_release: false, threshold: { count: 1, window_minutes: 1 } }, "1 event in 1 minute"]
   ];
   for (const [changes, want] of cases) {
     assert.equal(describeTriggers({ ...stored, ...changes }), want);
@@ -275,4 +305,37 @@ test("toChannelInput sends the buttons choice for Telegram only", () => {
   for (const [name, changes, want] of cases) {
     assert.equal(toChannelInput(values(changes), false).telegram_buttons, want, name);
   }
+});
+
+test("tag filters drop blank rows and refuse a half-filled one", () => {
+  const rows = [
+    { key: " customer ", value: " acme-* " },
+    { key: " ", value: "" }
+  ];
+  assert.deepEqual(toChannelInput(values({ tagFilters: rows }), false).tag_filters, [{ key: "customer", value: "acme-*" }]);
+  assert.equal(channelFormErrors(values({ tagFilters: rows }), false).tagFilters, null);
+  assert.equal(
+    channelFormErrors(values({ tagFilters: [{ key: "customer", value: " " }] }), false).tagFilters,
+    "Give every tag filter both a key and a value."
+  );
+});
+
+test("an instance channel sends its projects and needs at least one unless it takes all", () => {
+  const chosen = values({ allProjects: false, projects: ["shop"] });
+  assert.equal(channelFormErrors(values({ allProjects: false, projects: [] }), false, true).projects, "Choose at least one project, or all of them.");
+  assert.equal(channelFormErrors(values({ allProjects: false, projects: [] }), false).projects, null);
+  assert.equal(channelFormErrors(chosen, false, true).projects, null);
+
+  const listed = toChannelInput(chosen, false, true);
+  assert.equal(listed.all_projects, false);
+  assert.deepEqual(listed.projects, ["shop"]);
+  assert.deepEqual(toChannelInput(values({ allProjects: true, projects: ["shop"] }), false, true).projects, []);
+  assert.equal("projects" in toChannelInput(chosen, false), false);
+  assert.equal("all_projects" in toChannelInput(chosen, false), false);
+});
+
+test("describeProjects names an instance channel's projects and nothing for a project's own", () => {
+  assert.equal(describeProjects({ ...stored, all_projects: true }), "All projects");
+  assert.equal(describeProjects({ ...stored, projects: ["billing", "shop"] }), "billing, shop");
+  assert.equal(describeProjects(stored), null);
 });

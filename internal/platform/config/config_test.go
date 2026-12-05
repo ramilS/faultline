@@ -228,6 +228,42 @@ func TestLoadSSONormalizesDomains(t *testing.T) {
 	}
 }
 
+func TestLoadSSOOnlyMembersTakesEffectOnlyWithSSO(t *testing.T) {
+	cases := map[string]struct {
+		clientID string
+		value    string
+		want     bool
+		wantErr  bool
+	}{
+		"on with sso":     {clientID: "client", value: "true", want: true},
+		"off by default":  {clientID: "client"},
+		"ignored without": {value: "true"},
+		"not a boolean":   {clientID: "client", value: "members", wantErr: true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_SSO_ONLY_MEMBERS", testCase.value)
+			if testCase.clientID != "" {
+				t.Setenv("FAULTLINE_OIDC_CLIENT_ID", testCase.clientID)
+				t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
+				t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
+				t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
+				t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "example.com")
+			}
+
+			cfg, err := Load()
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if cfg.SSO.OnlyMembers != testCase.want {
+				t.Fatalf("OnlyMembers = %v, want %v", cfg.SSO.OnlyMembers, testCase.want)
+			}
+		})
+	}
+}
+
 func TestLoadSSORequiresEverySetting(t *testing.T) {
 	for _, missing := range []string{
 		"FAULTLINE_OIDC_CLIENT_SECRET",
@@ -338,6 +374,7 @@ func clearEnvironment(t *testing.T) {
 	for _, key := range []string{
 		"FAULTLINE_ADDR",
 		"FAULTLINE_COOKIE_SECURE",
+		"FAULTLINE_SSO_ONLY_MEMBERS",
 		"FAULTLINE_TELEGRAM_BOT_TOKEN",
 		"FAULTLINE_TELEGRAM_PROXY",
 		"DATABASE_URL",
@@ -357,6 +394,7 @@ func clearEnvironment(t *testing.T) {
 		"FAULTLINE_SPILL_MAX_BYTES",
 		"FAULTLINE_PUBLIC_URL",
 		"FAULTLINE_NOTIFY_ALLOW_PRIVATE",
+		"FAULTLINE_NOTIFY_ALLOWED_NETWORKS",
 		"FAULTLINE_METRICS_ADDR",
 		"FAULTLINE_METRICS_TOKEN",
 		"FAULTLINE_OIDC_CLIENT_ID",
@@ -574,8 +612,44 @@ func TestLoadNotifyAllowPrivate(t *testing.T) {
 			if (err != nil) != testCase.wantErr {
 				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
 			}
-			if err == nil && got.NotifyAllowPrivate != testCase.want {
-				t.Fatalf("NotifyAllowPrivate = %v, want %v", got.NotifyAllowPrivate, testCase.want)
+			if err == nil && got.NotifyNetwork.AllowPrivate != testCase.want {
+				t.Fatalf("NotifyNetwork.AllowPrivate = %v, want %v", got.NotifyNetwork.AllowPrivate, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadNotifyAllowedNetworks(t *testing.T) {
+	cases := map[string]struct {
+		value   string
+		want    []string
+		wantErr bool
+	}{
+		"none by default":           {"", nil, false},
+		"comma separated":           {"10.20.0.0/16, 127.0.0.1", []string{"10.20.0.0/16", "127.0.0.1/32"}, false},
+		"host bits set are refused": {"10.20.0.1/16", nil, true},
+		"a hostname is refused":     {"internal.example.com", nil, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_NOTIFY_ALLOWED_NETWORKS", testCase.value)
+
+			got, err := Load()
+
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			networks := make([]string, 0, len(got.NotifyNetwork.Networks))
+			for _, network := range got.NotifyNetwork.Networks {
+				networks = append(networks, network.String())
+			}
+			if !slices.Equal(networks, testCase.want) && (len(networks) != 0 || testCase.want != nil) {
+				t.Fatalf("NotifyNetwork.Networks = %v, want %v", networks, testCase.want)
 			}
 		})
 	}

@@ -29,7 +29,8 @@ const consent: OAuthConsent = {
   verified: true,
   redirect_host: "claude.ai",
   redirect_host_differs: false,
-  loopback_redirect: false
+  loopback_redirect: false,
+  requested_write: false
 };
 
 function LocationProbe() {
@@ -98,8 +99,38 @@ describe("ConsentPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://evil.example/cb?code=c&state=s&iss=x"));
-    expect(decide).toHaveBeenCalledWith("rid-1", true);
+    expect(decide).toHaveBeenCalledWith("rid-1", true, false);
     expect(describeRequest).toHaveBeenCalledWith("rid-1");
+  });
+
+  it("offers write access checked when the app asks for it, and sends the user's choice", async () => {
+    signedIn();
+    describeRequest.mockResolvedValue({ consent: { ...consent, requested_write: true } });
+    decide.mockResolvedValue({ redirect: "https://claude.ai/cb?code=c" });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    const write = await screen.findByRole("checkbox", { name: "Allow changes to issues" });
+    expect(write.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/It can also resolve, ignore, reopen and assign their issues/)).toBeDefined();
+    fireEvent.click(write);
+    expect(screen.getByText(/It cannot change anything/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", true, false));
+  });
+
+  it("grants write access to an app that asked for read only when the user checks it", async () => {
+    signedIn();
+    describeRequest.mockResolvedValue({ consent });
+    decide.mockResolvedValue({ redirect: "https://claude.ai/cb?code=c" });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    const write = await screen.findByRole("checkbox", { name: "Allow changes to issues" });
+    expect(write.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(write);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", true, true));
   });
 
   it("marks a self-registered loopback client", async () => {
@@ -120,7 +151,7 @@ describe("ConsentPage", () => {
     renderAt("/oauth/authorize?rid=rid-1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
-    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", false));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", false, false));
     expect(assign).toHaveBeenCalledWith("https://claude.ai/cb?error=access_denied");
   });
 

@@ -7,6 +7,8 @@ import { api } from "@/apiClient";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
@@ -107,13 +109,13 @@ export function ConsentPage() {
     return <Navigate to={`/login?next=${encodeURIComponent(consentPath(rid))}`} replace />;
   }
 
-  const decide = async (approve: boolean) => {
+  const decide = async (approve: boolean, write: boolean) => {
     if (rid === null) {
       return;
     }
     setPending(true);
     try {
-      show(await api.decideOAuthRequest(rid, approve));
+      show(await api.decideOAuthRequest(rid, approve, write));
     } catch (caught) {
       setView(failureView(caught));
     } finally {
@@ -132,7 +134,7 @@ export function ConsentPage() {
         consent={view.consent}
         email={session.user.email}
         pending={pending}
-        onDecide={(approve) => void decide(approve)}
+        onDecide={(approve, write) => void decide(approve, write)}
       />
     );
   } else {
@@ -168,18 +170,36 @@ interface ConsentDetailsProps {
   consent: OAuthConsent;
   email: string;
   pending: boolean;
-  onDecide: (approve: boolean) => void;
+  onDecide: (approve: boolean, write: boolean) => void;
 }
 
 function ConsentDetails({ consent, email, pending, onDecide }: ConsentDetailsProps) {
+  const [write, setWrite] = useState(consent.requested_write);
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight break-words">Connect {consent.client_name} to Faultline?</h1>
         <p className="text-muted-foreground mt-2 text-sm">
           It will read the issues and events of every project you can read, as <span className="font-medium">{email}</span>.
-          It cannot change anything.
+          {write ? " It can also resolve, ignore, reopen and assign their issues." : " It cannot change anything."}
         </p>
+      </div>
+
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id="oauth-consent-write"
+          checked={write}
+          onCheckedChange={(checked) => setWrite(checked === true)}
+          aria-describedby="oauth-consent-write-hint"
+        />
+        <div className="space-y-1">
+          <Label htmlFor="oauth-consent-write">Allow changes to issues</Label>
+          <p id="oauth-consent-write-hint" className="text-muted-foreground text-xs">
+            {consent.requested_write
+              ? "The app asks to resolve, ignore, reopen and assign issues. Clear this to give it read access only."
+              : "Lets the app resolve, ignore, reopen and assign issues. It asked for read access only."}
+          </p>
+        </div>
       </div>
 
       <dl className="space-y-2 text-sm">
@@ -219,10 +239,10 @@ function ConsentDetails({ consent, email, pending, onDecide }: ConsentDetailsPro
       )}
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" disabled={pending} onClick={() => onDecide(false)}>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => onDecide(false, false)}>
           Deny
         </Button>
-        <Button type="button" disabled={pending} onClick={() => onDecide(true)}>
+        <Button type="button" disabled={pending} onClick={() => onDecide(true, write)}>
           Approve
         </Button>
       </div>

@@ -8,6 +8,10 @@ export interface Project {
   source_link_template: string;
   source_stack_root: string;
   source_root: string;
+  /** Browser origins ingest accepts; empty accepts every origin. */
+  allowed_domains: string[];
+  /** Events a minute across all keys; null means no project-wide limit. */
+  event_rate_limit_per_minute: number | null;
   created_at: string;
 }
 
@@ -452,6 +456,24 @@ export interface InboundFiltersInput {
   rules: InboundFilterRuleInput[];
 }
 
+export interface FixPromptVariable {
+  name: string;
+  description: string;
+}
+
+export interface FixPromptSettings {
+  template: string;
+  default_template: string;
+  custom: boolean;
+  variables: FixPromptVariable[];
+  max_template_length: number;
+}
+
+export interface FixPromptPreview {
+  prompt: string | null;
+  issue_id: number | null;
+}
+
 export interface GlobalScrubbing {
   rules: ScrubRule[];
 }
@@ -504,6 +526,20 @@ export interface NotificationThreshold {
   window_minutes: number;
 }
 
+export type NotificationMuteField = "title" | "culprit" | "exception_type";
+
+/** Silences notifications about issues whose field matches `pattern`, an RE2 regular expression searched anywhere in it. */
+export interface NotificationMuteRule {
+  field: NotificationMuteField;
+  pattern: string;
+}
+
+/** Accepts an event whose tag `key` has a value matching `value`, where `*` stands for any run of characters. */
+export interface NotificationTagFilter {
+  key: string;
+  value: string;
+}
+
 /**
  * A destination for a project's new-issue, regression and frequency alerts. The secret
  * (bot token, signing key, access token or API key) and webhook header values
@@ -527,12 +563,24 @@ export interface NotificationChannel {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** Someone resolved, ignored or reopened the issue, from the dashboard, MCP or a Telegram button. */
+  notify_resolved: boolean;
+  notify_ignored: boolean;
+  notify_unresolved: boolean;
+  /** The first event of a release new to the project. */
+  notify_release: boolean;
   threshold: NotificationThreshold | null;
   /** Empty means every environment. */
   environments: string[];
   min_level: NotificationLevel;
   /** Telegram only: Resolve and Ignore buttons under each message. */
   telegram_buttons: boolean;
+  mute_rules: NotificationMuteRule[];
+  /** Every filter must match the event that triggered the notification. */
+  tag_filters: NotificationTagFilter[];
+  /** Instance channels only: every project, or the slugs in `projects`. A project's own channel has false and []. */
+  all_projects: boolean;
+  projects: string[];
   last_success_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
@@ -556,11 +604,43 @@ export interface NotificationChannelInput {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** Omitted means off. */
+  notify_resolved?: boolean;
+  notify_ignored?: boolean;
+  notify_unresolved?: boolean;
+  notify_release?: boolean;
   /** null or omitted means no frequency alert. */
   threshold?: NotificationThreshold | null;
   environments: string[];
   min_level: NotificationLevel;
   telegram_buttons?: boolean;
+  /** Omitted means none. */
+  mute_rules?: NotificationMuteRule[];
+  /** Omitted means none. */
+  tag_filters?: NotificationTagFilter[];
+  /** Instance channels only: exactly one of all_projects and a non-empty projects list. */
+  all_projects?: boolean;
+  projects?: string[];
+}
+
+/** A project slug, or null for the instance-wide channels. */
+export type NotificationScope = string | null;
+
+export type NotificationAttemptOutcome = "sent" | "retried" | "abandoned" | "test_failed";
+
+/** One entry of a channel's delivery log. `response_body` is at most 2 KiB, with the channel's secrets blanked. */
+export interface NotificationAttempt {
+  id: number;
+  attempted_at: string;
+  /** The webhook event name: issue.new, …, release.new, or issue.test for a test message. */
+  event: string;
+  issue_id: number | null;
+  attempt: number;
+  /** null when no reply arrived. */
+  status_code: number | null;
+  response_body: string;
+  error: string | null;
+  outcome: NotificationAttemptOutcome;
 }
 
 export interface GroupingRule {
@@ -691,6 +771,8 @@ export interface TelegramPreferences {
   projects: string[];
 }
 
+export type ApiTokenScope = "read" | "read_write";
+
 // The server returns the raw token only once, in CreatedApiToken.
 export interface SavedFilter {
   id: number;
@@ -717,6 +799,7 @@ export interface ApiToken {
   id: number;
   name: string;
   token_prefix: string;
+  scope: ApiTokenScope;
   created_at: string;
   last_used_at: string | null;
   expires_at: string | null;
@@ -761,7 +844,8 @@ export interface Credentials {
 // and which provider it signs in with, which is what the login page uses to
 // decide whether to render the button and how to label it.
 export interface AuthProviders {
-  sso: { enabled: boolean; provider?: string };
+  /** `required_for_members`: members cannot sign in with a password; owners still can. */
+  sso: { enabled: boolean; provider?: string; required_for_members?: boolean };
   mcp_oauth?: { enabled: boolean };
 }
 
@@ -770,6 +854,51 @@ export interface AuthProviders {
 // global fetch like the rest of this module's request() calls do.
 export async function fetchAuthProviders(): Promise<AuthProviders> {
   return request<AuthProviders>(fetch, "/api/v1/auth/providers", { method: "GET" });
+}
+
+export type InviteStatus = "pending" | "accepted" | "revoked" | "expired";
+
+export interface Invite {
+  id: number;
+  email: string;
+  group_id: number | null;
+  status: InviteStatus;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface CreateInviteInput {
+  email: string;
+  group_id: number | null;
+  expires_in_days: number;
+}
+
+/** `path` is `/invite/<token>`; the token is returned only once. */
+export interface CreatedInvite {
+  invite: Invite;
+  path: string;
+}
+
+export interface Invitation {
+  email: string;
+  expires_at: string;
+}
+
+export interface AcceptInviteInput {
+  token: string;
+  name: string;
+  password: string;
+}
+
+export async function lookupInvite(token: string): Promise<Invitation> {
+  return request<Invitation>(fetch, invitePath, { method: "POST", json: { token } });
+}
+
+export async function acceptInvite(input: AcceptInviteInput): Promise<AuthenticatedUser> {
+  const body = await request<{ user: AuthenticatedUser }>(fetch, `${invitePath}/accept`, { method: "POST", json: input });
+  return body.user;
 }
 
 export async function startOAuthRequest(query: string): Promise<string> {
@@ -784,6 +913,7 @@ export interface OAuthConsent {
   redirect_host: string;
   redirect_host_differs: boolean;
   loopback_redirect: boolean;
+  requested_write: boolean;
 }
 
 export interface OAuthRequestState {
@@ -797,6 +927,7 @@ export interface ConnectedApp {
   client_name: string;
   client_host: string | null;
   verified: boolean;
+  scope: string;
   created_at: string;
   last_used_at: string | null;
 }
@@ -844,6 +975,8 @@ export interface FaultlineApi {
   createProject(input: CreateProjectInput): Promise<Project>;
   updateProject(slug: string, input: UpdateProjectInput): Promise<Project>;
   updateSourceLinks(slug: string, setting: SourceLinkSetting): Promise<Project>;
+  updateAllowedDomains(slug: string, domains: string[]): Promise<Project>;
+  updateEventRateLimit(slug: string, perMinute: number | null): Promise<Project>;
   listKeys(slug: string): Promise<Key[]>;
   createKey(slug: string, input: CreateKeyInput): Promise<CreatedKey>;
   revokeKey(slug: string, keyId: number): Promise<void>;
@@ -873,14 +1006,24 @@ export interface FaultlineApi {
   getGlobalScrubbing(): Promise<GlobalScrubbingView>;
   getInboundFilters(slug: string): Promise<InboundFilters>;
   updateInboundFilters(slug: string, input: InboundFiltersInput): Promise<InboundFilters>;
+  getFixPrompt(slug: string): Promise<FixPromptSettings>;
+  updateFixPrompt(slug: string, template: string | null): Promise<FixPromptSettings>;
+  previewFixPrompt(slug: string, template: string): Promise<FixPromptPreview>;
+  getIssueFixPrompt(id: number, eventId: string | null): Promise<string>;
   updateGlobalScrubbing(input: GlobalScrubbing): Promise<GlobalScrubbing>;
   previewGlobalScrubbing(rules: ScrubRule[], sample: string): Promise<ScrubPreview>;
-  listNotificationChannels(slug: string): Promise<NotificationChannel[]>;
-  createNotificationChannel(slug: string, input: NotificationChannelInput): Promise<NotificationChannel>;
-  updateNotificationChannel(slug: string, channelId: number, input: NotificationChannelInput): Promise<NotificationChannel>;
-  deleteNotificationChannel(slug: string, channelId: number): Promise<void>;
+  /** A null slug addresses the instance-wide channels in this and the other channel calls. */
+  listNotificationChannels(slug: NotificationScope): Promise<NotificationChannel[]>;
+  createNotificationChannel(slug: NotificationScope, input: NotificationChannelInput): Promise<NotificationChannel>;
+  updateNotificationChannel(slug: NotificationScope, channelId: number, input: NotificationChannelInput): Promise<NotificationChannel>;
+  deleteNotificationChannel(slug: NotificationScope, channelId: number): Promise<void>;
   /** Sends a sample message now; rejects with the destination's own error when it refuses. */
-  testNotificationChannel(slug: string, channelId: number): Promise<void>;
+  testNotificationChannel(slug: NotificationScope, channelId: number): Promise<void>;
+  /** The channel's last 100 send attempts, newest first. */
+  listNotificationAttempts(slug: NotificationScope, channelId: number): Promise<NotificationAttempt[]>;
+  /** The rules that mute every channel of the project, instance-wide ones included. */
+  getNotificationMuteRules(slug: string): Promise<NotificationMuteRule[]>;
+  updateNotificationMuteRules(slug: string, rules: NotificationMuteRule[]): Promise<NotificationMuteRule[]>;
   listGroupingRules(slug: string): Promise<GroupingRule[]>;
   createGroupingRule(slug: string, input: CreateGroupingRuleInput): Promise<GroupingRule>;
   updateGroupingRule(slug: string, ruleId: number, input: UpdateGroupingRuleInput): Promise<GroupingRule>;
@@ -900,6 +1043,9 @@ export interface FaultlineApi {
    */
   listAssignableUsers(projectSlug: string): Promise<AssignableUser[]>;
   createUser(input: CreateUserInput): Promise<ManagedUser>;
+  listInvites(): Promise<Invite[]>;
+  createInvite(input: CreateInviteInput): Promise<CreatedInvite>;
+  revokeInvite(id: number): Promise<Invite>;
   patchUser(id: number, changes: UserChanges): Promise<ManagedUser>;
   setUserPassword(id: number, password: string): Promise<void>;
   changeOwnPassword(currentPassword: string, newPassword: string): Promise<void>;
@@ -915,10 +1061,10 @@ export interface FaultlineApi {
   createSavedFilter(slug: string | null, input: SavedFilterInput): Promise<SavedFilter>;
   deleteSavedFilter(id: number): Promise<void>;
   listApiTokens(): Promise<ApiToken[]>;
-  createApiToken(name: string, expiresInDays: number | null): Promise<CreatedApiToken>;
+  createApiToken(name: string, expiresInDays: number | null, scope: ApiTokenScope): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
   describeOAuthRequest(rid: string): Promise<OAuthRequestState>;
-  decideOAuthRequest(rid: string, approve: boolean): Promise<OAuthRequestState>;
+  decideOAuthRequest(rid: string, approve: boolean, write: boolean): Promise<OAuthRequestState>;
   listConnectedApps(): Promise<ConnectedApp[]>;
   revokeConnectedApp(id: number): Promise<void>;
   listGroups(): Promise<Group[]>;
@@ -1002,6 +1148,22 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
         fetchImpl,
         `/api/v1/projects/${encodeURIComponent(slug)}/source-links`,
         { method: "PUT", json: setting }
+      );
+      return body.project;
+    },
+    updateAllowedDomains: async (slug, domains) => {
+      const body = await request<{ project: Project }>(
+        fetchImpl,
+        `/api/v1/projects/${encodeURIComponent(slug)}/allowed-domains`,
+        { method: "PUT", json: { allowed_domains: domains } }
+      );
+      return body.project;
+    },
+    updateEventRateLimit: async (slug, perMinute) => {
+      const body = await request<{ project: Project }>(
+        fetchImpl,
+        `/api/v1/projects/${encodeURIComponent(slug)}/rate-limit`,
+        { method: "PUT", json: { event_rate_limit_per_minute: perMinute } }
       );
       return body.project;
     },
@@ -1114,6 +1276,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       const body = await request<{ period: string; buckets: Bucket[] }>(fetchImpl, `/api/v1/issues/${id}/stats?period=${period}`, { method: "GET" });
       return body.buckets;
     },
+    getIssueFixPrompt: async (id, eventId) => {
+      const query = eventId === null ? "" : `?event=${encodeURIComponent(eventId)}`;
+      return request<string>(fetchImpl, `/api/v1/issues/${id}/fix-prompt${query}`, { method: "GET", expectText: true });
+    },
     getIssueDigest: async (id, eventId) => {
       const query = eventId === null ? "" : `?event=${encodeURIComponent(eventId)}`;
       return request<string>(fetchImpl, `/api/v1/issues/${id}/digest${query}`, { method: "GET", expectText: true });
@@ -1146,6 +1312,21 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     updateDataScrubbing: async (slug, input) => {
       return request<DataScrubbing>(fetchImpl, dataScrubbingPath(slug), { method: "PUT", json: input });
+    },
+    getFixPrompt: async (slug) => {
+      return request<FixPromptSettings>(fetchImpl, fixPromptPath(slug), { method: "GET" });
+    },
+    updateFixPrompt: async (slug, template) => {
+      return request<FixPromptSettings>(fetchImpl, fixPromptPath(slug), {
+        method: "PUT",
+        json: { template }
+      });
+    },
+    previewFixPrompt: async (slug, template) => {
+      return request<FixPromptPreview>(fetchImpl, `${fixPromptPath(slug)}/preview`, {
+        method: "POST",
+        json: { template }
+      });
     },
     getInboundFilters: async (slug) => {
       return request<InboundFilters>(fetchImpl, inboundFiltersPath(slug), { method: "GET" });
@@ -1200,6 +1381,20 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     testNotificationChannel: async (slug, channelId) => {
       await request<void>(fetchImpl, `${notificationChannelsPath(slug)}/${channelId}/test`, { method: "POST", expectNoContent: true });
     },
+    listNotificationAttempts: async (slug, channelId) => {
+      const body = await request<{ attempts: NotificationAttempt[] }>(fetchImpl, `${notificationChannelsPath(slug)}/${channelId}/deliveries`, {
+        method: "GET"
+      });
+      return body.attempts;
+    },
+    getNotificationMuteRules: async (slug) => {
+      const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "GET" });
+      return body.rules;
+    },
+    updateNotificationMuteRules: async (slug, rules) => {
+      const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "PUT", json: { rules } });
+      return body.rules;
+    },
     mergeIssue: async (id, targetId) => {
       return request<IssueDetail>(fetchImpl, `/api/v1/issues/${id}/merge`, { method: "POST", json: { target_id: targetId } });
     },
@@ -1218,6 +1413,15 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     createUser: async (input) => {
       const body = await request<{ user: ManagedUser }>(fetchImpl, usersPath, { method: "POST", json: input });
       return body.user;
+    },
+    listInvites: async () => {
+      const body = await request<{ invites: Invite[] }>(fetchImpl, invitesPath, { method: "GET" });
+      return body.invites;
+    },
+    createInvite: async (input) => request<CreatedInvite>(fetchImpl, invitesPath, { method: "POST", json: input }),
+    revokeInvite: async (id) => {
+      const body = await request<{ invite: Invite }>(fetchImpl, `${invitesPath}/${id}/revoke`, { method: "POST" });
+      return body.invite;
     },
     patchUser: async (id, changes) => {
       const body = await request<{ user: ManagedUser }>(fetchImpl, `${usersPath}/${id}`, { method: "PATCH", json: changes });
@@ -1263,10 +1467,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       const body = await request<{ tokens: ApiToken[] }>(fetchImpl, apiTokensPath, { method: "GET" });
       return body.tokens;
     },
-    createApiToken: async (name, expiresInDays) => {
+    createApiToken: async (name, expiresInDays, scope) => {
       return request<CreatedApiToken>(fetchImpl, apiTokensPath, {
         method: "POST",
-        json: { name, expires_in_days: expiresInDays }
+        json: { name, expires_in_days: expiresInDays, scope }
       });
     },
     revokeApiToken: async (id) => {
@@ -1274,10 +1478,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     describeOAuthRequest: async (rid) =>
       request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}`, { method: "GET" }),
-    decideOAuthRequest: async (rid, approve) =>
+    decideOAuthRequest: async (rid, approve, write) =>
       request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}/decision`, {
         method: "POST",
-        json: { approve }
+        json: { approve, write }
       }),
     listConnectedApps: async () => {
       const body = await request<{ grants: ConnectedApp[] }>(fetchImpl, connectedAppsPath, { method: "GET" });
@@ -1372,6 +1576,8 @@ async function errorMessage(response: Response): Promise<string> {
 }
 
 const usersPath = "/api/v1/users";
+const invitesPath = `${usersPath}/invites`;
+const invitePath = "/api/v1/auth/invite";
 const sessionsPath = "/api/v1/auth/sessions";
 const telegramPath = "/api/v1/auth/telegram";
 export const loginMfaPath = "/api/v1/auth/login/mfa";
@@ -1394,11 +1600,22 @@ function dataScrubbingPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/data-scrubbing`;
 }
 
+function fixPromptPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/fix-prompt`;
+}
+
 function inboundFiltersPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/inbound-filters`;
 }
 
-function notificationChannelsPath(slug: string): string {
+function notificationMuteRulesPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/notification-mute-rules`;
+}
+
+function notificationChannelsPath(slug: NotificationScope): string {
+  if (slug === null) {
+    return "/api/v1/notification-channels";
+  }
   return `/api/v1/projects/${encodeURIComponent(slug)}/notification-channels`;
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/durable"
+	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
@@ -208,17 +209,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: audit: %s\n", event)
 	}
 
+	membersUseSSOOnly := configuration.SSO.OnlyMembers
 	authService := auth.NewService(database.Users, database.Sessions, auth.ServiceOptions{
-		Identities:  database.Identities,
-		ReportError: reportAuthError,
-		MFA:         database.MFA,
-		MFALimiter:  loginLimiter,
+		Identities:        database.Identities,
+		ReportError:       reportAuthError,
+		MFA:               database.MFA,
+		MFALimiter:        loginLimiter,
+		Invites:           database.Invites,
+		Audit:             reportAudit,
+		MembersUseSSOOnly: membersUseSSOOnly,
 	})
 	var mfaService api.MFAService
 	if database.MFA != nil {
-		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit})
+		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit, MembersUseSSOOnly: membersUseSSOOnly})
 	}
-	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{})
+	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{Invites: database.Invites, MembersUseSSOOnly: membersUseSSOOnly})
 	scopeResolver := access.NewResolver(database.Access)
 	projectService := project.NewService(database.Projects, database.Keys)
 	artifactService := artifactauth.NewService(database.ArtifactTokens, artifactauth.Options{})
@@ -416,12 +421,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	}
 	defer telegram.stop()
 
-	notificationSender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: configuration.NotifyAllowPrivate, Buttons: telegram.signer})
+	notificationSender := notify.NewSender(notify.SenderOptions{Network: configuration.NotifyNetwork, Buttons: telegram.signer})
 	var notificationService api.NotificationService
 	if database.NotificationChannels != nil {
 		notificationService = notify.NewService(database.NotificationChannels, notificationSender, notify.ServiceOptions{
-			PublicURL:            configuration.PublicURL,
-			AllowPrivateNetworks: configuration.NotifyAllowPrivate,
+			PublicURL: configuration.PublicURL,
+			Network:   configuration.NotifyNetwork,
 		})
 	}
 	if database.NotificationQueue != nil {
@@ -431,6 +436,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 				fmt.Fprintf(stderr, "faultline: notifications: %v\n", err)
 			},
 			ObserveDelivery: observeDelivery,
+			Log:             database.NotificationChannels,
 		}))()
 	}
 	if database.TelegramDirectQueue != nil {
@@ -457,10 +463,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		digestLinkService = digestlink.NewService(database.DigestLinks, digestlink.Options{})
 	}
 
+	var fixPromptService api.FixPromptService
+	if database.FixPrompts != nil {
+		fixPromptService = fixprompt.NewService(database.FixPrompts)
+	}
+
 	handler := app.New(app.Dependencies{
 		Database:                   database.Pool,
 		AuthService:                authService,
 		UserAdminService:           userAdminService,
+		InviteAdminService:         userAdminService,
+		InviteAcceptService:        authService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
 		MFAService:                 mfaService,
 		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),
@@ -482,13 +495,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		GlobalDataScrubbingService: scrubService,
 		InboundFilterService:       inboundFilterService,
 		SavedFilterService:         savedfilter.NewService(database.SavedFilters),
+		FixPromptService:           fixPromptService,
 		NotificationService:        notificationService,
 		TelegramLinkService:        telegram.linker,
 		GroupService:               groupService,
 		EnvelopeHandler:            http.HandlerFunc(envelopeHandler.ServeSentry),
+		StoreHandler:               http.HandlerFunc(envelopeHandler.ServeStore),
+		IngestOriginGate:           envelopeHandler.RefusesOrigin,
 		LoginLimiter:               loginLimiter,
 		ScopeResolver:              scopeResolver,
 		SSOHandler:                 ssoHandler,
+		MembersUseSSOOnly:          membersUseSSOOnly,
 		CookieSecure:               configuration.CookieSecure,
 		ReportError:                reportAuthError,
 	})

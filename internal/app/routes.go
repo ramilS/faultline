@@ -104,7 +104,7 @@ func ssoRoutes(dependencies Dependencies) []route {
 	routes := []route{{
 		pattern: "GET /api/v1/auth/providers",
 		gate:    gatePublic,
-		handler: api.NewProvidersHandler(ssoProvider, dependencies.OAuthService != nil),
+		handler: api.NewProvidersHandler(ssoProvider, dependencies.MembersUseSSOOnly, dependencies.OAuthService != nil),
 	}}
 	if dependencies.SSOHandler == nil {
 		return routes
@@ -135,6 +135,23 @@ func userRoutes(dependencies Dependencies) []route {
 		{pattern: "PATCH /api/v1/users/{id}", gate: gateOwner, handler: http.HandlerFunc(userHandler.PatchUser)},
 		{pattern: "POST /api/v1/users/{id}/password", gate: gateOwner, handler: http.HandlerFunc(userHandler.SetPassword)},
 		{pattern: "GET /api/v1/users/assignable", gate: gateMember, handler: http.HandlerFunc(userHandler.ListAssignable)},
+	}
+}
+
+func inviteRoutes(dependencies Dependencies) []route {
+	if dependencies.InviteAdminService == nil || dependencies.InviteAcceptService == nil {
+		return nil
+	}
+	handler := api.NewInviteHandler(dependencies.InviteAdminService, dependencies.InviteAcceptService, dependencies.LoginLimiter, api.Options{
+		CookieSecure: dependencies.CookieSecure,
+		ReportError:  dependencies.ReportError,
+	})
+	return []route{
+		{pattern: "GET /api/v1/users/invites", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/users/invites", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "POST /api/v1/users/invites/{id}/revoke", gate: gateOwner, handler: http.HandlerFunc(handler.Revoke)},
+		{pattern: "POST /api/v1/auth/invite", gate: gatePublic, handler: http.HandlerFunc(handler.Lookup)},
+		{pattern: "POST /api/v1/auth/invite/accept", gate: gatePublic, handler: http.HandlerFunc(handler.Accept)},
 	}
 }
 
@@ -183,6 +200,7 @@ func mcpRoutes(dependencies Dependencies) []route {
 		Scopes:   dependencies.ScopeResolver,
 		Issues:   dependencies.IssueService,
 		Projects: dependencies.ProjectService,
+		Users:    dependencies.UserAdminService,
 	}, api.Options{ReportError: dependencies.ReportError})
 	return []route{
 		{pattern: "/mcp", gate: gatePublic, handler: handler},
@@ -222,6 +240,8 @@ func projectRoutes(dependencies Dependencies) []route {
 		{pattern: "POST /api/v1/projects", gate: gateOwner, handler: http.HandlerFunc(projectHandler.CreateProject)},
 		{pattern: "PATCH /api/v1/projects/{slug}", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateProject)},
 		{pattern: "PUT /api/v1/projects/{slug}/source-links", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateSourceLinks)},
+		{pattern: "PUT /api/v1/projects/{slug}/allowed-domains", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateAllowedDomains)},
+		{pattern: "PUT /api/v1/projects/{slug}/rate-limit", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateEventRateLimit)},
 		{pattern: "GET /api/v1/projects/{slug}/keys", gate: gateMember, handler: http.HandlerFunc(projectHandler.ListKeys)},
 		{pattern: "POST /api/v1/projects/{slug}/keys", gate: gateOwner, handler: http.HandlerFunc(projectHandler.CreateKey)},
 		{pattern: "POST /api/v1/projects/{slug}/keys/{id}/revoke", gate: gateOwner, handler: http.HandlerFunc(projectHandler.RevokeKey)},
@@ -308,7 +328,7 @@ func savedFilterRoutes(dependencies Dependencies) []route {
 	}
 }
 
-// notificationRoutes covers a project's notification channels. Every route
+// notificationRoutes covers the projects' and the instance's notification channels. Every route
 // is owner-only, reads included: a webhook URL can itself be a credential.
 // It registers nothing when no service is wired.
 func notificationRoutes(dependencies Dependencies) []route {
@@ -316,12 +336,22 @@ func notificationRoutes(dependencies Dependencies) []route {
 		return nil
 	}
 	handler := api.NewNotificationHandler(dependencies.NotificationService, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
+	instance := api.NewInstanceNotificationHandler(dependencies.NotificationService, api.Options{ReportError: dependencies.ReportError})
 	return []route{
 		{pattern: "GET /api/v1/projects/{slug}/notification-channels", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
 		{pattern: "POST /api/v1/projects/{slug}/notification-channels", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
 		{pattern: "PUT /api/v1/projects/{slug}/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
 		{pattern: "DELETE /api/v1/projects/{slug}/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(handler.Delete)},
 		{pattern: "POST /api/v1/projects/{slug}/notification-channels/{id}/test", gate: gateOwner, handler: http.HandlerFunc(handler.SendTest)},
+		{pattern: "GET /api/v1/projects/{slug}/notification-channels/{id}/deliveries", gate: gateOwner, handler: http.HandlerFunc(handler.Attempts)},
+		{pattern: "GET /api/v1/projects/{slug}/notification-mute-rules", gate: gateOwner, handler: http.HandlerFunc(handler.ProjectMuteRules)},
+		{pattern: "PUT /api/v1/projects/{slug}/notification-mute-rules", gate: gateOwner, handler: http.HandlerFunc(handler.SetProjectMuteRules)},
+		{pattern: "GET /api/v1/notification-channels", gate: gateOwner, handler: http.HandlerFunc(instance.List)},
+		{pattern: "POST /api/v1/notification-channels", gate: gateOwner, handler: http.HandlerFunc(instance.Create)},
+		{pattern: "PUT /api/v1/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(instance.Update)},
+		{pattern: "DELETE /api/v1/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(instance.Delete)},
+		{pattern: "POST /api/v1/notification-channels/{id}/test", gate: gateOwner, handler: http.HandlerFunc(instance.SendTest)},
+		{pattern: "GET /api/v1/notification-channels/{id}/deliveries", gate: gateOwner, handler: http.HandlerFunc(instance.Attempts)},
 	}
 }
 
@@ -397,6 +427,20 @@ func feedbackRoutes(dependencies Dependencies) []route {
 	}
 }
 
+func fixPromptRoutes(dependencies Dependencies) []route {
+	if dependencies.FixPromptService == nil {
+		return nil
+	}
+	handler := api.NewFixPromptHandler(dependencies.FixPromptService, dependencies.ProjectService, dependencies.IssueService,
+		dependencies.DigestLinkService, dependencies.PublicURL, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/projects/{slug}/fix-prompt", gate: gateMember, handler: http.HandlerFunc(handler.Get)},
+		{pattern: "PUT /api/v1/projects/{slug}/fix-prompt", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
+		{pattern: "POST /api/v1/projects/{slug}/fix-prompt/preview", gate: gateOwner, handler: http.HandlerFunc(handler.Preview)},
+		{pattern: "GET /api/v1/issues/{id}/fix-prompt", gate: gateMember, handler: http.HandlerFunc(handler.IssuePrompt)},
+	}
+}
+
 func digestLinkRoutes(dependencies Dependencies) []route {
 	if dependencies.DigestLinkService == nil {
 		return nil
@@ -438,18 +482,25 @@ func groupRoutes(dependencies Dependencies) []route {
 // below like any other numeric-looking segment; ProjectIDFromPath rejecting
 // "v1" as non-numeric is what fails it closed (see
 // TestRetiredEnvelopePathFailsClosedThroughTheRealHandler). The no-slash
-// variants spare clients a redirect on a POST body. It registers nothing when
-// no envelope handler is wired.
+// variants spare clients a redirect on a POST body. The legacy store endpoint
+// follows the same shape. Each registers nothing when its handler is not wired.
 func ingestRoutes(dependencies Dependencies) []route {
-	if dependencies.EnvelopeHandler == nil {
-		return nil
+	var routes []route
+	if dependencies.EnvelopeHandler != nil {
+		routes = append(routes, publicIngestRoutes("envelope", ingest.WithCORS(dependencies.EnvelopeHandler, dependencies.IngestOriginGate))...)
 	}
-	envelopeHandler := ingest.WithCORS(dependencies.EnvelopeHandler)
+	if dependencies.StoreHandler != nil {
+		routes = append(routes, publicIngestRoutes("store", ingest.WithCORS(dependencies.StoreHandler, dependencies.IngestOriginGate))...)
+	}
+	return routes
+}
+
+func publicIngestRoutes(endpoint string, handler http.Handler) []route {
 	return []route{
-		{pattern: "POST /api/{project_id}/envelope/{$}", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "POST /api/{project_id}/envelope", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "OPTIONS /api/{project_id}/envelope/{$}", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "OPTIONS /api/{project_id}/envelope", gate: gatePublic, handler: envelopeHandler},
+		{pattern: "POST /api/{project_id}/" + endpoint + "/{$}", gate: gatePublic, handler: handler},
+		{pattern: "POST /api/{project_id}/" + endpoint, gate: gatePublic, handler: handler},
+		{pattern: "OPTIONS /api/{project_id}/" + endpoint + "/{$}", gate: gatePublic, handler: handler},
+		{pattern: "OPTIONS /api/{project_id}/" + endpoint, gate: gatePublic, handler: handler},
 	}
 }
 

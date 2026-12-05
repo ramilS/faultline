@@ -73,7 +73,7 @@ func TestCreateRejectsInvalidKindSettings(t *testing.T) {
 		"ntfy with a query":      {func() ChannelInput { return channelOf(KindNtfy, "https://ntfy.sh/a?x=1") }, "topic URL must have no query"},
 		"ntfy on loopback":       {func() ChannelInput { return channelOf(KindNtfy, "http://127.0.0.1/a") }, "topic URL must not point at a loopback"},
 		"gotify without a token": {func() ChannelInput { return channelOf(KindGotify, "https://gotify.example.com") }, "application token is required"},
-		"teams on metadata":      {func() ChannelInput { return channelOf(KindTeams, "http://169.254.169.254/x") }, "url must not point at a loopback"},
+		"teams on metadata":      {func() ChannelInput { return channelOf(KindTeams, "http://169.254.169.254/x") }, "url must not point at a cloud metadata"},
 		"zulip without a key":    {func() ChannelInput { i := zulipChannel(); i.Secret = nil; return i }, "API key is required"},
 		"zulip without a stream": {func() ChannelInput { i := zulipChannel(); i.Settings.Stream = " "; return i }, "stream must be"},
 		"zulip without a topic":  {func() ChannelInput { i := zulipChannel(); i.Settings.Topic = ""; return i }, "topic must be"},

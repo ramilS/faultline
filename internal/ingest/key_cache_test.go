@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -41,7 +42,7 @@ func TestCacheServesPositiveHitsWithinTTL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first lookup: %v", err)
 	}
-	if first != validKeyInfo() || store.calls != 1 {
+	if !reflect.DeepEqual(first, validKeyInfo()) || store.calls != 1 {
 		t.Fatalf("first = %+v, calls = %d", first, store.calls)
 	}
 

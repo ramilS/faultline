@@ -20,9 +20,10 @@ into the binary; there is no separate service, queue, or worker to run.
 
 ## What you get
 
-- **Sentry-protocol-compatible ingestion** — one gzip-capable envelope endpoint
-  reachable from any browser origin, per-key rate limits, and optional durable
-  ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
+- **Sentry-protocol-compatible ingestion** — a gzip-capable envelope endpoint
+  plus the legacy `store` endpoint for SDKs older than envelopes, reachable from
+  any browser origin or only from a project's allowed domains, per-key and
+  per-project rate limits, and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
   maps directly, authenticated with a per-project artifact token; Faultline's own
   upload endpoint keeps working alongside them. `sentry-cli upload-proguard` and
   the Sentry Android Gradle plugin upload ProGuard/R8 mappings the same way (see
@@ -74,8 +75,10 @@ into the binary; there is no separate service, queue, or worker to run.
 - **User feedback** — what users send through the SDKs' feedback widget or API
   shows on the issue of the error it names (see [User feedback](#user-feedback)).
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
-  read issues through `/mcp`, with the same project access as the signed-in user
-  (see [MCP](#mcp)).
+  read issues through `/mcp`, with the same project access as the signed-in user,
+  and resolve, ignore or assign them when you give the connection write access
+  (see [MCP](#mcp)). Copyable prompts set up the SDK and fix an issue with a
+  coding assistant (see [AI assistant prompts](#ai-assistant-prompts)).
 - **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
   accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
 - **Two-factor authentication** — authenticator-app codes and recovery codes for
@@ -133,7 +136,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 42 clean
+docker compose exec faultline faultline migrate version   # expect: 55 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -146,8 +149,8 @@ right next to it.
 A **member** account is different: it reaches a project only through a group
 that has been granted it, and there is no seed group, so a member with no
 group sees no projects. `faultline user create` only ever produces an owner —
-create a member from the dashboard's **Settings → Users** screen, then grant
-it a project:
+create a member from the dashboard's **Settings → Users** screen (or
+[invite one by link](#inviting-users-by-link)), then grant it a project:
 
 ```sh
 docker compose exec faultline faultline group create --name backend
@@ -173,6 +176,16 @@ envelope unchanged to `/api/<project id>/envelope/`, is authenticated by the
 `dsn` in the envelope header: its public key is used, and its project id must
 match the one in the path, otherwise the request is rejected with `401`. The
 DSN's host is not compared, so the tunnel may forward through any proxy.
+
+SDKs released before envelopes post one JSON event to the legacy
+`POST /api/<project id>/store/` instead. Faultline accepts it as a one-event
+envelope: the same key authentication (`X-Sentry-Auth` or `sentry_key`; a store
+body has no `dsn`, so a request with neither gets `401`), allowed domains, rate
+limits, inbound filters, durable ingestion and metrics, and the same `200`
+`{"id":"…"}`. The body may be sent plain or with `Content-Encoding: gzip` or
+`deflate` (zlib); any other encoding gets `415`, and the base64-wrapped bodies of
+very old raven clients are not read. An event without an `event_id` is given
+one, and an event with `"type":"transaction"` is stored as a transaction.
 
 ## SDK setup
 
@@ -225,6 +238,44 @@ An issue outlives its events. Its status, assignee, tag counts and event total
 stay, and the occurrence charts keep their hourly counts for the full 90 days
 even when events expire sooner. Once every event of an issue has expired, its
 page says it has no stored events.
+## Allowed domains
+
+Owners can list the sites a project accepts browser events from, under
+*Allowed domains* on the project's **Ingest keys** page or with
+`PUT /api/v1/projects/<slug>/allowed-domains` (`{"allowed_domains": [...]}`), so
+another site that copied the DSN from your page source cannot send events with
+it. Each entry is a
+host (`app.example.com`, `localhost`, an IPv4 address) or `*.example.com` for
+every subdomain of example.com — but not example.com itself; ports are ignored,
+and a pasted URL is reduced to its host. An empty list, the default, accepts
+every site.
+
+A request's `Origin` header is checked, or its `Referer` when it has no
+`Origin`; one from an unlisted site, or with `Origin: null`, gets `403`
+`{"detail":"origin not allowed"}` before its body is read. A request with
+neither header, which is what server SDKs send, is always accepted: the list
+keeps other websites out, not a client that can set any header it likes. A CORS
+preflight that carries the `sentry_key` query parameter is refused the same way.
+A tunnelled envelope authenticated only by the `dsn` in its header is checked
+after it is decoded, once its key is known. Changes apply within about 30
+seconds.
+
+## Project rate limit
+
+Each ingest key has its own rate limit, set when the key is created. An owner
+can also cap the whole project, across all of its keys, under *Project rate
+limit* on the project's **Ingest keys** page or with
+`PUT /api/v1/projects/<slug>/rate-limit`
+(`{"event_rate_limit_per_minute": 600}`, or `null` for no cap, the default; 1 to
+1,000,000). The cap is a token bucket that refills at the set number of events a
+minute and holds at most that many, so after a quiet minute that many can arrive
+at once. A request must fit both the key's bucket and the project's; when the
+project's is short, nothing is charged to the key, and the SDK gets the same
+`429` with `Retry-After` and `X-Sentry-Rate-Limits` as for a key limit, with
+`project` instead of `key` as its scope. Every event and feedback item of an
+envelope counts, and an envelope without any counts as one. Changes apply within
+about 30 seconds.
+
 ## Inbound filters
 
 Owners drop events before they are grouped or stored under *Inbound filters* in
@@ -399,9 +450,50 @@ for a frequency alert, and a link to the issue. Text from the issue cannot menti
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
+An owner can also add channels for the whole instance under *Settings →
+Notifications*: each serves every project, including ones created later, or the
+projects it lists, with the same types, triggers and filters as a project's own
+channel. A project's mute rules apply to these channels too, and their messages
+name the issue's project. The instance has up to 20 such channels, and deleting a
+project drops it from their lists. Members never see them.
+
 Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.
+
+A channel can also be told when someone resolves, ignores or reopens an issue
+(from the dashboard, an MCP client or a Telegram button alike; setting the status
+an issue already has sends nothing), and when a project receives the first event
+of a new release. Each is chosen per channel, off by default. A status change
+respects the minimum level, and its environment and tag filters are judged on the
+issue's latest event, which the message links to. A new release ignores the
+minimum level; its filters are judged on the events of that release in the batch
+that brought its first one, and the message names the release and links to that
+event's issue. A release that exists before any event, as one a source map upload
+creates does, is announced on its first event; releases that existed before the
+upgrade are not announced. Telegram buttons under a resolve or ignore message
+offer *Unresolve*.
+
+A channel can also require tags: with `customer = acme-*` it is notified only
+when the event that triggered the notification has a `customer` tag starting
+with `acme-` (`*` stands for any text; with several filters, every one must
+match). Like the environment filter, it is judged on the events that created or
+reopened the issue, and the notification links to the first of them that
+matches both; the `environment` and `release` tags are the event's own. For a
+frequency alert it is judged on the event that reached the threshold, while the
+count still covers every event in the channel's environments.
+
+Mute rules silence notifications about matching issues. A rule names a field
+(the issue's title, its culprit, or its exception type, the part of the title
+before the first `: `, as in `TypeError` for `TypeError: x is undefined`) and a
+Go [RE2](https://github.com/google/re2/wiki/Syntax) pattern searched anywhere in
+it, case-sensitive unless it starts with `(?i)`. Rules on a channel mute that
+channel; rules under *Notifications → Mute rules* mute every channel of the
+project. A title or culprit rule matches the raw value or the one the dashboard
+shows. A muted delivery is dropped when it is due, without being sent and without
+changing the channel's last delivery; the rules in force then decide, so a rule
+added later also silences what is still queued. Test messages are never muted.
+Up to 20 rules per channel and per project, each up to 500 characters.
 
 A channel can also send a frequency alert: when an unresolved issue receives a
 set number of events (1 to 100,000) within a window of 1 to 1,440 minutes. Only
@@ -426,7 +518,8 @@ A Telegram channel can send through a proxy, for a server that cannot reach
 `api.telegram.org` itself. MTProto proxy links (`tg://proxy?...`) do not work:
 they carry Telegram's app protocol, not the HTTPS Bot API. The proxy address is
 checked like a webhook URL (see below), so a proxy on the same Docker network
-needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true`, and one on loopback is refused.
+needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` or its network in
+`FAULTLINE_NOTIFY_ALLOWED_NETWORKS`, and one on loopback needs its address there.
 The password is stored like the bot token and shown masked.
 
 Set `FAULTLINE_PUBLIC_URL` (for example `https://faultline.example.com`) to put a
@@ -438,7 +531,11 @@ that creates or reopens the issue, or stores the events that reach a threshold, 
 backoff (30s doubling to an hour, or longer if the destination's `Retry-After`
 asks for it) for up to 8 attempts. A rejection that retrying cannot fix, such as
 a bad token or a 404, is not retried. The latest failure is shown on the
-channel. Bot tokens, signing secrets, access tokens, API keys and webhook header
+channel, and *Deliveries* on a channel lists its last 100 send attempts, test
+messages included: when, which event, the HTTP status, the first 2 KiB of the
+reply and the error, and whether it was delivered, will be retried or was given
+up. A reply that echoes the request back has the channel's secret, URL, header
+values and proxy password blanked; each new attempt drops the oldest beyond 100. Bot tokens, signing secrets, access tokens, API keys and webhook header
 values are stored in the database in plain text and are never returned by the
 API: a channel only says whether a secret is set and names its headers. Changing
 a Gotify, ntfy or Zulip channel's URL needs the token entered again, and a
@@ -501,12 +598,15 @@ A webhook receives `POST` with a JSON body:
   "issue": { "id": 7, "title": "TypeError: x is undefined", "culprit": "app.js", "level": "error", "url": "https://faultline.example.com/shop/issues/7?environment=production&event=0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11" },
   "environment": "production",
   "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
-  "threshold": null
+  "threshold": null,
+  "release": null
 }
 ```
 
 `event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
-is back) or `issue.threshold`, also sent as the `X-Faultline-Event` header;
+is back), `issue.threshold`, `issue.resolved`, `issue.ignored`,
+`issue.unresolved` or `release.new`, also sent as the `X-Faultline-Event` header;
+`release` names the release of a `release.new` event and is `null` otherwise;
 `issue.url` is `null` without a public URL. An `issue.threshold` delivery
 carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
 its `event_id` is the newest event of the batch that reached it, and
@@ -528,8 +628,9 @@ and the connection headers cannot be set. A `Content-Type` header replaces
 and is checked when the channel is saved: it must render for a sample issue,
 and, while the body is sent as JSON, render valid JSON. It can read:
 
-- `.Event` (`issue.new`, …), `.Trigger` (`new`, `regression`, `escalation`,
-  `threshold`, `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
+- `.Event` (`issue.new`, …, `release.new`), `.Trigger` (`new`, `regression`,
+  `escalation`, `threshold`, `resolved`, `ignored`, `unresolved`, `release`,
+  `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
   (RFC 3339);
 - `.Project.Slug`, `.Project.Name`, `.Project.Emoji`;
 - `.Issue.ID`, `.Issue.Title`, `.Issue.Culprit`, `.Issue.Level`, `.Issue.URL`
@@ -537,6 +638,7 @@ and, while the body is sent as JSON, render valid JSON. It can read:
 - `.Environment`, `.EventID` (either may be empty);
 - `.Threshold.Count`, `.Threshold.WindowMinutes` (zero unless the event is
   `issue.threshold`);
+- `.Release` (empty unless the event is `release.new`);
 - `.Text`, the whole message as plain text, as ntfy shows it.
 
 `{{json .Issue.Title}}` writes a value as JSON, quotes included, so issue text
@@ -552,23 +654,66 @@ delivery. With a signing secret, the signature covers the rendered body.
 
 The request leaves from the Faultline server, which can reach what an outside
 caller cannot, so no channel URL (webhook, Slack, Discord, Teams, Google Chat,
-ntfy, Gotify or Zulip) is allowed to point inside. Loopback
-(`localhost`, `127.0.0.0/8`, `::1`), link-local (including the cloud metadata
-address `169.254.169.254`), multicast and unspecified addresses are always
-refused. Private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
-`fc00::/7`, `100.64.0.0/10`) are refused unless the server runs with
-`FAULTLINE_NOTIFY_ALLOW_PRIVATE=true`, which a receiver on the same network
-(n8n, Mattermost, an internal service by its container name) needs. The check
+ntfy, Gotify or Zulip) is allowed to point inside. The operator opens what a
+receiver needs with two settings:
+
+- `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` opens every private range
+  (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`,
+  `100.64.0.0/10`): a receiver on the same network, such as n8n, Mattermost or
+  an internal service by its container name.
+- `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` opens only the ranges it lists, as
+  comma-separated CIDR prefixes or single addresses, for example
+  `FAULTLINE_NOTIFY_ALLOWED_NETWORKS=172.20.0.0/16,10.8.0.12`. A prefix with host
+  bits set (`10.0.0.5/8`) is refused at startup.
+
+Loopback (`localhost`, `127.0.0.0/8`, `::1`) and link-local (`169.254.0.0/16`,
+`fe80::/10`) stay refused unless `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` lists a
+prefix inside them, such as `127.0.0.1/32` for a receiver on the same host when
+Faultline runs outside a container; a broad prefix such as `0.0.0.0/0` opens
+the private ranges but not these. Listing loopback lets every project owner's
+channel reach every service listening on the host, Faultline's own port
+included, so list a single address, and only when that is acceptable.
+The cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`,
+`100.100.100.200`), multicast and unspecified addresses are always refused. The check
 is made on the address a hostname resolves to when each request is sent, so a
 name that later re-resolves inside is caught too; a refused delivery is not
 retried, and the reason is shown on the channel. These requests ignore
 `HTTPS_PROXY`, since through a proxy only the proxy's address could be checked.
 
+## AI assistant prompts
+
+**Set up with AI.** The project's *Ingest keys* screen has a *Set up with AI*
+button. It opens a prompt for Claude Code, Cursor or another coding assistant,
+for a platform you pick (browser JavaScript, Node.js, React Native, Android, iOS,
+Python, Go, Java/Kotlin, .NET, PHP). The prompt has the assistant install the
+official Sentry SDK, configure this project's DSN, release and environment, set up
+source map, ProGuard/R8 or dSYM uploads with `sentry-cli` against this Faultline
+through an [artifact token](#android-readable-stack-traces) read from
+`SENTRY_AUTH_TOKEN`, and send a test error. Owners get their DSN in the prompt;
+for members the assistant asks for it. The prompt is built in the browser and is
+sent nowhere.
+
+**Fix with AI.** The issue page's *Fix with AI* button copies a prompt for the
+event on screen, filled in from the project's template. Owners edit the template
+under the project's *Fix with AI* settings, preview it against the project's most
+recently seen issue, and can restore the default. Variables are written as
+`{{name}}`: `title`, `culprit`, `level`, `message`, `stack_trace` (in-app frames,
+symbolicated, error site first), `tags`, `release`, `environment`, `request`
+(method and URL without the query string), `breadcrumbs`, `issue_url`, and
+`digest_link`. A template that uses `digest_link` creates a new 24-hour digest
+link on every copy, the same kind the issue page's *Temporary link* creates,
+readable without signing in; the default template does not use it. Like the digest, the prompt leaves out user
+identities, request headers, cookies and frame variables. A template holds at most
+8,000 characters, and a filled prompt is cut at 32,000. The same is available over
+the API: `GET`/`PUT /api/v1/projects/<slug>/fix-prompt` (a `null` template
+restores the default), `POST /api/v1/projects/<slug>/fix-prompt/preview`, and
+`GET /api/v1/issues/<id>/fix-prompt?event=<event id>`, which returns Markdown.
+
 ## MCP
 
 Faultline serves the [Model Context Protocol](https://modelcontextprotocol.io) at
 `/mcp` (Streamable HTTP, stateless), so an AI assistant can look up the errors it
-is asked to fix. The tools only read:
+is asked to fix. These tools read:
 
 - `list_projects` — the projects you can read;
 - `search_issues` — the issue stream, with the dashboard's filters (status, level,
@@ -579,6 +724,24 @@ is asked to fix. The tools only read:
 - `get_issue_stats` — the issue's event counts over 24 hours, 14 or 90 days;
 - `list_issue_events` — the issue's events, by environment and period, with cursor paging;
 - `get_event` — one event by id, with its full payload.
+
+One tool writes, and only over a connection with write access:
+
+- `update_issue` — resolve, reopen (`unresolved`) or ignore an issue, with the
+  dashboard's ignore conditions (for 1 hour, 24 hours, 7 or 30 days, or until 10,
+  100 or 1,000 more events or affected users), and assign it to yourself (`me`), to
+  a user by email, or to nobody (`none`). It runs the dashboard's own triage: the
+  same project access (an issue in a project you cannot read is "not found"), the
+  same assignee check (the user must be active and able to read the project), and
+  the same side effects, such as the assignee's personal Telegram message.
+
+Access is chosen per connection. A personal API token is created *Read only* (the
+default) or *Read and write*; an OAuth client gets `mcp:read`, plus `mcp:write` when
+you tick *Allow changes to issues* on the consent page (ticked in advance when the
+client asks for `mcp:write`). Tokens and connected apps list their access under
+*Account → API access*. Tokens and apps connected before write access existed stay
+read-only; a read-only connection still lists `update_issue`, and calling it
+returns an error that says how to get write access.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
@@ -601,9 +764,10 @@ The same URL works as a Claude.ai custom connector. The client opens Faultline i
 the browser; you sign in as usual (password, Google or Zitadel) and approve it on a
 consent page that names the app, the host it returns to, and whether it identified
 itself with a metadata document or registered itself. Nothing is issued without
-your click, and the page is shown on every authorization. The client gets a
-read-only access token (`mcp:read`) for one hour and a refresh token it rotates on
-every use; a grant left unused for 30 days expires. Tokens act as you, like a
+your click, and the page is shown on every authorization. The client gets an
+access token for one hour, read-only (`mcp:read`) unless you allowed changes to
+issues (`mcp:read mcp:write`), and a refresh token it rotates on every use, which
+keeps the access you approved; a grant left unused for 30 days expires. Tokens act as you, like a
 personal token, and stop working when you revoke the app under *Account → API
 access → Connected apps* or your account is deactivated.
 
@@ -615,16 +779,17 @@ access → Connected apps* or your account is deactivated.
 Clients identify themselves with a metadata document at an `https` URL or register
 at `/oauth/register`; only public clients with PKCE (`S256`) and redirects to
 `https` or a loopback address are accepted. Faultline fetches metadata documents
-from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` says. With
+from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` and
+`FAULTLINE_NOTIFY_ALLOWED_NETWORKS` say. With
 any other `FAULTLINE_PUBLIC_URL`, or none, OAuth is off, the server logs why at
 startup, and clients connect with a personal API token.
 
 ### Personal API tokens
 
 A client can also authenticate with a personal API token. Create one under *Account →
-API access*, valid for 30 days, 90 days (the default), a year, or without expiry;
-it is shown once. The token acts as you: it reads exactly the projects your role
-and groups give you, stops working when it expires, is revoked or your account is
+API access*, valid for 30 days, 90 days (the default), a year, or without expiry,
+read-only (the default) or read and write; it is shown once. The token acts as you:
+it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
 deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
 the same tab shows the settings below for your instance. For Claude Code:
 
@@ -652,6 +817,37 @@ configuration.
 
 Event messages, stack frames and tags are written by the applications that report
 them. An assistant reads them as data; review what it proposes before acting on it.
+Text planted in an event can try to steer an assistant, so give write access only
+to a client that asks before calling `update_issue`, and keep read-only tokens for
+unattended use.
+
+## Inviting users by link
+
+Faultline sends no email. Instead an owner creates an invite under **Settings →
+Users → Invite by link**: the invitee's email address, optionally a group to
+join, and how long the link stays valid (1, 7, 14 or 30 days; 7 by default).
+The dashboard shows the link `https://<your host>/invite/<token>` once; send it
+through a channel you trust.
+
+Opening the link shows the address it was issued for. The invitee chooses a
+name and a password (12 characters minimum) and is signed in as a **member**,
+added to the group if one was chosen. With [single sign-on](#single-sign-on-google-workspace-or-zitadel)
+configured they can instead continue with the identity provider, which must
+report the same, verified email address the invite names. A deployment has
+one owner, so an invite always creates a member.
+
+- **Single use.** A link works once; accepting it a second time, after it
+  expires, or after an owner revokes it answers *this invite is invalid or has
+  expired*. The Users screen lists every invite as pending, accepted, revoked
+  or expired, and *Revoke* ends a pending one.
+- **Only a hash is stored.** The database keeps the SHA-256 of the 256-bit
+  token, as for sessions, so a database dump cannot be turned into working
+  links.
+- **Rate-limited.** Looking up and accepting an invite share the sign-in
+  limiter per source address: five attempts in a burst, then one every twelve
+  seconds.
+- **Two-factor authentication** is not set up by the invite; the new member
+  turns it on from the account page like anyone else.
 
 ## Two-factor authentication
 
@@ -714,6 +910,7 @@ takes effect at startup — there is no UI for it.
 | `FAULTLINE_OIDC_REDIRECT_URL` | Where the provider sends the caller back: faultline serves the callback at `/api/v1/auth/sso/callback`, and this value must be the redirect URI registered with the provider. |
 | `FAULTLINE_OIDC_ALLOWED_HD` | Google only. Comma-separated Workspace domains permitted to sign in. |
 | `FAULTLINE_OIDC_ALLOWED_ORGS` | Zitadel only. Comma-separated organization ids permitted to sign in. |
+| `FAULTLINE_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Ignored while SSO is off. |
 
 Once `FAULTLINE_OIDC_CLIENT_ID` is set, **every other variable is required**,
 except `FAULTLINE_OIDC_PROVIDER` and the allowlist of the provider you did not
@@ -772,6 +969,31 @@ every twelve seconds. A team arriving together drains that in about two
 minutes — a refused caller re-clicks the sign-in button — but it is worth
 knowing before you conclude SSO is broken.
 
+### Password sign-in only for the owner
+
+With `FAULTLINE_SSO_ONLY_MEMBERS=true` members sign in only through the
+identity provider:
+
+- A member's password sign-in fails with the same *invalid credentials* as a
+  wrong password or an unknown address, so it reveals nothing about which
+  accounts exist. Passwords members set earlier stay stored but stop working.
+- A member cannot set or change a password: the owner's *Set password*, *New
+  user* and the member's own *Change password* are refused (and hidden in the
+  dashboard), an [invite](#inviting-users-by-link) offers only the identity
+  provider, and two-factor authentication, which guards the password step, is
+  not offered to members.
+- **The owner keeps password sign-in** (with two-factor authentication if it is
+  on), so the deployment stays reachable when the identity provider is down.
+  The login page leads with the SSO button and keeps the password form behind
+  *Owner? Sign in with a password*.
+
+- Sessions members opened with a password before the switch keep working
+  until they expire (up to 7 days): a session does not record how it was
+  signed in. To end them at once, have members use *Sign out of all other sessions*
+  or deactivate and reactivate the account.
+
+`GET /api/v1/auth/providers` reports the switch as `sso.required_for_members`.
+
 > **Before enabling this in production, complete one manual sign-in against
 > the real provider.** The automated tests verify faultline's own OIDC handling
 > against a locally signed token, with real signatures and real discovery — but
@@ -809,7 +1031,7 @@ published and the number of series is fixed:
 
 - `faultline_ingest_envelopes_accepted_total`, and
   `faultline_ingest_envelopes_rejected_total{reason}` with `reason` one of
-  `auth`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
+  `auth`, `origin`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
 - `faultline_ingest_events_accepted_total` — error events in accepted
   envelopes, counted before deduplication.
 - `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted
@@ -823,8 +1045,9 @@ published and the number of series is fixed:
   `faultline_spill_max_bytes` — the durable spill log's replay backlog, present
   only with `FAULTLINE_SPILL_ENABLED=true`. Ingest answers `429` once
   `faultline_spill_bytes` would pass the maximum.
-- `faultline_notification_deliveries_total{outcome}` — send attempts that were
-  `sent`, `retried` or `abandoned`, and `faultline_notification_deliveries_pending`
+- `faultline_notification_deliveries_total{outcome}` — deliveries that were
+  `sent`, `retried`, `abandoned`, or `muted` by a mute rule and dropped unsent,
+  and `faultline_notification_deliveries_pending`
   — the outbox size, read from the database on each scrape.
 - `faultline_db_pool_*` — the connection pool: connections in use, idle and in
   total against the limit, and how often and how long acquires waited.

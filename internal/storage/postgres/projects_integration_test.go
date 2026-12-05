@@ -8,6 +8,8 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -78,7 +80,7 @@ func TestProjectRepository(t *testing.T) {
 			t.Fatalf("created identity %+v", created)
 		}
 		found, err := projects.FindBySlug(ctx, access.Unrestricted(), "identity")
-		if err != nil || found != created {
+		if err != nil || !reflect.DeepEqual(found, created) {
 			t.Fatalf("found %+v: %v", found, err)
 		}
 		listed, err := projects.List(ctx, access.Unrestricted())
@@ -87,7 +89,7 @@ func TestProjectRepository(t *testing.T) {
 		}
 		present := false
 		for _, p := range listed {
-			if p == created {
+			if reflect.DeepEqual(p, created) {
 				present = true
 			}
 		}
@@ -122,15 +124,15 @@ func TestProjectRepository(t *testing.T) {
 		if err != nil {
 			t.Fatalf("update project: %v", err)
 		}
-		want := project.Project{ID: created.ID, Slug: "renamed", Name: "New", Platform: project.PlatformGo, CreatedAt: created.CreatedAt}
-		if updated != want {
+		want := project.Project{ID: created.ID, Slug: "renamed", Name: "New", Platform: project.PlatformGo, AllowedDomains: []string{}, CreatedAt: created.CreatedAt}
+		if !reflect.DeepEqual(updated, want) {
 			t.Fatalf("updated project = %+v, want %+v", updated, want)
 		}
 		found, err := projects.FindBySlug(ctx, access.Unrestricted(), "renamed")
 		if err != nil {
 			t.Fatalf("find updated project: %v", err)
 		}
-		if found != want {
+		if !reflect.DeepEqual(found, want) {
 			t.Fatalf("stored project = %+v, want %+v", found, want)
 		}
 		if _, err := projects.Update(ctx, "does-not-exist", project.UpdateProject{Name: "X", Platform: project.PlatformGo}); !errors.Is(err, project.ErrNotFound) {
@@ -177,6 +179,55 @@ func TestProjectRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("stores allowed domains", func(t *testing.T) {
+		created, err := projects.Create(ctx, project.CreateProject{Slug: "guarded", Name: "Guarded", Platform: project.PlatformJavaScript})
+		if err != nil {
+			t.Fatalf("create project: %v", err)
+		}
+		if len(created.AllowedDomains) != 0 {
+			t.Fatalf("a new project has allowed domains: %v", created.AllowedDomains)
+		}
+		domains := []string{"app.example.com", "*.example.org"}
+		updated, err := projects.UpdateAllowedDomains(ctx, "guarded", domains)
+		if err != nil || !slices.Equal(updated.AllowedDomains, domains) || updated.ID != created.ID {
+			t.Fatalf("UpdateAllowedDomains = %+v, %v", updated, err)
+		}
+		found, err := projects.FindBySlug(ctx, access.Unrestricted(), "guarded")
+		if err != nil || !slices.Equal(found.AllowedDomains, domains) {
+			t.Fatalf("FindBySlug = %+v, %v", found, err)
+		}
+		cleared, err := projects.UpdateAllowedDomains(ctx, "guarded", []string{})
+		if err != nil || len(cleared.AllowedDomains) != 0 {
+			t.Fatalf("clear = %+v, %v", cleared, err)
+		}
+		if _, err := projects.UpdateAllowedDomains(ctx, "does-not-exist", domains); !errors.Is(err, project.ErrNotFound) {
+			t.Fatalf("missing slug error = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("stores the project event rate limit", func(t *testing.T) {
+		created, err := projects.Create(ctx, project.CreateProject{Slug: "limited", Name: "Limited", Platform: project.PlatformGo})
+		if err != nil || created.EventRateLimitPerMinute != nil {
+			t.Fatalf("create project = %+v, %v", created, err)
+		}
+		limit := 600
+		updated, err := projects.UpdateEventRateLimit(ctx, "limited", &limit)
+		if err != nil || updated.EventRateLimitPerMinute == nil || *updated.EventRateLimitPerMinute != 600 {
+			t.Fatalf("UpdateEventRateLimit = %+v, %v", updated, err)
+		}
+		tooHigh := 1_000_001
+		if _, err := projects.UpdateEventRateLimit(ctx, "limited", &tooHigh); err == nil {
+			t.Fatal("the column check must refuse a limit above 1000000")
+		}
+		cleared, err := projects.UpdateEventRateLimit(ctx, "limited", nil)
+		if err != nil || cleared.EventRateLimitPerMinute != nil {
+			t.Fatalf("clear = %+v, %v", cleared, err)
+		}
+		if _, err := projects.UpdateEventRateLimit(ctx, "does-not-exist", &limit); !errors.Is(err, project.ErrNotFound) {
+			t.Fatalf("missing slug error = %v, want ErrNotFound", err)
+		}
+	})
+
 	t.Run("finds project by slug and reports missing slug", func(t *testing.T) {
 		created, err := projects.Create(ctx, project.CreateProject{Slug: "mobile", Name: "Mobile", Platform: project.PlatformOther})
 		if err != nil {
@@ -186,7 +237,7 @@ func TestProjectRepository(t *testing.T) {
 		if err != nil {
 			t.Fatalf("find by slug: %v", err)
 		}
-		if found != created {
+		if !reflect.DeepEqual(found, created) {
 			t.Fatalf("found project = %+v, want %+v", found, created)
 		}
 		if _, err := projects.FindBySlug(ctx, access.Unrestricted(), "does-not-exist"); !errors.Is(err, project.ErrNotFound) {

@@ -133,6 +133,7 @@ func TestDeliveryObservedCountsByOutcome(t *testing.T) {
 		`faultline_notification_deliveries_total{outcome="sent"} 1`,
 		`faultline_notification_deliveries_total{outcome="retried"} 2`,
 		`faultline_notification_deliveries_total{outcome="abandoned"} 0`,
+		`faultline_notification_deliveries_total{outcome="muted"} 0`,
 	)
 }
 

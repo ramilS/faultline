@@ -46,12 +46,13 @@ func TestMemberReachableRouteCount(t *testing.T) {
 			count++
 		}
 	}
-	// 26 project-bearing routes (including the read-only artifact inventory, data-scrubbing
+	// 28 project-bearing routes (including the read-only artifact inventory, data-scrubbing
 	// configuration, the issue view mark, the issue digest and its temporary links, the
-	// issue and project user feedback, and the project's saved issue filters) plus
-	// GET /api/v1/users/assignable and the every-project GET /api/v1/issues.
-	if count != 28 {
-		t.Errorf("gateMember routes = %d, want 28: a new project-bearing route must be gated as gateMember, and this count updated deliberately", count)
+	// issue and project user feedback, the fix prompt template and issue prompt, and the
+	// project's saved issue filters) plus GET /api/v1/users/assignable and the every-project
+	// GET /api/v1/issues.
+	if count != 30 {
+		t.Errorf("gateMember routes = %d, want 30: a new project-bearing route must be gated as gateMember, and this count updated deliberately", count)
 	}
 }
 
@@ -86,6 +87,10 @@ func (stubSSOService) Exchange(context.Context, string, string, string) (auth.Id
 type stubIdentityLoginService struct{}
 
 func (stubIdentityLoginService) LoginWithIdentity(context.Context, string, auth.IdentityClaims, auth.SessionClient) (auth.User, string, error) {
+	return auth.User{}, "", nil
+}
+
+func (stubIdentityLoginService) AcceptInviteWithIdentity(context.Context, string, string, auth.IdentityClaims, auth.SessionClient) (auth.User, string, error) {
 	return auth.User{}, "", nil
 }
 

@@ -120,6 +120,33 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: /^sign in$/i })).not.toBeNull();
   });
 
+  describe("when members sign in only with SSO", () => {
+    beforeEach(() => {
+      mockProviders({ sso: { enabled: true, provider: "google", required_for_members: true } });
+    });
+
+    it("leads with SSO and keeps the password form behind the owner link", async () => {
+      renderLoginPage();
+
+      expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeDefined();
+      expect(screen.queryByLabelText("Password")).toBeNull();
+      expect(screen.getByText(/Members sign in with Google/)).toBeDefined();
+
+      fireEvent.click(screen.getByRole("button", { name: "Owner? Sign in with a password" }));
+      expect(screen.getByLabelText("Password")).toBeDefined();
+      expect(screen.getByRole("button", { name: /^sign in$/i })).toBeDefined();
+    });
+
+    it("keeps the password form first when members may still use passwords", async () => {
+      mockProviders({ sso: { enabled: true, provider: "google" } });
+      renderLoginPage();
+
+      await screen.findByRole("link", { name: "Sign in with Google" });
+      expect(screen.getByLabelText("Password")).toBeDefined();
+      expect(screen.queryByRole("button", { name: "Owner? Sign in with a password" })).toBeNull();
+    });
+  });
+
   it("shows no SSO control when the providers request fails", async () => {
     mockProvidersFailure();
     renderLoginPage();

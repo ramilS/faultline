@@ -20,6 +20,7 @@ import (
 	"github.com/ramilS/faultline/internal/access"
 	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/platform/netguard"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/storage"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
@@ -487,7 +488,7 @@ func TestNotificationsRefuseAWebhookOnLoopbackWithTheProductionSender(t *testing
 	server := httptest.NewServer(receiver)
 	t.Cleanup(server.Close)
 	createChannel(t, ctx, channels, projectID, notify.ChannelInput{Name: "hook", Kind: notify.KindWebhook, Target: server.URL, Enabled: true, NotifyNew: true})
-	sender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: true})
+	sender := notify.NewSender(notify.SenderOptions{Network: netguard.Policy{AllowPrivate: true}})
 	worker := notify.NewWorker(storagepostgres.NewNotificationQueue(pool), sender, notify.WorkerOptions{})
 
 	persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, hex64("notify-ssrf"), "error", "production", time.Now())

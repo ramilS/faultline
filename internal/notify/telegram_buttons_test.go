@@ -83,12 +83,15 @@ func TestTelegramSendAddsButtonsOnlyWhenTheChannelHasThem(t *testing.T) {
 	cases := map[string]struct {
 		buttons      bool
 		notification Notification
-		want         bool
+		want         string
 	}{
-		"buttons on, issue message":   {true, sampleNotification, true},
-		"buttons on, threshold alert": {true, Notification{Trigger: TriggerThreshold, ProjectSlug: "shop", ProjectName: "Shop", IssueID: 7, Title: "boom", Level: "error", Threshold: &Threshold{Count: 100, WindowMinutes: 10}}, true},
-		"buttons off":                 {false, sampleNotification, false},
-		"buttons on, test message":    {true, Notification{Trigger: TriggerTest, Title: "test", Level: "info"}, false},
+		"buttons on, issue message":   {true, sampleNotification, `"callback_data":"fl1:r:7:`},
+		"buttons on, threshold alert": {true, Notification{Trigger: TriggerThreshold, ProjectSlug: "shop", ProjectName: "Shop", IssueID: 7, Title: "boom", Level: "error", Threshold: &Threshold{Count: 100, WindowMinutes: 10}}, `"callback_data":"fl1:r:7:`},
+		"buttons on, issue resolved":  {true, Notification{Trigger: TriggerResolved, ProjectSlug: "shop", ProjectName: "Shop", IssueID: 7, Title: "boom", Level: "error"}, `"callback_data":"fl1:u:7:`},
+		"buttons on, issue ignored":   {true, Notification{Trigger: TriggerIgnored, ProjectSlug: "shop", ProjectName: "Shop", IssueID: 7, Title: "boom", Level: "error"}, `"callback_data":"fl1:u:7:`},
+		"buttons on, new release":     {true, Notification{Trigger: TriggerRelease, ProjectSlug: "shop", ProjectName: "Shop", IssueID: 7, Title: "boom", Level: "error", Release: "1.0"}, ""},
+		"buttons off":                 {false, sampleNotification, ""},
+		"buttons on, test message":    {true, Notification{Trigger: TriggerTest, Title: "test", Level: "info"}, ""},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -96,7 +99,7 @@ func TestTelegramSendAddsButtonsOnlyWhenTheChannelHasThem(t *testing.T) {
 			sender := NewSender(SenderOptions{TelegramAPI: server.URL, Buttons: testSigner(t)})
 			destination := Destination{Kind: KindTelegram, Target: "-100", Secret: testBotToken, TelegramButtons: testCase.buttons}
 
-			if err := sender.Send(t.Context(), destination, testCase.notification, 1); err != nil {
+			if _, err := sender.Send(t.Context(), destination, testCase.notification, 1); err != nil {
 				t.Fatalf("send: %v", err)
 			}
 
@@ -105,11 +108,11 @@ func TestTelegramSendAddsButtonsOnlyWhenTheChannelHasThem(t *testing.T) {
 				t.Fatalf("body: %v", err)
 			}
 			markup, has := body["reply_markup"]
-			if has != testCase.want {
-				t.Fatalf("reply_markup present = %v, want %v (body %s)", has, testCase.want, captured.body)
+			if has != (testCase.want != "") {
+				t.Fatalf("reply_markup present = %v, want %q (body %s)", has, testCase.want, captured.body)
 			}
-			if has && !strings.Contains(string(markup), `"callback_data":"fl1:r:7:`) {
-				t.Fatalf("reply_markup = %s, want a Resolve button for issue 7", markup)
+			if has && !strings.Contains(string(markup), testCase.want) {
+				t.Fatalf("reply_markup = %s, want %s", markup, testCase.want)
 			}
 		})
 	}
@@ -118,7 +121,7 @@ func TestTelegramSendAddsButtonsOnlyWhenTheChannelHasThem(t *testing.T) {
 func TestTelegramSendWithoutATokenFailsPermanentlyWithoutCallingTelegram(t *testing.T) {
 	server, captured := recordingServer(t, http.StatusOK, `{"ok":true}`, nil)
 
-	err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "42"}, sampleNotification, 1)
+	_, err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "42"}, sampleNotification, 1)
 
 	var failure *SendError
 	if !errors.As(err, &failure) || !failure.Permanent {

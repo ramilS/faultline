@@ -24,7 +24,7 @@ var (
 )
 
 func (s *Service) normalizeWebhook(input ChannelInput, stored *Destination) (ChannelInput, error) {
-	if _, err := validateURL("url", input.Target, s.allowPrivate); err != nil {
+	if _, err := validateURL("url", input.Target, s.network); err != nil {
 		return ChannelInput{}, err
 	}
 	targetChanged := stored != nil && stored.Target != input.Target
@@ -144,7 +144,7 @@ func requireSecret(input ChannelInput, stored *Destination, what string) error {
 }
 
 func (s *Service) validateNtfy(input ChannelInput, stored *Destination) error {
-	parsed, err := validateURL("topic URL", input.Target, s.allowPrivate)
+	parsed, err := validateURL("topic URL", input.Target, s.network)
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func (s *Service) validateNtfy(input ChannelInput, stored *Destination) error {
 }
 
 func (s *Service) validateGotify(input ChannelInput, stored *Destination) error {
-	parsed, err := validateURL("server URL", input.Target, s.allowPrivate)
+	parsed, err := validateURL("server URL", input.Target, s.network)
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func (s *Service) validateGotify(input ChannelInput, stored *Destination) error 
 }
 
 func (s *Service) validateZulip(input ChannelInput, stored *Destination) error {
-	parsed, err := validateURL("server URL", input.Target, s.allowPrivate)
+	parsed, err := validateURL("server URL", input.Target, s.network)
 	if err != nil {
 		return err
 	}

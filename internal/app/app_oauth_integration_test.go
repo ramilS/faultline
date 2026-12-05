@@ -106,7 +106,7 @@ func approveOAuthRequest(t *testing.T, server *httptest.Server, fixture *memberF
 	t.Helper()
 	rid := startOAuthRequest(t, server, authorizeQuery(clientID))
 	described := fixture.getJSON(t, server, "/api/v1/oauth/requests/"+rid)
-	if described != `{"consent":{"client_name":"Claude Code","client_host":null,"verified":false,"redirect_host":"127.0.0.1","redirect_host_differs":false,"loopback_redirect":true}}` {
+	if described != `{"consent":{"client_name":"Claude Code","client_host":null,"verified":false,"redirect_host":"127.0.0.1","redirect_host_differs":false,"loopback_redirect":true,"requested_write":false}}` {
 		t.Fatalf("consent = %s", described)
 	}
 	response, body := oauthDo(t, server, oauthRequest(t, server, http.MethodPost, "/api/v1/oauth/requests/"+rid+"/decision", "application/json", `{"approve":true}`, fixture.cookie))
@@ -202,10 +202,11 @@ func TestOAuthClientConnectsWithTheURLAlone(t *testing.T) {
 			ClientName string  `json:"client_name"`
 			ClientHost *string `json:"client_host"`
 			Verified   bool    `json:"verified"`
+			Scope      string  `json:"scope"`
 			LastUsedAt *string `json:"last_used_at"`
 		} `json:"grants"`
 	}
-	if err := json.Unmarshal([]byte(grants), &listed); err != nil || len(listed.Grants) != 1 || listed.Grants[0].ClientName != "Claude Code" ||
+	if err := json.Unmarshal([]byte(grants), &listed); err != nil || len(listed.Grants) != 1 || listed.Grants[0].ClientName != "Claude Code" || listed.Grants[0].Scope != "mcp:read" ||
 		listed.Grants[0].ClientHost != nil || listed.Grants[0].Verified || listed.Grants[0].LastUsedAt == nil {
 		t.Fatalf("connected apps = %s", grants)
 	}
@@ -222,6 +223,41 @@ func TestOAuthClientConnectsWithTheURLAlone(t *testing.T) {
 	}
 	if after := fixture.getJSON(t, server, "/api/v1/oauth/grants"); after != `{"grants":[]}` {
 		t.Fatalf("connected apps after revoke = %s", after)
+	}
+}
+
+func TestOAuthGrantWithWriteAccessCanUpdateIssues(t *testing.T) {
+	server, fixture := startMemberServer(t, memberServerOptions{oauth: true})
+	clientID := registerOAuthClient(t, server)
+	query, _ := url.ParseQuery(authorizeQuery(clientID))
+	query.Set("scope", "mcp:read mcp:write offline_access")
+	rid := startOAuthRequest(t, server, query.Encode())
+	if described := fixture.getJSON(t, server, "/api/v1/oauth/requests/"+rid); !strings.Contains(described, `"requested_write":true`) {
+		t.Fatalf("consent = %s, want requested_write", described)
+	}
+	response, body := oauthDo(t, server, oauthRequest(t, server, http.MethodPost, "/api/v1/oauth/requests/"+rid+"/decision", "application/json", `{"approve":true,"write":true}`, fixture.cookie))
+	var decided struct {
+		Redirect string `json:"redirect"`
+	}
+	if err := json.Unmarshal([]byte(body), &decided); err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("decision = %d %s", response.StatusCode, body)
+	}
+	redirect, err := url.Parse(decided.Redirect)
+	if err != nil {
+		t.Fatalf("approval redirect = %s", decided.Redirect)
+	}
+	status, tokens, body := exchangeOAuthCode(t, server, clientID, redirect.Query().Get("code"))
+	if status != http.StatusOK || tokens.Scope != "mcp:read mcp:write" {
+		t.Fatalf("token exchange = %d %s", status, body)
+	}
+	if grants := fixture.getJSON(t, server, "/api/v1/oauth/grants"); !strings.Contains(grants, `"scope":"mcp:read mcp:write"`) {
+		t.Fatalf("connected apps = %s", grants)
+	}
+
+	session := connectMCP(t, server, tokens.AccessToken)
+	updated, isError := callTool(t, session, "update_issue", map[string]any{"issue_id": fixture.localIssue, "status": "resolved"})
+	if isError || updated["issue"].(map[string]any)["status"] != "resolved" {
+		t.Fatalf("update_issue over oauth = %v", updated)
 	}
 }
 

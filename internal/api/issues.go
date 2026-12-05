@@ -270,6 +270,8 @@ func (h *IssueHandler) loadDetail(w http.ResponseWriter, r *http.Request, scope 
 	return detail, true
 }
 
+const jsonNull = "null"
+
 type patchIssueRequest struct {
 	Status      *string `json:"status"`
 	AssigneeID  *int64  `json:"assignee_id"`
@@ -300,7 +302,7 @@ func (p *patchIssueRequest) UnmarshalJSON(data []byte) error {
 	}
 	if raw, ok := probe["title"]; ok {
 		title := ""
-		if string(raw) != "null" {
+		if string(raw) != jsonNull {
 			if err := json.Unmarshal(raw, &title); err != nil {
 				return err
 			}
@@ -309,7 +311,7 @@ func (p *patchIssueRequest) UnmarshalJSON(data []byte) error {
 	}
 	if raw, ok := probe["assignee_id"]; ok {
 		p.assigneeSet = true
-		if string(raw) != "null" {
+		if string(raw) != jsonNull {
 			var id int64
 			if err := json.Unmarshal(raw, &id); err != nil {
 				return err
@@ -1264,7 +1266,7 @@ func toEventSummaryResponse(source issue.EventSummary) eventSummaryResponse {
 func toEventResponse(source issue.EventDetail) eventResponse {
 	payload := source.Payload
 	if len(payload) == 0 {
-		payload = json.RawMessage("null")
+		payload = json.RawMessage(jsonNull)
 	}
 	return eventResponse{
 		EventID:               source.EventID.String(),

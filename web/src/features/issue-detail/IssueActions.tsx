@@ -1,4 +1,4 @@
-import { Bot, CircleCheck, CircleDot, GitMerge, Link2, Pencil, Trash2 } from "lucide-react";
+import { Bot, CircleCheck, CircleDot, GitMerge, Link2, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -132,6 +132,16 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
       <CopyButton value={() => window.location.href} label="Issue link" variant="outline" size="sm">
         Share
       </CopyButton>
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => void copyLoadedText(() => api.getIssueFixPrompt(issue.id, selectedEventId), "Fix with AI prompt")}
+      >
+        <Sparkles aria-hidden="true" />
+        Fix with AI
+      </Button>
 
       <Button
         type="button"

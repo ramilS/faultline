@@ -18,6 +18,7 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/feedback"
+	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/ingest"
@@ -394,7 +395,7 @@ func authDependencies(service api.AuthService) Dependencies {
 
 // testDependencies builds a fully-wired Dependencies: every optional service
 // (ArtifactService, GroupingRuleService, GroupService, UploadChunks,
-// EnvelopeHandler) is populated, so routeTable registers every route this
+// EnvelopeHandler, StoreHandler) is populated, so routeTable registers every route this
 // package can produce, including all four conditional blocks. Tests that
 // want to exercise the "absent" branches build a narrower Dependencies of
 // their own, as the routing tests already do.
@@ -409,6 +410,7 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.IssueService = &stubIssueService{}
 	dependencies.DigestLinkService = appDigestLinkServiceStub{}
 	dependencies.Feedback = appFeedbackRepositoryStub{}
+	dependencies.FixPromptService = appFixPromptServiceStub{}
 	dependencies.GroupingRuleService = &appGroupingRuleServiceStub{}
 	dependencies.DataScrubbingService = &appDataScrubbingServiceStub{}
 	dependencies.GlobalDataScrubbingService = &appGlobalDataScrubbingServiceStub{}
@@ -418,6 +420,7 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.UploadChunks = stubChunkStore{}
 	dependencies.Releases = stubReleaseStore{}
 	dependencies.EnvelopeHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	dependencies.StoreHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	return dependencies
 }
 
@@ -457,6 +460,16 @@ func (appFeedbackRepositoryStub) IssueFeedback(context.Context, access.Scope, in
 
 func (appFeedbackRepositoryStub) ProjectFeedback(context.Context, int64, int) (feedback.Page, error) {
 	return feedback.Page{}, nil
+}
+
+type appFixPromptServiceStub struct{}
+
+func (appFixPromptServiceStub) Get(context.Context, int64) (fixprompt.Setting, error) {
+	return fixprompt.Setting{Template: fixprompt.DefaultTemplate}, nil
+}
+
+func (appFixPromptServiceStub) Update(context.Context, int64, *string) (fixprompt.Setting, error) {
+	return fixprompt.Setting{Template: fixprompt.DefaultTemplate}, nil
 }
 
 type appDigestLinkServiceStub struct{}

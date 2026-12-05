@@ -52,7 +52,9 @@ func (a *aggregator) project(projectID int64) *projectAggregate {
 func (a *aggregator) add(entry Item) {
 	project := a.project(entry.Row.ProjectID)
 
-	project.events = append(project.events, entry.Row)
+	row := entry.Row
+	row.Tags = entry.Tags
+	project.events = append(project.events, row)
 	a.pendings++
 
 	if entry.Release != "" {

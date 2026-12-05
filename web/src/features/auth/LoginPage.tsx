@@ -11,18 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
 import { MfaStep } from "@/features/auth/MfaStep";
+import { ssoProviderName } from "@/features/auth/ssoProvider";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { safeNextPath } from "@/lib/nextPath";
 
 const DEFAULT_LANDING = "/issues";
-
-const SSO_PROVIDER_NAMES: Record<string, string> = { google: "Google", zitadel: "Zitadel" };
-
-function ssoProviderName(provider: string | undefined): string {
-  return (provider !== undefined && SSO_PROVIDER_NAMES[provider]) || "SSO";
-}
 
 function ZitadelLogo() {
   return (
@@ -60,6 +55,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [providers, setProviders] = useState<AuthProviders | null>(null);
   const [step, setStep] = useState<"password" | "mfa">("password");
+  const [ownerPasswordOpen, setOwnerPasswordOpen] = useState(false);
 
   const requestedNext = safeNextPath(searchParams.get("next"));
   const destination = requestedNext ?? DEFAULT_LANDING;
@@ -90,6 +86,20 @@ export function LoginPage() {
   if (session.state === "authenticated") {
     return <Navigate to={destination} replace />;
   }
+
+  const sso = providers?.sso;
+  const ssoFirst = sso?.enabled === true && sso.required_for_members === true;
+  const passwordFormShown = !ssoFirst || ownerPasswordOpen || error !== null;
+
+  const ssoButton =
+    sso?.enabled === true ? (
+      <Button asChild variant={ssoFirst ? "default" : "outline"} className="w-full">
+        <a href={ssoStart}>
+          {sso.provider === "zitadel" && <ZitadelLogo />}
+          Sign in with {ssoProviderName(sso.provider)}
+        </a>
+      </Button>
+    ) : null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -126,7 +136,23 @@ export function LoginPage() {
               setError(message);
             }}
           />
-        ) : (
+        ) : ssoFirst ? (
+          ssoButton
+        ) : null}
+
+        {step === "password" && ssoFirst && !passwordFormShown && (
+          <button
+            type="button"
+            onClick={() => setOwnerPasswordOpen(true)}
+            className="text-muted-foreground hover:text-foreground mt-6 w-full text-center text-xs underline underline-offset-4"
+          >
+            Owner? Sign in with a password
+          </button>
+        )}
+
+        {step === "password" && ssoFirst && passwordFormShown && <div className="text-muted-foreground my-6 text-center text-xs">Owner sign-in</div>}
+
+        {step === "password" && passwordFormShown && (
           <form className="space-y-4" onSubmit={submit} noValidate>
             {error !== null && (
               <Alert variant="destructive" role="alert">
@@ -185,20 +211,17 @@ export function LoginPage() {
           </form>
         )}
 
-        {step === "password" && providers?.sso?.enabled === true && (
+        {step === "password" && !ssoFirst && ssoButton !== null && (
           <>
             <div className="text-muted-foreground my-6 text-center text-xs">or</div>
-            <Button asChild variant="outline" className="w-full">
-              <a href={ssoStart}>
-                {providers.sso.provider === "zitadel" && <ZitadelLogo />}
-                Sign in with {ssoProviderName(providers.sso.provider)}
-              </a>
-            </Button>
+            {ssoButton}
           </>
         )}
 
         <p className="text-muted-foreground mt-6 text-xs">
-          Faultline has no public registration. Ask an owner of this instance to create your account.
+          {ssoFirst
+            ? `Members sign in with ${ssoProviderName(sso?.provider)}. Password sign-in is for the owner of this instance.`
+            : "Faultline has no public registration. Ask an owner of this instance to create your account."}
         </p>
       </div>
       <div className="absolute top-4 right-4">

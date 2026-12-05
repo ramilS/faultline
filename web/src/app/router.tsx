@@ -6,6 +6,7 @@ import { RequireOwner } from "@/app/RequireOwner";
 import { RequireSession } from "@/app/RequireSession";
 import { ScrollToTop } from "@/app/ScrollToTop";
 import { AccountPage } from "@/features/account/AccountPage";
+import { InvitePage } from "@/features/auth/InvitePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { IssueDetailPage } from "@/features/issue-detail/IssueDetailPage";
 import { GroupsPage } from "@/features/groups/GroupsPage";
@@ -21,13 +22,14 @@ import { GlobalDataScrubbingPage } from "@/features/settings/GlobalDataScrubbing
 import { InboundFiltersPage } from "@/features/settings/InboundFiltersPage";
 import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
 import { KeysPage } from "@/features/settings/KeysPage";
-import { NotificationsPage } from "@/features/settings/NotificationsPage";
+import { InstanceNotificationsPage, NotificationsPage } from "@/features/settings/NotificationsPage";
+import { FixPromptPage } from "@/features/settings/FixPromptPage";
 import { ProjectGeneralPage } from "@/features/settings/ProjectGeneralPage";
 import { ProjectSettingsLayout } from "@/features/settings/ProjectSettingsLayout";
 import { UsersPage } from "@/features/users/UsersPage";
 
 /**
- * `/login` and `/oauth/authorize` are the unguarded routes. Everything else renders inside
+ * `/login`, `/oauth/authorize` and `/invite/:token` are the unguarded routes. Everything else renders inside
  * `RequireSession` and the shell.
  *
  * Filters live in the query string rather than component state, so a filtered
@@ -40,6 +42,7 @@ export function AppRouter() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/oauth/authorize" element={<ConsentPage />} />
+        <Route path="/invite/:token" element={<InvitePage />} />
         <Route
           element={
             <RequireSession>
@@ -78,6 +81,14 @@ export function AppRouter() {
               </RequireOwner>
             }
           />
+          <Route
+            path="/settings/notifications"
+            element={
+              <RequireOwner subject="notifications">
+                <InstanceNotificationsPage />
+              </RequireOwner>
+            }
+          />
           {/* A project's own URL and its settings folder have no screen of their
               own; landing on them from a trimmed link should reach the nearest
               real one rather than a not-found page. */}
@@ -106,6 +117,14 @@ export function AppRouter() {
               element={
                 <RequireOwner subject="notifications">
                   <NotificationsPage />
+                </RequireOwner>
+              }
+            />
+            <Route
+              path="fix-prompt"
+              element={
+                <RequireOwner subject="the Fix with AI prompt">
+                  <FixPromptPage />
                 </RequireOwner>
               }
             />

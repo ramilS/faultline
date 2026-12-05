@@ -46,10 +46,10 @@ func startTelegram(ctx context.Context, configuration config.Config, database *r
 	}
 	handler := telegrambot.NewHandler(database.Telegram, users, scopes, issues, signer, telegrambot.HandlerOptions{ReportError: report})
 	poller, err := telegrambot.NewPoller(database.Telegram, handler, telegrambot.PollerOptions{
-		InstanceToken:        configuration.Telegram.BotToken,
-		InstanceProxy:        configuration.Telegram.Proxy,
-		AllowPrivateNetworks: configuration.NotifyAllowPrivate,
-		ReportError:          report,
+		InstanceToken: configuration.Telegram.BotToken,
+		InstanceProxy: configuration.Telegram.Proxy,
+		Network:       configuration.NotifyNetwork,
+		ReportError:   report,
 	})
 	if err != nil {
 		return telegramRuntime{}, err

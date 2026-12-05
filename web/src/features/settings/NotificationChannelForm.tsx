@@ -1,14 +1,17 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import type { NotificationChannel, NotificationChannelKind, NotificationLevel } from "@/api";
+import type { NotificationChannel, NotificationChannelKind, NotificationLevel, NotificationScope } from "@/api";
 import { api } from "@/apiClient";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { messageFor } from "@/errors";
+import { CheckboxField } from "@/features/settings/CheckboxField";
+import { MuteRuleRows } from "@/features/settings/MuteRuleRows";
+import { ProjectScopeField } from "@/features/settings/ProjectScopeField";
+import { TagFilterRows } from "@/features/settings/TagFilterRows";
 import {
   CHANNEL_KIND_ORDER,
   CHANNEL_KINDS,
@@ -26,7 +29,8 @@ import {
 } from "@/features/settings/notificationChannelFormModel";
 
 interface NotificationChannelFormProps {
-  slug: string;
+  /** null edits an instance-wide channel, which chooses the projects it serves. */
+  slug: NotificationScope;
   /** null creates a channel; a channel edits it in place. */
   channel: NotificationChannel | null;
   onSaved: () => Promise<void>;
@@ -35,6 +39,7 @@ interface NotificationChannelFormProps {
 
 export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: NotificationChannelFormProps) {
   const isEditing = channel !== null;
+  const instance = slug === null;
   const [values, setValues] = useState<ChannelFormValues>(() => initialChannelFormValues(channel));
   const [errors, setErrors] = useState(NO_CHANNEL_FORM_ERRORS);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -48,12 +53,12 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const found = channelFormErrors(values, isEditing);
+    const found = channelFormErrors(values, isEditing, instance);
     if (hasChannelFormError(found)) {
       setErrors(found);
       return;
     }
-    const input = toChannelInput(values, isEditing);
+    const input = toChannelInput(values, isEditing, instance);
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -289,6 +294,30 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
               )}
             </div>
           )}
+          <CheckboxField
+            id="channel-notify-resolved"
+            label="Resolved — someone resolved the issue"
+            checked={values.notifyResolved}
+            onChange={(checked) => update({ notifyResolved: checked })}
+          />
+          <CheckboxField
+            id="channel-notify-ignored"
+            label="Ignored — someone ignored the issue"
+            checked={values.notifyIgnored}
+            onChange={(checked) => update({ notifyIgnored: checked })}
+          />
+          <CheckboxField
+            id="channel-notify-unresolved"
+            label="Unresolved — someone reopened the issue"
+            checked={values.notifyUnresolved}
+            onChange={(checked) => update({ notifyUnresolved: checked })}
+          />
+          <CheckboxField
+            id="channel-notify-release"
+            label="New release — the first event of a release"
+            checked={values.notifyRelease}
+            onChange={(checked) => update({ notifyRelease: checked })}
+          />
           {errors.triggers !== null && (
             <p role="alert" className="text-destructive text-xs">
               {errors.triggers}
@@ -324,6 +353,26 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
             />
           </Field>
         </div>
+
+        {instance && (
+          <ProjectScopeField
+            allProjects={values.allProjects}
+            projects={values.projects}
+            error={errors.projects}
+            onChange={(changes) => update(changes)}
+          />
+        )}
+
+        <TagFilterRows rows={values.tagFilters} error={errors.tagFilters} onChange={(tagFilters) => update({ tagFilters })} />
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Mute rules (optional)</legend>
+          <p className="text-muted-foreground text-xs">
+            Issues whose field matches a pattern send nothing to this channel. Patterns are RE2 regular expressions searched
+            anywhere in the value; prefix (?i) to ignore case.
+          </p>
+          <MuteRuleRows idPrefix="channel-mute" rows={values.muteRules} onChange={(muteRules) => update({ muteRules })} />
+        </fieldset>
 
         <CheckboxField
           id="channel-enabled"
@@ -463,26 +512,6 @@ function Field({ id, label, error, hint, children }: FieldProps) {
           {error}
         </p>
       )}
-    </div>
-  );
-}
-
-interface CheckboxFieldProps {
-  id: string;
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}
-
-function CheckboxField({ id, label, checked, onChange }: CheckboxFieldProps) {
-  return (
-    <div className="flex items-center gap-2">
-      {/* Radix renders a button, which takes its accessible name from its
-          content rather than from an associated <label>. */}
-      <Checkbox id={id} aria-labelledby={`${id}-label`} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
-      <Label id={`${id}-label`} htmlFor={id} className="font-normal">
-        {label}
-      </Label>
     </div>
   );
 }

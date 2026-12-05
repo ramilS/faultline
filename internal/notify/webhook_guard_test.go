@@ -3,8 +3,11 @@ package notify
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"strings"
 	"testing"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 func TestWebhookToALoopbackAddressIsRefusedBeforeConnecting(t *testing.T) {
@@ -15,7 +18,7 @@ func TestWebhookToALoopbackAddressIsRefusedBeforeConnecting(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server, captured := recordingServer(t, http.StatusNoContent, "", nil)
 
-			err := NewSender(SenderOptions{AllowPrivateNetworks: true}).Send(t.Context(), Destination{Kind: KindWebhook, Target: target(server.URL)}, sampleNotification, 1)
+			_, err := NewSender(SenderOptions{Network: netguard.Policy{AllowPrivate: true}}).Send(t.Context(), Destination{Kind: KindWebhook, Target: target(server.URL)}, sampleNotification, 1)
 
 			failure, ok := errors.AsType[*SendError](err)
 			if !ok || !failure.Permanent || !strings.HasPrefix(failure.Message, "webhook: destination address is not allowed: ") {
@@ -28,10 +31,21 @@ func TestWebhookToALoopbackAddressIsRefusedBeforeConnecting(t *testing.T) {
 	}
 }
 
+func TestWebhookReachesALoopbackAddressItsNetworkLists(t *testing.T) {
+	server, captured := recordingServer(t, http.StatusNoContent, "", nil)
+	policy := netguard.Policy{Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}
+
+	_, err := NewSender(SenderOptions{Network: policy}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 1)
+
+	if err != nil || captured.path == "" {
+		t.Fatalf("Send = %v, path = %q; a listed loopback address must be reachable", err, captured.path)
+	}
+}
+
 func TestTelegramIsNotSubjectToTheWebhookGuard(t *testing.T) {
 	server, captured := recordingServer(t, http.StatusOK, `{"ok":true}`, nil)
 
-	err := NewSender(SenderOptions{TelegramAPI: server.URL}).Send(t.Context(), Destination{Kind: KindTelegram, Target: "1", Secret: testBotToken}, sampleNotification, 1)
+	_, err := NewSender(SenderOptions{TelegramAPI: server.URL}).Send(t.Context(), Destination{Kind: KindTelegram, Target: "1", Secret: testBotToken}, sampleNotification, 1)
 
 	if err != nil || captured.path == "" {
 		t.Fatalf("Send = %v, path = %q; the Telegram client must not apply the webhook guard", err, captured.path)
@@ -47,7 +61,7 @@ func TestEveryHTTPKindIsSubjectToTheWebhookGuard(t *testing.T) {
 			server, captured := recordingServer(t, http.StatusOK, "ok", nil)
 			target := strings.Replace(server.URL, "127.0.0.1", "localhost", 1) + "/topic"
 
-			err := NewSender(SenderOptions{AllowPrivateNetworks: true}).Send(t.Context(), Destination{Kind: kind, Target: target, Secret: "s"}, sampleNotification, 1)
+			_, err := NewSender(SenderOptions{Network: netguard.Policy{AllowPrivate: true}}).Send(t.Context(), Destination{Kind: kind, Target: target, Secret: "s"}, sampleNotification, 1)
 
 			failure, ok := errors.AsType[*SendError](err)
 			if !ok || !failure.Permanent || !strings.HasPrefix(failure.Message, string(kind)+": destination address is not allowed: ") {
