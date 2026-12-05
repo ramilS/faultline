@@ -66,10 +66,26 @@ const (
 	TriggerNew        Trigger = "new"
 	TriggerRegression Trigger = "regression"
 	TriggerEscalation Trigger = "escalation"
+	// TriggerThreshold reports an issue that received a channel's
+	// Threshold.Count events within its window.
+	TriggerThreshold Trigger = "threshold"
 	// TriggerTest marks the message the dashboard's "send test" button sends.
 	// It is never queued.
 	TriggerTest Trigger = "test"
 )
+
+const (
+	MaxThresholdCount         = 100000
+	MaxThresholdWindowMinutes = 1440
+)
+
+// Threshold is a frequency alert: Count events of one issue within
+// WindowMinutes. After it fires, the same issue does not fire it again on the
+// same channel for WindowMinutes.
+type Threshold struct {
+	Count         int
+	WindowMinutes int
+}
 
 // Channel is a configured destination as the dashboard sees it. The secret
 // itself never leaves storage through this type; HasSecret only says whether
@@ -89,6 +105,7 @@ type Channel struct {
 	Enabled          bool
 	NotifyNew        bool
 	NotifyRegression bool
+	Threshold        *Threshold
 	Environments     []string
 	MinLevel         string
 	LastSuccessAt    *time.Time
@@ -113,6 +130,7 @@ type ChannelInput struct {
 	Enabled          bool
 	NotifyNew        bool
 	NotifyRegression bool
+	Threshold        *Threshold
 	Environments     []string
 	MinLevel         string
 }
@@ -147,6 +165,9 @@ type Notification struct {
 	// queued before deliveries recorded it.
 	EventID  string
 	IssueURL string
+	// Threshold is the rule a TriggerThreshold notification crossed; nil for
+	// every other trigger.
+	Threshold *Threshold
 }
 
 // levelRanks orders the levels ingest accepts (see ingest.validLevel).

@@ -30,7 +30,15 @@ type TemplateData struct {
 	Issue       TemplateIssue
 	Environment string
 	EventID     string
-	Text        string
+	// Threshold is the rule an issue.threshold event crossed; zero for
+	// every other event.
+	Threshold TemplateThreshold
+	Text      string
+}
+
+type TemplateThreshold struct {
+	Count         int
+	WindowMinutes int
 }
 
 type TemplateProject struct {
@@ -80,8 +88,16 @@ func newTemplateData(n Notification, deliveryID int64, sentAt time.Time) Templat
 		},
 		Environment: n.Environment,
 		EventID:     n.EventID,
+		Threshold:   templateThreshold(n.Threshold),
 		Text:        PlainText(n),
 	}
+}
+
+func templateThreshold(threshold *Threshold) TemplateThreshold {
+	if threshold == nil {
+		return TemplateThreshold{}
+	}
+	return TemplateThreshold(*threshold)
 }
 
 func parseBodyTemplate(text string) (*template.Template, error) {

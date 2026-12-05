@@ -51,6 +51,7 @@ const telegram: NotificationChannel = {
   enabled: true,
   notify_new: true,
   notify_regression: true,
+  threshold: null,
   environments: ["production"],
   min_level: "error",
   last_success_at: "2026-10-15T08:00:00Z",
@@ -122,12 +123,43 @@ describe("NotificationsPage", () => {
         enabled: true,
         notify_new: true,
         notify_regression: false,
+        threshold: null,
         environments: ["production", "staging"],
         min_level: "error"
       })
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(listChannels).toHaveBeenCalledTimes(2);
+  });
+
+  it("creates a frequency-only channel and refuses a window longer than a day", async () => {
+    listChannels.mockResolvedValue([]);
+    createChannel.mockResolvedValue({ ...telegram, notify_new: false, notify_regression: false, threshold: { count: 50, window_minutes: 5 } });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Spikes" } });
+    fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
+    fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "New issues" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Frequency — an issue receives many events in a short time" }));
+    fireEvent.change(screen.getByLabelText("Events"), { target: { value: "50" } });
+    fireEvent.change(screen.getByLabelText("Within (minutes)"), { target: { value: "1441" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
+
+    expect(await screen.findByText("Enter a window from 1 to 1440 minutes.")).toBeDefined();
+    expect(createChannel).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Within (minutes)"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
+
+    await waitFor(() =>
+      expect(createChannel).toHaveBeenCalledWith(
+        "shop",
+        expect.objectContaining({ notify_new: false, notify_regression: false, threshold: { count: 50, window_minutes: 5 } })
+      )
+    );
   });
 
   it("creates a webhook channel with its own fields", async () => {

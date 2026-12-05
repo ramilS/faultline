@@ -47,7 +47,8 @@ into the binary; there is no separate service, queue, or worker to run.
   disappear at once and are purged from storage in the background) and cannot be
   undone. A later event with the same fingerprint opens a new issue.
 - **Notifications** — a Telegram message or a webhook call when an issue first
-  appears or a resolved one recurs (see [Notifications](#notifications)).
+  appears, a resolved one recurs, or one receives N events in M minutes (see
+  [Notifications](#notifications)).
 - **Issue detail** — occurrence charts, tag facets, event paging, request timelines,
   browser stack traces symbolicated from uploaded source maps, and Android stack
   traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
@@ -342,14 +343,25 @@ its service asks for:
   to post to.
 
 Every type except the webhook sends a ready-made message: the trigger, the
-project, the issue title and location, its level and environment, and a link to
-the issue. Text from the issue cannot mention everyone: Slack's `<` and `>` are
+project, the issue title and location, its level and environment, the threshold
+for a frequency alert, and a link to the issue. Text from the issue cannot mention everyone: Slack's `<` and `>` are
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
 Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.
+
+A channel can also send a frequency alert: when an unresolved issue receives a
+set number of events (1 to 100,000) within a window of 1 to 1,440 minutes. Only
+events in the channel's environments count, and the issue must meet its minimum
+level. After an alert, the same issue does not alert that channel again until a
+window has passed, however long the burst lasts. An ignored issue never alerts.
+The window is measured by when the server received each event, so a burst
+replayed from the durable ingestion spill log after an outage still alerts. The count is taken from the stored events when a
+batch is written, so it is exact across restarts and several instances; the
+message says the threshold was reached ("100 events in 10 minutes"), not how far
+past it the issue went.
 
 The environment filter is judged on the events that created or reopened the
 issue: an issue first seen in `staging` does not notify a `production`-only
@@ -371,7 +383,7 @@ link to the issue in each message; without it messages carry no link. The same
 setting turns on OAuth sign-in for MCP clients (see [MCP](#mcp)).
 
 Delivery is at least once. The notification is queued in the same transaction
-that creates or reopens the issue, then sent in the background and retried with
+that creates or reopens the issue, or stores the events that reach a threshold, then sent in the background and retried with
 backoff (30s doubling to an hour, or longer if the destination's `Retry-After`
 asks for it) for up to 8 attempts. A rejection that retrying cannot fix, such as
 a bad token or a 404, is not retried. The latest failure is shown on the
@@ -392,12 +404,17 @@ A webhook receives `POST` with a JSON body:
   "project": { "slug": "shop", "name": "Shop" },
   "issue": { "id": 7, "title": "TypeError: x is undefined", "culprit": "app.js", "level": "error", "url": "https://faultline.example.com/shop/issues/7?environment=production&event=0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11" },
   "environment": "production",
-  "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11"
+  "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
+  "threshold": null
 }
 ```
 
-`event` is `issue.new` or `issue.regression`, also sent as the
-`X-Faultline-Event` header; `issue.url` is `null` without a public URL.
+`event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
+is back) or `issue.threshold`, also sent as the `X-Faultline-Event` header;
+`issue.url` is `null` without a public URL. An `issue.threshold` delivery
+carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
+its `event_id` is the newest event of the batch that reached it, and
+`environment` is that event's; every other event sends `"threshold": null`.
 `event_id` is the event that created or reopened the issue, and `issue.url`
 opens the dashboard on that event under that environment; it is `null` for a
 delivery queued before the server recorded it. A retry
@@ -416,11 +433,14 @@ and is checked when the channel is saved: it must render for a sample issue,
 and, while the body is sent as JSON, render valid JSON. It can read:
 
 - `.Event` (`issue.new`, …), `.Trigger` (`new`, `regression`, `escalation`,
-  `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt` (RFC 3339);
+  `threshold`, `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
+  (RFC 3339);
 - `.Project.Slug`, `.Project.Name`, `.Project.Emoji`;
 - `.Issue.ID`, `.Issue.Title`, `.Issue.Culprit`, `.Issue.Level`, `.Issue.URL`
   (empty without a public URL);
 - `.Environment`, `.EventID` (either may be empty);
+- `.Threshold.Count`, `.Threshold.WindowMinutes` (zero unless the event is
+  `issue.threshold`);
 - `.Text`, the whole message as plain text, as ntfy shows it.
 
 `{{json .Issue.Title}}` writes a value as JSON, quotes included, so issue text
