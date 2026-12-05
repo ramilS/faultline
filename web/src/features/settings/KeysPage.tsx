@@ -17,6 +17,7 @@ import { useProjectName } from "@/features/projects/useProjectName";
 import { RevealedKey } from "@/features/settings/RevealedKey";
 import { RevokeKeyDialog } from "@/features/settings/RevokeKeyDialog";
 import { SdkSetupCard } from "@/features/settings/SdkSetupCard";
+import { SetupWithAiDialog } from "@/features/settings/SetupWithAiDialog";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { buildDsn } from "@/lib/dsn";
@@ -70,6 +71,9 @@ function KeysScreen({ slug }: KeysScreenProps) {
             : "Point any Sentry SDK at this project by setting its DSN. Ingest keys are managed by an owner."
         }
       >
+        {state.status === "ready" && (
+          <SetupWithAiDialog slug={slug} projectPlatform={platform} dsn={usableDsn(state.value, isOwner)} />
+        )}
         {isOwner && <CreateKeyDialog slug={slug} onCreated={revealCreated} />}
       </PageHeader>
 
