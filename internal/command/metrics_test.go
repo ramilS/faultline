@@ -71,7 +71,7 @@ func TestRunServesMetricsOnlyOnTheMetricsListener(t *testing.T) {
 		t.Fatalf("scrape with the token = %d, want 200", scraped.Code)
 	}
 	for _, line := range []string{
-		`faultline_ingest_envelopes_rejected_total{reason="auth"} 1`,
+		`faultline_ingest_envelopes_rejected_total{reason="parse"} 1`,
 		`faultline_notification_deliveries_total{outcome="sent"} 0`,
 	} {
 		if !strings.Contains(scraped.Body.String(), "\n"+line+"\n") {
