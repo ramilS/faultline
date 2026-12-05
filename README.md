@@ -383,6 +383,13 @@ for a frequency alert, and a link to the issue. Text from the issue cannot menti
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
+An owner can also add channels for the whole instance under *Settings →
+Notifications*: each serves every project, including ones created later, or the
+projects it lists, with the same types, triggers and filters as a project's own
+channel. A project's mute rules apply to these channels too, and their messages
+name the issue's project. The instance has up to 20 such channels, and deleting a
+project drops it from their lists. Members never see them.
+
 Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.

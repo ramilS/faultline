@@ -291,7 +291,7 @@ func inboundFilterRoutes(dependencies Dependencies) []route {
 	}
 }
 
-// notificationRoutes covers a project's notification channels. Every route
+// notificationRoutes covers the projects' and the instance's notification channels. Every route
 // is owner-only, reads included: a webhook URL can itself be a credential.
 // It registers nothing when no service is wired.
 func notificationRoutes(dependencies Dependencies) []route {
@@ -299,6 +299,7 @@ func notificationRoutes(dependencies Dependencies) []route {
 		return nil
 	}
 	handler := api.NewNotificationHandler(dependencies.NotificationService, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
+	instance := api.NewInstanceNotificationHandler(dependencies.NotificationService, api.Options{ReportError: dependencies.ReportError})
 	return []route{
 		{pattern: "GET /api/v1/projects/{slug}/notification-channels", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
 		{pattern: "POST /api/v1/projects/{slug}/notification-channels", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
@@ -308,6 +309,12 @@ func notificationRoutes(dependencies Dependencies) []route {
 		{pattern: "GET /api/v1/projects/{slug}/notification-channels/{id}/deliveries", gate: gateOwner, handler: http.HandlerFunc(handler.Attempts)},
 		{pattern: "GET /api/v1/projects/{slug}/notification-mute-rules", gate: gateOwner, handler: http.HandlerFunc(handler.ProjectMuteRules)},
 		{pattern: "PUT /api/v1/projects/{slug}/notification-mute-rules", gate: gateOwner, handler: http.HandlerFunc(handler.SetProjectMuteRules)},
+		{pattern: "GET /api/v1/notification-channels", gate: gateOwner, handler: http.HandlerFunc(instance.List)},
+		{pattern: "POST /api/v1/notification-channels", gate: gateOwner, handler: http.HandlerFunc(instance.Create)},
+		{pattern: "PUT /api/v1/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(instance.Update)},
+		{pattern: "DELETE /api/v1/notification-channels/{id}", gate: gateOwner, handler: http.HandlerFunc(instance.Delete)},
+		{pattern: "POST /api/v1/notification-channels/{id}/test", gate: gateOwner, handler: http.HandlerFunc(instance.SendTest)},
+		{pattern: "GET /api/v1/notification-channels/{id}/deliveries", gate: gateOwner, handler: http.HandlerFunc(instance.Attempts)},
 	}
 }
 

@@ -6,7 +6,7 @@ import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CHANNEL_KINDS, channelHealth, describeTriggers } from "@/features/settings/notificationChannelFormModel";
+import { CHANNEL_KINDS, channelHealth, describeProjects, describeTriggers } from "@/features/settings/notificationChannelFormModel";
 
 interface NotificationChannelListProps {
   channels: readonly NotificationChannel[];
@@ -100,7 +100,9 @@ export function NotificationChannelList({ channels, testingId, onTest, onShowDel
 function describeFilters(channel: NotificationChannel): string {
   const environments = channel.environments.length === 0 ? "any environment" : channel.environments.join(", ");
   const tags = channel.tag_filters.map((filter) => ` · ${filter.key}=${filter.value}`).join("");
-  return `${describeTriggers(channel)} · ${channel.min_level} and above · ${environments}${tags}`;
+  const projects = describeProjects(channel);
+  const scope = projects === null ? "" : `${projects} · `;
+  return `${scope}${describeTriggers(channel)} · ${channel.min_level} and above · ${environments}${tags}`;
 }
 
 function DeliveryStatus({ channel }: { channel: NotificationChannel }) {

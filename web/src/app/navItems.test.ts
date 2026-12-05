@@ -17,7 +17,7 @@ test("administration is owner-only", () => {
   assert.deepEqual(administrationNavItems("member"), []);
   assert.deepEqual(
     administrationNavItems("owner").map((item) => item.to),
-    ["/settings/users", "/settings/groups", "/settings/data-scrubbing"]
+    ["/settings/users", "/settings/groups", "/settings/data-scrubbing", "/settings/notifications"]
   );
 });
 

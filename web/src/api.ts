@@ -551,6 +551,9 @@ export interface NotificationChannel {
   mute_rules: NotificationMuteRule[];
   /** Every filter must match the event that triggered the notification. */
   tag_filters: NotificationTagFilter[];
+  /** Instance channels only: every project, or the slugs in `projects`. A project's own channel has false and []. */
+  all_projects: boolean;
+  projects: string[];
   last_success_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
@@ -588,7 +591,13 @@ export interface NotificationChannelInput {
   mute_rules?: NotificationMuteRule[];
   /** Omitted means none. */
   tag_filters?: NotificationTagFilter[];
+  /** Instance channels only: exactly one of all_projects and a non-empty projects list. */
+  all_projects?: boolean;
+  projects?: string[];
 }
+
+/** A project slug, or null for the instance-wide channels. */
+export type NotificationScope = string | null;
 
 export type NotificationAttemptOutcome = "sent" | "retried" | "abandoned" | "test_failed";
 
@@ -898,14 +907,15 @@ export interface FaultlineApi {
   updateInboundFilters(slug: string, input: InboundFiltersInput): Promise<InboundFilters>;
   updateGlobalScrubbing(input: GlobalScrubbing): Promise<GlobalScrubbing>;
   previewGlobalScrubbing(rules: ScrubRule[], sample: string): Promise<ScrubPreview>;
-  listNotificationChannels(slug: string): Promise<NotificationChannel[]>;
-  createNotificationChannel(slug: string, input: NotificationChannelInput): Promise<NotificationChannel>;
-  updateNotificationChannel(slug: string, channelId: number, input: NotificationChannelInput): Promise<NotificationChannel>;
-  deleteNotificationChannel(slug: string, channelId: number): Promise<void>;
+  /** A null slug addresses the instance-wide channels in this and the other channel calls. */
+  listNotificationChannels(slug: NotificationScope): Promise<NotificationChannel[]>;
+  createNotificationChannel(slug: NotificationScope, input: NotificationChannelInput): Promise<NotificationChannel>;
+  updateNotificationChannel(slug: NotificationScope, channelId: number, input: NotificationChannelInput): Promise<NotificationChannel>;
+  deleteNotificationChannel(slug: NotificationScope, channelId: number): Promise<void>;
   /** Sends a sample message now; rejects with the destination's own error when it refuses. */
-  testNotificationChannel(slug: string, channelId: number): Promise<void>;
+  testNotificationChannel(slug: NotificationScope, channelId: number): Promise<void>;
   /** The channel's last 100 send attempts, newest first. */
-  listNotificationAttempts(slug: string, channelId: number): Promise<NotificationAttempt[]>;
+  listNotificationAttempts(slug: NotificationScope, channelId: number): Promise<NotificationAttempt[]>;
   /** The rules that mute every channel of the project, instance-wide ones included. */
   getNotificationMuteRules(slug: string): Promise<NotificationMuteRule[]>;
   updateNotificationMuteRules(slug: string, rules: NotificationMuteRule[]): Promise<NotificationMuteRule[]>;
@@ -1431,7 +1441,10 @@ function notificationMuteRulesPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/notification-mute-rules`;
 }
 
-function notificationChannelsPath(slug: string): string {
+function notificationChannelsPath(slug: NotificationScope): string {
+  if (slug === null) {
+    return "/api/v1/notification-channels";
+  }
   return `/api/v1/projects/${encodeURIComponent(slug)}/notification-channels`;
 }
 

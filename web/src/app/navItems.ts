@@ -45,7 +45,8 @@ export function administrationNavItems(role: UserRole): readonly NavItem[] {
   return [
     { to: "/settings/users", label: "Users", icon: Users },
     { to: "/settings/groups", label: "Groups", icon: UsersRound },
-    { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck }
+    { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck },
+    { to: "/settings/notifications", label: "Notifications", icon: BellRing }
   ];
 }
 

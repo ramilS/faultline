@@ -19,14 +19,15 @@ vi.mock("@/apiClient", () => ({
     testNotificationChannel: vi.fn(),
     listNotificationAttempts: vi.fn(),
     getNotificationMuteRules: vi.fn(),
-    updateNotificationMuteRules: vi.fn()
+    updateNotificationMuteRules: vi.fn(),
+    listProjects: vi.fn()
   }
 }));
 
 import { ApiError, type NotificationChannel } from "@/api";
 import { api } from "@/apiClient";
 
-import { NotificationsPage } from "./NotificationsPage";
+import { InstanceNotificationsPage, NotificationsPage } from "./NotificationsPage";
 
 const listChannels = vi.mocked(api.listNotificationChannels);
 const createChannel = vi.mocked(api.createNotificationChannel);
@@ -36,6 +37,7 @@ const testChannel = vi.mocked(api.testNotificationChannel);
 const listAttempts = vi.mocked(api.listNotificationAttempts);
 const getMuteRules = vi.mocked(api.getNotificationMuteRules);
 const updateMuteRules = vi.mocked(api.updateNotificationMuteRules);
+const listProjects = vi.mocked(api.listProjects);
 
 // Radix Select opens on pointerdown and probes pointer capture and scrolling
 // APIs that jsdom does not implement.
@@ -67,6 +69,8 @@ const telegram: NotificationChannel = {
   telegram_buttons: false,
   mute_rules: [],
   tag_filters: [],
+  all_projects: false,
+  projects: [],
   last_success_at: "2026-10-15T08:00:00Z",
   last_error: "telegram: HTTP 403: Forbidden: bot was kicked from the group chat",
   last_error_at: "2026-10-15T09:00:00Z",
@@ -382,5 +386,61 @@ describe("NotificationsPage", () => {
 
     await waitFor(() => expect(deleteChannel).toHaveBeenCalledWith("shop", 3));
     expect(await screen.findByText("No notification channels yet")).toBeDefined();
+  });
+});
+
+describe("InstanceNotificationsPage", () => {
+  const renderInstancePage = () =>
+    render(
+      <MemoryRouter>
+        <InstanceNotificationsPage />
+      </MemoryRouter>
+    );
+
+  beforeEach(() => {
+    for (const mock of [listChannels, createChannel, getMuteRules, listProjects]) {
+      mock.mockReset();
+    }
+    listProjects.mockResolvedValue([
+      { id: 1, slug: "shop", name: "Shop", platform: "javascript", source_link_template: "", source_stack_root: "", source_root: "", created_at: "2026-10-01T08:00:00Z" },
+      { id: 2, slug: "billing", name: "Billing", platform: "go", source_link_template: "", source_stack_root: "", source_root: "", created_at: "2026-10-01T08:00:00Z" }
+    ]);
+  });
+
+  it("lists the instance channels with the projects each serves, without project mute rules", async () => {
+    listChannels.mockResolvedValue([
+      { ...telegram, all_projects: true, last_error: null, last_error_at: null },
+      { ...telegram, id: 4, name: "Billing only", projects: ["billing"], last_error: null, last_error_at: null }
+    ]);
+
+    renderInstancePage();
+
+    expect(await screen.findByText("All projects · New issues and regressions · error and above · production")).toBeDefined();
+    expect(screen.getByText("billing · New issues and regressions · error and above · production")).toBeDefined();
+    expect(listChannels).toHaveBeenCalledWith(null);
+    expect(getMuteRules).not.toHaveBeenCalled();
+  });
+
+  it("creates a channel for chosen projects and asks for one when none is chosen", async () => {
+    listChannels.mockResolvedValue([]);
+    createChannel.mockResolvedValue(telegram);
+
+    renderInstancePage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Payments" } });
+    fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
+    fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "All projects, including ones created later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
+
+    expect(await screen.findByText("Choose at least one project, or all of them.")).toBeDefined();
+    expect(createChannel).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Billing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
+
+    await waitFor(() =>
+      expect(createChannel).toHaveBeenCalledWith(null, expect.objectContaining({ name: "Payments", all_projects: false, projects: ["billing"] }))
+    );
   });
 });

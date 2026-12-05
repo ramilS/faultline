@@ -64,7 +64,7 @@ func (h *OAuthHandler) ProtectedResourceMetadata() http.Handler {
 		AuthorizationServers:   []string{h.service.Issuer()},
 		ScopesSupported:        []string{oauth.ScopeRead},
 		BearerMethodsSupported: []string{"header"},
-		ResourceName:           "Faultline",
+		ResourceName:           productName,
 	})
 }
 

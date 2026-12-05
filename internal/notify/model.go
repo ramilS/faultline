@@ -15,11 +15,18 @@ var (
 	ErrInvalidChannel = errors.New("invalid notification channel")
 	// ErrTooManyChannels reports a project already at MaxChannelsPerProject.
 	ErrTooManyChannels = errors.New("too many notification channels")
+	ErrUnknownProject  = errors.New("unknown project")
 )
 
 // MaxChannelsPerProject bounds how many channels a project may hold, so one
 // issue cannot fan out into an unbounded number of deliveries.
 const MaxChannelsPerProject = 20
+
+// InstanceScope is the projectID that addresses the instance-wide channels,
+// which belong to no project and are managed by the owner.
+const InstanceScope int64 = 0
+
+const MaxChannelProjects = 200
 
 type Kind string
 
@@ -126,6 +133,8 @@ type Channel struct {
 	TelegramButtons  bool
 	MuteRules        []MuteRule
 	TagFilters       []TagFilter
+	AllProjects      bool
+	Projects         []string
 	LastSuccessAt    *time.Time
 	LastError        string
 	LastErrorAt      *time.Time
@@ -158,6 +167,8 @@ type ChannelInput struct {
 	TelegramButtons  bool
 	MuteRules        []MuteRule
 	TagFilters       []TagFilter
+	AllProjects      bool
+	Projects         []string
 }
 
 func (input ChannelInput) wantsAnything() bool {

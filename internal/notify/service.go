@@ -32,14 +32,16 @@ var (
 )
 
 // ChannelRepository persists channels. Every method is scoped by projectID,
-// so a channel id from another project behaves as not found.
+// so a channel id from another project behaves as not found; InstanceScope
+// addresses the instance-wide channels.
 type ChannelRepository interface {
 	List(ctx context.Context, projectID int64) ([]Channel, error)
 	// Get returns the channel with the destination it is sent to, secret
 	// included.
 	Get(ctx context.Context, projectID, channelID int64) (Channel, Destination, error)
 	// Create must enforce MaxChannelsPerProject atomically with the insert,
-	// returning ErrTooManyChannels.
+	// returning ErrTooManyChannels. An instance channel's Projects that name
+	// no project give ErrUnknownProject.
 	Create(ctx context.Context, projectID int64, input ChannelInput) (Channel, error)
 	// Update replaces every field but Kind; a nil Secret keeps the stored
 	// one.
@@ -94,6 +96,9 @@ func (s *Service) List(ctx context.Context, projectID int64) ([]Channel, error) 
 
 func (s *Service) Create(ctx context.Context, projectID int64, input ChannelInput) (Channel, error) {
 	normalized, err := s.normalizeInput(input, nil)
+	if err == nil {
+		normalized, err = normalizeScope(projectID, normalized)
+	}
 	if err != nil {
 		return Channel{}, err
 	}
@@ -117,6 +122,9 @@ func (s *Service) Update(ctx context.Context, projectID, channelID int64, input 
 	}
 	input.Kind = existing.Kind
 	normalized, err := s.normalizeInput(input, &stored)
+	if err == nil {
+		normalized, err = normalizeScope(projectID, normalized)
+	}
 	if err != nil {
 		return Channel{}, err
 	}
@@ -194,7 +202,7 @@ func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, proj
 }
 
 func (s *Service) projectURL(slug string) string {
-	if s.publicURL == "" {
+	if s.publicURL == "" || slug == "" {
 		return ""
 	}
 	return strings.TrimRight(s.publicURL, "/") + "/" + url.PathEscape(slug) + "/issues"
@@ -367,6 +375,36 @@ func refuseInsideHost(field, host string, network netguard.Policy) error {
 		return invalid(field + " must not point at a loopback or link-local address unless FAULTLINE_NOTIFY_ALLOWED_NETWORKS on the server lists it")
 	}
 	return invalid(field + " must not point at a cloud metadata, multicast or unspecified address")
+}
+
+func normalizeScope(projectID int64, input ChannelInput) (ChannelInput, error) {
+	if projectID != InstanceScope {
+		if input.AllProjects || len(input.Projects) > 0 {
+			return ChannelInput{}, invalid("only an instance channel can serve other projects")
+		}
+		return input, nil
+	}
+	projects := make([]string, 0, len(input.Projects))
+	for _, slug := range input.Projects {
+		slug = strings.TrimSpace(slug)
+		if slug == "" {
+			return ChannelInput{}, invalid("project slugs must not be empty")
+		}
+		if !slices.Contains(projects, slug) {
+			projects = append(projects, slug)
+		}
+	}
+	if input.AllProjects && len(projects) > 0 {
+		return ChannelInput{}, invalid("choose either all projects or a list of projects")
+	}
+	if !input.AllProjects && len(projects) == 0 {
+		return ChannelInput{}, invalid("choose all projects or at least one project")
+	}
+	if len(projects) > MaxChannelProjects {
+		return ChannelInput{}, invalid(fmt.Sprintf("at most %d projects", MaxChannelProjects))
+	}
+	input.Projects = projects
+	return input, nil
 }
 
 func validateThreshold(threshold *Threshold) error {

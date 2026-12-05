@@ -5,6 +5,7 @@ import type { NotificationChannel } from "../../api.ts";
 import {
   channelFormErrors,
   channelHealth,
+  describeProjects,
   describeTriggers,
   hasChannelFormError,
   initialChannelFormValues,
@@ -36,6 +37,8 @@ const stored: NotificationChannel = {
   telegram_buttons: true,
   mute_rules: [{ field: "culprit", pattern: "^vendor/" }],
   tag_filters: [{ key: "customer", value: "acme" }],
+  all_projects: false,
+  projects: [],
   last_success_at: null,
   last_error: null,
   last_error_at: null,
@@ -73,7 +76,9 @@ test("editing starts from the stored channel with a blank secret", () => {
     stream: "",
     topic: "",
     muteRules: [{ field: "culprit", pattern: "^vendor/" }],
-    tagFilters: [{ key: "customer", value: "acme" }]
+    tagFilters: [{ key: "customer", value: "acme" }],
+    allProjects: false,
+    projects: []
   });
 });
 
@@ -313,4 +318,24 @@ test("tag filters drop blank rows and refuse a half-filled one", () => {
     channelFormErrors(values({ tagFilters: [{ key: "customer", value: " " }] }), false).tagFilters,
     "Give every tag filter both a key and a value."
   );
+});
+
+test("an instance channel sends its projects and needs at least one unless it takes all", () => {
+  const chosen = values({ allProjects: false, projects: ["shop"] });
+  assert.equal(channelFormErrors(values({ allProjects: false, projects: [] }), false, true).projects, "Choose at least one project, or all of them.");
+  assert.equal(channelFormErrors(values({ allProjects: false, projects: [] }), false).projects, null);
+  assert.equal(channelFormErrors(chosen, false, true).projects, null);
+
+  const listed = toChannelInput(chosen, false, true);
+  assert.equal(listed.all_projects, false);
+  assert.deepEqual(listed.projects, ["shop"]);
+  assert.deepEqual(toChannelInput(values({ allProjects: true, projects: ["shop"] }), false, true).projects, []);
+  assert.equal("projects" in toChannelInput(chosen, false), false);
+  assert.equal("all_projects" in toChannelInput(chosen, false), false);
+});
+
+test("describeProjects names an instance channel's projects and nothing for a project's own", () => {
+  assert.equal(describeProjects({ ...stored, all_projects: true }), "All projects");
+  assert.equal(describeProjects({ ...stored, projects: ["billing", "shop"] }), "billing, shop");
+  assert.equal(describeProjects(stored), null);
 });

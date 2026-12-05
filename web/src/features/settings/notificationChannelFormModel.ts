@@ -151,6 +151,9 @@ export interface ChannelFormValues {
   muteRules: NotificationMuteRule[];
   /** Rows left blank are dropped on submit. */
   tagFilters: NotificationTagFilter[];
+  /** Instance channels only. */
+  allProjects: boolean;
+  projects: string[];
 }
 
 export interface ChannelFormErrors {
@@ -163,6 +166,7 @@ export interface ChannelFormErrors {
   headers: string | null;
   zulip: string | null;
   tagFilters: string | null;
+  projects: string | null;
 }
 
 export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
@@ -174,7 +178,8 @@ export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
   threshold: null,
   headers: null,
   zulip: null,
-  tagFilters: null
+  tagFilters: null,
+  projects: null
 };
 
 const PROXY_URL = /^(https?|socks5h?):\/\/[^/\s?#]+\/?$/i;
@@ -209,7 +214,9 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       stream: "",
       topic: "Faultline",
       muteRules: [],
-      tagFilters: []
+      tagFilters: [],
+      allProjects: true,
+      projects: []
     };
   }
   return {
@@ -238,7 +245,9 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     stream: channel.settings.stream ?? "",
     topic: channel.settings.topic ?? "",
     muteRules: channel.mute_rules,
-    tagFilters: channel.tag_filters
+    tagFilters: channel.tag_filters,
+    allProjects: channel.all_projects,
+    projects: channel.projects
   };
 }
 
@@ -258,7 +267,7 @@ export function parseEnvironments(text: string): string[] {
  * everything again and its message is shown as-is, so these checks only need
  * to cover the common slips, not every rule.
  */
-export function channelFormErrors(values: ChannelFormValues, isEditing: boolean): ChannelFormErrors {
+export function channelFormErrors(values: ChannelFormValues, isEditing: boolean, instance = false): ChannelFormErrors {
   const errors: ChannelFormErrors = { ...NO_CHANNEL_FORM_ERRORS };
   if (values.name.trim() === "") {
     errors.name = "Give the channel a name.";
@@ -304,6 +313,9 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean)
     errors.zulip = zulipError(values);
   }
   errors.tagFilters = tagFiltersError(values.tagFilters);
+  if (instance && !values.allProjects && values.projects.length === 0) {
+    errors.projects = "Choose at least one project, or all of them.";
+  }
   return errors;
 }
 
@@ -367,7 +379,7 @@ export function hasChannelFormError(errors: ChannelFormErrors): boolean {
  * Leaves `secret` and `proxy` out when blank, so on edit the server keeps the
  * stored ones, and sends a stored header left blank as null for the same reason.
  */
-export function toChannelInput(values: ChannelFormValues, isEditing: boolean): NotificationChannelInput {
+export function toChannelInput(values: ChannelFormValues, isEditing: boolean, instance = false): NotificationChannelInput {
   const input: NotificationChannelInput = {
     name: values.name.trim(),
     kind: values.kind,
@@ -387,6 +399,10 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     mute_rules: toMuteRules(values.muteRules),
     tag_filters: toTagFilters(values.tagFilters)
   };
+  if (instance) {
+    input.all_projects = values.allProjects;
+    input.projects = values.allProjects ? [] : values.projects;
+  }
   const secret = values.secret.trim();
   if (CHANNEL_KINDS[values.kind].secret !== null && (secret !== "" || !isEditing)) {
     input.secret = secret;
@@ -436,6 +452,14 @@ export function describeTriggers(channel: NotificationChannel): string {
   ].filter((trigger) => trigger !== null);
   const text = triggers.length > 1 ? `${triggers.slice(0, -1).join(", ")} and ${triggers.at(-1)}` : (triggers[0] ?? "");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+/** "All projects", the listed slugs, or null for a project's own channel. */
+export function describeProjects(channel: NotificationChannel): string | null {
+  if (channel.all_projects) {
+    return "All projects";
+  }
+  return channel.projects.length > 0 ? channel.projects.join(", ") : null;
 }
 
 export type ChannelHealth =

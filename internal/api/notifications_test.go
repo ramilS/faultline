@@ -24,14 +24,16 @@ type stubNotificationService struct {
 	testedFor notify.ProjectRef
 	muteRules []notify.MuteRule
 	attempts  []notify.Attempt
+	projectID int64
 }
 
 func (s *stubNotificationService) List(context.Context, int64) ([]notify.Channel, error) {
 	return s.channels, s.err
 }
 
-func (s *stubNotificationService) Create(_ context.Context, _ int64, input notify.ChannelInput) (notify.Channel, error) {
+func (s *stubNotificationService) Create(_ context.Context, projectID int64, input notify.ChannelInput) (notify.Channel, error) {
 	s.created = &input
+	s.projectID = projectID
 	if s.err != nil {
 		return notify.Channel{}, s.err
 	}
@@ -45,8 +47,9 @@ func (s *stubNotificationService) Update(_ context.Context, _, channelID int64, 
 
 func (s *stubNotificationService) Delete(context.Context, int64, int64) error { return s.err }
 
-func (s *stubNotificationService) SendTest(_ context.Context, _, _ int64, ref notify.ProjectRef) error {
+func (s *stubNotificationService) SendTest(_ context.Context, projectID, _ int64, ref notify.ProjectRef) error {
 	s.testedFor = ref
+	s.projectID = projectID
 	return s.err
 }
 
@@ -105,7 +108,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 	want := `{"channels":[{"id":3,"name":"Ops","kind":"telegram","target":"-100","has_secret":true,` +
 		`"proxy":"socks5://bot:xxxxx@proxy.example.com:1080","body_template":"","header_names":[],"settings":{},"enabled":true,` +
 		`"notify_new":true,"notify_regression":false,"notify_resolved":true,"notify_ignored":false,"notify_unresolved":false,"notify_release":true,"threshold":{"count":100,"window_minutes":10},"environments":[],"min_level":"error","telegram_buttons":true,` +
-		`"mute_rules":[{"field":"culprit","pattern":"^vendor/"}],"tag_filters":[{"key":"customer","value":"acme-*"}],` +
+		`"mute_rules":[{"field":"culprit","pattern":"^vendor/"}],"tag_filters":[{"key":"customer","value":"acme-*"}],"all_projects":false,"projects":[],` +
 		`"last_success_at":"2026-10-15T09:00:00Z","last_error":"telegram: HTTP 403: Forbidden","last_error_at":"2026-10-15T10:00:00Z",` +
 		`"created_at":"2026-10-15T09:00:00Z"}]}`
 	if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != want {
@@ -461,5 +464,80 @@ func TestNotificationAttemptsOfAnUnknownChannelAre404(t *testing.T) {
 
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", recorder.Code)
+	}
+}
+
+func newInstanceNotificationHandler(service NotificationService) *NotificationHandler {
+	return NewInstanceNotificationHandler(service, Options{})
+}
+
+func TestInstanceNotificationChannelCreateReadsItsProjects(t *testing.T) {
+	service := &stubNotificationService{projectID: -1}
+	body := strings.Replace(completeChannelBody, `"min_level":"error"`, `"min_level":"error","all_projects":false,"projects":["shop","billing"]`, 1)
+	recorder := httptest.NewRecorder()
+
+	newInstanceNotificationHandler(service).Create(recorder, notificationRequest(http.MethodPost, "/", body))
+
+	if recorder.Code != http.StatusCreated || service.projectID != notify.InstanceScope {
+		t.Fatalf("response = %d %s, project id %d", recorder.Code, recorder.Body.String(), service.projectID)
+	}
+	if service.created.AllProjects || !reflect.DeepEqual(service.created.Projects, []string{"shop", "billing"}) {
+		t.Fatalf("input = %+v", service.created)
+	}
+}
+
+func TestInstanceNotificationChannelWireShape(t *testing.T) {
+	service := &stubNotificationService{channels: []notify.Channel{
+		{ID: 1, Name: "All", Kind: notify.KindWebhook, AllProjects: true},
+		{ID: 2, Name: "Shop", Kind: notify.KindWebhook, Projects: []string{"shop"}},
+	}}
+	recorder := httptest.NewRecorder()
+
+	newInstanceNotificationHandler(service).List(recorder, notificationRequest(http.MethodGet, "/", ""))
+
+	var body struct {
+		Channels []map[string]any `json:"channels"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || len(body.Channels) != 2 {
+		t.Fatalf("response = %d %s", recorder.Code, recorder.Body.String())
+	}
+	all, listed := body.Channels[0], body.Channels[1]
+	if all["all_projects"] != true || !reflect.DeepEqual(all["projects"], []any{}) {
+		t.Fatalf("all-projects channel = %v", all)
+	}
+	if listed["all_projects"] != false || !reflect.DeepEqual(listed["projects"], []any{"shop"}) {
+		t.Fatalf("listed channel = %v", listed)
+	}
+}
+
+func TestInstanceNotificationChannelErrorMapping(t *testing.T) {
+	cases := map[string]struct {
+		err      error
+		wantBody string
+	}{
+		"cap":             {notify.ErrTooManyChannels, `{"error":"the instance can have at most 20 notification channels"}`},
+		"unknown project": {notify.ErrUnknownProject, `{"error":"projects lists a project that does not exist"}`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+
+			newInstanceNotificationHandler(&stubNotificationService{err: tc.err}).Create(recorder, notificationRequest(http.MethodPost, "/", completeChannelBody))
+
+			if recorder.Code != http.StatusBadRequest || strings.TrimSpace(recorder.Body.String()) != tc.wantBody {
+				t.Fatalf("response = %d %s", recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+}
+
+func TestInstanceTestNotificationNamesFaultline(t *testing.T) {
+	service := &stubNotificationService{projectID: -1}
+	recorder := httptest.NewRecorder()
+
+	newInstanceNotificationHandler(service).SendTest(recorder, notificationRequest(http.MethodPost, "/", ""))
+
+	if recorder.Code != http.StatusNoContent || service.projectID != notify.InstanceScope || service.testedFor != (notify.ProjectRef{Name: "Faultline"}) {
+		t.Fatalf("status = %d, project id %d, tested for %+v", recorder.Code, service.projectID, service.testedFor)
 	}
 }

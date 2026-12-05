@@ -132,7 +132,7 @@ func (h *MCPHandler) serverFor(r *http.Request) *mcp.Server {
 		return nil
 	}
 	server := mcp.NewServer(
-		&mcp.Implementation{Name: "faultline", Title: "Faultline", Version: buildVersion()},
+		&mcp.Implementation{Name: "faultline", Title: productName, Version: buildVersion()},
 		&mcp.ServerOptions{Instructions: mcpInstructions, SchemaCache: h.schemas},
 	)
 	tools := mcpTools{handler: h, caller: caller}

@@ -18,11 +18,21 @@ import (
 )
 
 const notificationChannelColumns = `
-	id, project_id, name, kind, target, secret <> '', proxy_url, body_template,
+	id, COALESCE(project_id, 0), name, kind, target, secret <> '', proxy_url, body_template,
 	ARRAY(SELECT header->>'name' FROM jsonb_array_elements(headers) WITH ORDINALITY AS listed(header, position) ORDER BY position),
 	settings, enabled, notify_new, notify_regression, notify_resolved, notify_ignored, notify_unresolved, notify_release,
 	CASE WHEN threshold_count IS NOT NULL THEN jsonb_build_object('Count', threshold_count, 'WindowMinutes', threshold_window_minutes) END,
-	environments, min_level, telegram_buttons, mute_rules, tag_filters, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
+	environments, min_level, telegram_buttons, mute_rules, tag_filters, all_projects,
+	ARRAY(SELECT p.slug FROM notification_channel_projects cp JOIN projects p ON p.id = cp.project_id WHERE cp.channel_id = notification_channels.id ORDER BY p.slug),
+	last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
+
+// instanceChannelsLockClassID serializes creating instance channels, which
+// have no project row to lock; see groupingRuleLockClassID.
+const instanceChannelsLockClassID int32 = 0x6e43_4800
+
+// channelInScope matches the channels of project $1, or the instance
+// channels when $1 is notify.InstanceScope.
+const channelInScope = `(project_id = $1 OR ($1 = 0 AND project_id IS NULL))`
 
 type notificationChannelRepository struct {
 	pool *pgxpool.Pool
@@ -35,7 +45,7 @@ func NewNotificationChannelRepository(pool *pgxpool.Pool) notify.ChannelReposito
 }
 
 func (repository *notificationChannelRepository) List(ctx context.Context, projectID int64) ([]notify.Channel, error) {
-	rows, err := repository.pool.Query(ctx, `SELECT `+notificationChannelColumns+` FROM notification_channels WHERE project_id = $1 ORDER BY id`, projectID)
+	rows, err := repository.pool.Query(ctx, `SELECT `+notificationChannelColumns+` FROM notification_channels WHERE `+channelInScope+` ORDER BY id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list notification channels: %w", err)
 	}
@@ -60,7 +70,7 @@ func (repository *notificationChannelRepository) Get(ctx context.Context, projec
 		secret  string
 	)
 	var headers []notify.Header
-	row := repository.pool.QueryRow(ctx, `SELECT `+notificationChannelColumns+`, secret, headers FROM notification_channels WHERE project_id = $1 AND id = $2`, projectID, channelID)
+	row := repository.pool.QueryRow(ctx, `SELECT `+notificationChannelColumns+`, secret, headers FROM notification_channels WHERE `+channelInScope+` AND id = $2`, projectID, channelID)
 	err := row.Scan(append(notificationChannelTargets(&channel), &secret, &headers)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.Destination{}, notify.ErrChannelNotFound
@@ -78,6 +88,7 @@ func (repository *notificationChannelRepository) Get(ctx context.Context, projec
 // Create locks the project row before counting so two concurrent creates
 // cannot both see room for one more channel. NO KEY UPDATE leaves the row's
 // key share free, so ingest inserting issues for the project is not blocked.
+// Instance channels have no row to lock and take an advisory lock instead.
 func (repository *notificationChannelRepository) Create(ctx context.Context, projectID int64, input notify.ChannelInput) (notify.Channel, error) {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
@@ -85,16 +96,9 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 	}
 	defer tx.Rollback(ctx)
 
-	var count int
-	err = tx.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM notification_channels WHERE project_id = p.id)
-		FROM projects p WHERE p.id = $1 FOR NO KEY UPDATE
-	`, projectID).Scan(&count)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return notify.Channel{}, project.ErrNotFound
-	}
+	count, err := lockChannelCount(ctx, tx, projectID)
 	if err != nil {
-		return notify.Channel{}, fmt.Errorf("lock project for notification channel: %w", err)
+		return notify.Channel{}, err
 	}
 	if count >= notify.MaxChannelsPerProject {
 		return notify.Channel{}, notify.ErrTooManyChannels
@@ -108,24 +112,85 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 		empty := "[]"
 		headers = &empty
 	}
-	var channel notify.Channel
+	var channelID int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, body_template, headers, settings,
 			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons, mute_rules, tag_filters,
-			notify_resolved, notify_ignored, notify_unresolved, notify_release)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
-		RETURNING `+notificationChannelColumns,
+			notify_resolved, notify_ignored, notify_unresolved, notify_release, all_projects)
+		VALUES (NULLIF($1::bigint, 0), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+		RETURNING id`,
 		projectID, input.Name, string(input.Kind), input.Target, valueOrEmpty(input.Secret), valueOrEmpty(input.Proxy),
 		input.BodyTemplate, *headers, input.Settings,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
-		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease,
-	).Scan(notificationChannelTargets(&channel)...)
+		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease, input.AllProjects,
+	).Scan(&channelID)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("insert notification channel: %w", err)
 	}
+	if err := linkChannelProjects(ctx, tx, channelID, input.Projects); err != nil {
+		return notify.Channel{}, err
+	}
+	channel, err := channelByID(ctx, tx, channelID)
+	if err != nil {
+		return notify.Channel{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return notify.Channel{}, fmt.Errorf("commit notification channel: %w", err)
+	}
+	return channel, nil
+}
+
+func lockChannelCount(ctx context.Context, tx pgx.Tx, projectID int64) (int, error) {
+	var count int
+	if projectID == notify.InstanceScope {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, 0)`, instanceChannelsLockClassID); err != nil {
+			return 0, fmt.Errorf("lock instance notification channels: %w", err)
+		}
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM notification_channels WHERE project_id IS NULL`).Scan(&count); err != nil {
+			return 0, fmt.Errorf("count instance notification channels: %w", err)
+		}
+		return count, nil
+	}
+	err := tx.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM notification_channels WHERE project_id = p.id)
+		FROM projects p WHERE p.id = $1 FOR NO KEY UPDATE
+	`, projectID).Scan(&count)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, project.ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("lock project for notification channel: %w", err)
+	}
+	return count, nil
+}
+
+func linkChannelProjects(ctx context.Context, tx pgx.Tx, channelID int64, slugs []string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM notification_channel_projects WHERE channel_id = $1`, channelID); err != nil {
+		return fmt.Errorf("unlink notification channel projects: %w", err)
+	}
+	if len(slugs) == 0 {
+		return nil
+	}
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO notification_channel_projects (channel_id, project_id)
+		SELECT $1, id FROM projects WHERE slug = ANY($2::text[])
+	`, channelID, slugs)
+	if err != nil {
+		return fmt.Errorf("link notification channel projects: %w", err)
+	}
+	if tag.RowsAffected() != int64(len(slugs)) {
+		return notify.ErrUnknownProject
+	}
+	return nil
+}
+
+func channelByID(ctx context.Context, tx pgx.Tx, channelID int64) (notify.Channel, error) {
+	var channel notify.Channel
+	err := tx.QueryRow(ctx, `SELECT `+notificationChannelColumns+` FROM notification_channels WHERE id = $1`, channelID).
+		Scan(notificationChannelTargets(&channel)...)
+	if err != nil {
+		return notify.Channel{}, fmt.Errorf("read notification channel: %w", err)
 	}
 	return redactChannel(channel), nil
 }
@@ -137,34 +202,47 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 	if err != nil {
 		return notify.Channel{}, err
 	}
-	var channel notify.Channel
-	err = repository.pool.QueryRow(ctx, `
+	tx, err := repository.pool.Begin(ctx)
+	if err != nil {
+		return notify.Channel{}, fmt.Errorf("begin update notification channel: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
 		UPDATE notification_channels SET
 			name = $3, target = $4, secret = COALESCE($5, secret), proxy_url = COALESCE($6, proxy_url), enabled = $7,
 			notify_new = $8, notify_regression = $9, environments = $10, min_level = $11,
 			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14,
 			threshold_count = $15, threshold_window_minutes = $16, telegram_buttons = $17, mute_rules = $18, tag_filters = $19,
-			notify_resolved = $20, notify_ignored = $21, notify_unresolved = $22, notify_release = $23,
+			notify_resolved = $20, notify_ignored = $21, notify_unresolved = $22, notify_release = $23, all_projects = $24,
 			last_error = NULL, last_error_at = NULL
-		WHERE project_id = $1 AND id = $2
-		RETURNING `+notificationChannelColumns,
+		WHERE `+channelInScope+` AND id = $2`,
 		projectID, channelID, input.Name, input.Target, input.Secret, input.Proxy,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		input.BodyTemplate, headers, input.Settings,
 		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
-		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease,
-	).Scan(notificationChannelTargets(&channel)...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return notify.Channel{}, notify.ErrChannelNotFound
-	}
+		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease, input.AllProjects,
+	)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("update notification channel: %w", err)
 	}
-	return redactChannel(channel), nil
+	if tag.RowsAffected() == 0 {
+		return notify.Channel{}, notify.ErrChannelNotFound
+	}
+	if err := linkChannelProjects(ctx, tx, channelID, input.Projects); err != nil {
+		return notify.Channel{}, err
+	}
+	channel, err := channelByID(ctx, tx, channelID)
+	if err != nil {
+		return notify.Channel{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return notify.Channel{}, fmt.Errorf("commit notification channel update: %w", err)
+	}
+	return channel, nil
 }
 
 func (repository *notificationChannelRepository) Delete(ctx context.Context, projectID, channelID int64) error {
-	tag, err := repository.pool.Exec(ctx, `DELETE FROM notification_channels WHERE project_id = $1 AND id = $2`, projectID, channelID)
+	tag, err := repository.pool.Exec(ctx, `DELETE FROM notification_channels WHERE `+channelInScope+` AND id = $2`, projectID, channelID)
 	if err != nil {
 		return fmt.Errorf("delete notification channel: %w", err)
 	}
@@ -179,7 +257,7 @@ func notificationChannelTargets(channel *notify.Channel) []any {
 		&channel.ID, &channel.ProjectID, &channel.Name, &channel.Kind, &channel.Target, &channel.HasSecret, &channel.Proxy,
 		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression,
 		&channel.NotifyResolved, &channel.NotifyIgnored, &channel.NotifyUnresolved, &channel.NotifyRelease, &channel.Threshold, &channel.Environments, &channel.MinLevel,
-		&channel.TelegramButtons, &channel.MuteRules, &channel.TagFilters, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
+		&channel.TelegramButtons, &channel.MuteRules, &channel.TagFilters, &channel.AllProjects, &channel.Projects, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
 	}
 }
 
@@ -249,7 +327,7 @@ func (repository *notificationChannelRepository) RecordAttempt(ctx context.Conte
 
 func (repository *notificationChannelRepository) Attempts(ctx context.Context, projectID, channelID int64) ([]notify.Attempt, error) {
 	var exists bool
-	err := repository.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_channels WHERE project_id = $1 AND id = $2)`, projectID, channelID).Scan(&exists)
+	err := repository.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_channels WHERE `+channelInScope+` AND id = $2)`, projectID, channelID).Scan(&exists)
 	if err != nil {
 		return nil, fmt.Errorf("find notification channel: %w", err)
 	}
@@ -365,8 +443,8 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		       c.mute_rules || COALESCE(m.rules, '[]'::jsonb), p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
 		FROM claimed
 		JOIN notification_channels c ON c.id = claimed.channel_id
-		JOIN projects p ON p.id = c.project_id
 		JOIN issues i ON i.id = claimed.issue_id
+		JOIN projects p ON p.id = i.project_id
 		LEFT JOIN notification_project_mute_rules m ON m.project_id = p.id
 		ORDER BY claimed.id
 	`, now, limit, now.Add(lease))
@@ -516,7 +594,11 @@ func loadChannelFilters(ctx context.Context, tx pgx.Tx, projectID int64) ([]noti
 	rows, err := tx.Query(ctx, `
 		SELECT id, notify_new, notify_regression, notify_resolved, notify_ignored, notify_unresolved, notify_release,
 		       threshold_count, threshold_window_minutes, environments, min_level, tag_filters
-		FROM notification_channels WHERE project_id = $1 AND enabled ORDER BY id
+		FROM notification_channels c
+		WHERE enabled AND (project_id = $1 OR (project_id IS NULL AND (all_projects OR EXISTS (
+			SELECT 1 FROM notification_channel_projects cp WHERE cp.channel_id = c.id AND cp.project_id = $1
+		))))
+		ORDER BY id
 	`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("load notification channels: %w", err)

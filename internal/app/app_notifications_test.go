@@ -48,8 +48,8 @@ func (*appNotificationServiceStub) SetProjectMuteRules(context.Context, int64, [
 // listing included — is owner-only, unlike most project settings.
 func TestNotificationRoutesAreAllOwnerGated(t *testing.T) {
 	routes := notificationRoutes(testDependencies(t))
-	if len(routes) != 8 {
-		t.Fatalf("notification routes = %d, want 8", len(routes))
+	if len(routes) != 14 {
+		t.Fatalf("notification routes = %d, want 14", len(routes))
 	}
 	for _, current := range routes {
 		if current.gate != gateOwner {
@@ -68,6 +68,12 @@ func TestNotificationRoutesRejectASignedInMember(t *testing.T) {
 		{http.MethodGet, "/api/v1/projects/shop/notification-channels/1/deliveries"},
 		{http.MethodGet, "/api/v1/projects/shop/notification-mute-rules"},
 		{http.MethodPut, "/api/v1/projects/shop/notification-mute-rules"},
+		{http.MethodGet, "/api/v1/notification-channels"},
+		{http.MethodPost, "/api/v1/notification-channels"},
+		{http.MethodPut, "/api/v1/notification-channels/1"},
+		{http.MethodDelete, "/api/v1/notification-channels/1"},
+		{http.MethodPost, "/api/v1/notification-channels/1/test"},
+		{http.MethodGet, "/api/v1/notification-channels/1/deliveries"},
 	} {
 		dependencies := testDependencies(t)
 		dependencies.AuthService = &authServiceStub{authUser: auth.User{ID: 2, Role: auth.RoleMember}}

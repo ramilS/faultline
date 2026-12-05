@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -478,5 +479,70 @@ func TestCreateAcceptsAChannelForStatusChangesOrReleasesAlone(t *testing.T) {
 		if _, err := NewService(newMemoryChannels(), nil, ServiceOptions{}).Create(t.Context(), 1, input); err != nil {
 			t.Errorf("%s only: Create = %v", name, err)
 		}
+	}
+}
+
+func TestChannelScope(t *testing.T) {
+	cases := map[string]struct {
+		projectID    int64
+		allProjects  bool
+		projects     []string
+		wantErr      string
+		wantProjects []string
+	}{
+		"a project channel serves only its project":            {1, false, nil, "", nil},
+		"a project channel cannot serve all projects":          {1, true, nil, "only an instance channel can serve other projects", nil},
+		"a project channel cannot list projects":               {1, false, []string{"shop"}, "only an instance channel can serve other projects", nil},
+		"an instance channel can serve all projects":           {InstanceScope, true, nil, "", nil},
+		"an instance channel lists trimmed, distinct projects": {InstanceScope, false, []string{" shop", "billing", "shop "}, "", []string{"shop", "billing"}},
+		"an instance channel must serve some project":          {InstanceScope, false, nil, "choose all projects or at least one project", nil},
+		"an instance channel cannot both list and take all":    {InstanceScope, true, []string{"shop"}, "choose either all projects or a list of projects", nil},
+		"an instance channel refuses a blank project":          {InstanceScope, false, []string{" "}, "project slugs must not be empty", nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			repository := newMemoryChannels()
+			input := validWebhook()
+			input.AllProjects = tc.allProjects
+			input.Projects = tc.projects
+
+			_, err := NewService(repository, nil, ServiceOptions{}).Create(t.Context(), tc.projectID, input)
+
+			if tc.wantErr != "" {
+				var invalid *ValidationError
+				if !errors.As(err, &invalid) || invalid.Message != tc.wantErr || repository.createCalls != 0 {
+					t.Fatalf("Create = %v, want %q and no write", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Create = %v", err)
+			}
+			if !slices.Equal(repository.lastCreate.Projects, tc.wantProjects) {
+				t.Fatalf("stored projects = %v, want %v", repository.lastCreate.Projects, tc.wantProjects)
+			}
+		})
+	}
+}
+
+func TestUpdateChecksTheChannelScope(t *testing.T) {
+	repository := newMemoryChannels(Channel{ID: 3, Kind: KindWebhook})
+
+	_, err := NewService(repository, nil, ServiceOptions{}).Update(t.Context(), InstanceScope, 3, validWebhook())
+
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) || invalid.Message != "choose all projects or at least one project" || repository.lastUpdate != nil {
+		t.Fatalf("Update = %v, want a scope error and no write", err)
+	}
+}
+
+func TestInstanceTestMessageLinksNowhere(t *testing.T) {
+	repository := newMemoryChannels(Channel{ID: 3, Kind: KindWebhook, Target: "https://hooks.example/x"})
+	transport := &recordingTransport{}
+
+	err := NewService(repository, transport, ServiceOptions{PublicURL: "https://faultline.example/"}).SendTest(t.Context(), InstanceScope, 3, ProjectRef{Name: "Faultline"})
+
+	if err != nil || transport.notification.IssueURL != "" || transport.notification.ProjectName != "Faultline" {
+		t.Fatalf("SendTest = %v, sent %+v", err, transport.notification)
 	}
 }
