@@ -82,6 +82,12 @@ type runtimeDatabase struct {
 	// Either may be nil in tests, which then run without notifications.
 	NotificationChannels notify.ChannelRepository
 	NotificationQueue    notify.Queue
+	// Telegram backs the bots' updates and users' Telegram links, and
+	// TelegramDirectQueue builds the queue of personal messages sent through
+	// the instance bot. Either may be nil in tests, which then run without
+	// Telegram interactivity.
+	Telegram            telegramStore
+	TelegramDirectQueue func(token, proxy string) notify.Queue
 	// IssueLabeller fills display labels after EventSink commits a batch. It
 	// may be nil in tests, which then run without it.
 	IssueLabeller *issue.Labeller
@@ -185,8 +191,12 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		InboundFilterDrops:   inboundFilters,
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),
-		Retention:            storagepostgres.NewRetentionStore(pool),
-		PoolStat:             pool.Stat,
-		NotificationBacklog:  storagepostgres.NewNotificationBacklog(pool).Pending,
+		Telegram:             storagepostgres.NewTelegramStore(pool),
+		TelegramDirectQueue: func(token, proxy string) notify.Queue {
+			return storagepostgres.NewTelegramDirectQueue(pool, token, proxy)
+		},
+		Retention:           storagepostgres.NewRetentionStore(pool),
+		PoolStat:            pool.Stat,
+		NotificationBacklog: storagepostgres.NewNotificationBacklog(pool).Pending,
 	}, nil
 }

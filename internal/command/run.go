@@ -408,7 +408,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		inboundFilterService = inboundfilter.NewService(database.InboundFilters)
 	}
 
-	notificationSender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: configuration.NotifyAllowPrivate})
+	telegram, err := startTelegram(ctx, configuration, database, database.Users, scopeResolver, issueService, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "faultline: telegram: %v\n", err)
+		return 1
+	}
+	defer telegram.stop()
+
+	notificationSender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: configuration.NotifyAllowPrivate, Buttons: telegram.signer})
 	var notificationService api.NotificationService
 	if database.NotificationChannels != nil {
 		notificationService = notify.NewService(database.NotificationChannels, notificationSender, notify.ServiceOptions{
@@ -417,25 +424,23 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		})
 	}
 	if database.NotificationQueue != nil {
-		worker := notify.NewWorker(database.NotificationQueue, notificationSender, notify.WorkerOptions{
+		defer startWorker(notify.NewWorker(database.NotificationQueue, notificationSender, notify.WorkerOptions{
 			PublicURL: configuration.PublicURL,
 			ReportError: func(err error) {
 				fmt.Fprintf(stderr, "faultline: notifications: %v\n", err)
 			},
 			ObserveDelivery: observeDelivery,
-		})
-		workerCtx, stopWorker := context.WithCancel(context.Background())
-		workerDone := make(chan struct{})
-		go func() {
-			defer close(workerDone)
-			worker.Run(workerCtx)
-		}()
-		// A send cut off here is retried by whichever instance claims it once
-		// its lease expires, so shutdown does not wait for in-flight sends.
-		defer func() {
-			stopWorker()
-			<-workerDone
-		}()
+		}))()
+	}
+	if database.TelegramDirectQueue != nil {
+		reportTelegram := func(err error) {
+			fmt.Fprintf(stderr, "faultline: telegram: %v\n", err)
+		}
+		queue := reportingQueue{Queue: database.TelegramDirectQueue(configuration.Telegram.BotToken, configuration.Telegram.Proxy), report: reportTelegram}
+		defer startWorker(notify.NewWorker(queue, notificationSender, notify.WorkerOptions{
+			PublicURL:   configuration.PublicURL,
+			ReportError: reportTelegram,
+		}))()
 	}
 
 	var oauthService api.OAuthService
@@ -476,6 +481,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		GlobalDataScrubbingService: scrubService,
 		InboundFilterService:       inboundFilterService,
 		NotificationService:        notificationService,
+		TelegramLinkService:        telegram.linker,
 		GroupService:               groupService,
 		EnvelopeHandler:            http.HandlerFunc(envelopeHandler.ServeSentry),
 		LoginLimiter:               loginLimiter,
@@ -588,6 +594,22 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "       faultline group delete --name <name>")
 	fmt.Fprintln(output, "       faultline group members --name <name> (--add|--remove) <email>")
 	fmt.Fprintln(output, "       faultline group projects --name <name> (--add|--remove) <project slug>")
+}
+
+// startWorker runs worker in the background and returns its stop. A send
+// cut off by the stop is retried by whichever instance claims it once its
+// lease expires, so stopping does not wait for in-flight sends.
+func startWorker(worker *notify.Worker) func() {
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		worker.Run(ctx)
+	}()
+	return func() {
+		stop()
+		<-done
+	}
 }
 
 type inboundFilterDropCounter struct {

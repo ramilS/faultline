@@ -54,6 +54,7 @@ const telegram: NotificationChannel = {
   threshold: null,
   environments: ["production"],
   min_level: "error",
+  telegram_buttons: false,
   last_success_at: "2026-10-15T08:00:00Z",
   last_error: "telegram: HTTP 403: Forbidden: bot was kicked from the group chat",
   last_error_at: "2026-10-15T09:00:00Z",
@@ -112,6 +113,7 @@ describe("NotificationsPage", () => {
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
     fireEvent.change(screen.getByLabelText("Environments"), { target: { value: "production, staging" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Resolve and Ignore buttons under each message" }));
     fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
 
     await waitFor(() =>
@@ -125,7 +127,8 @@ describe("NotificationsPage", () => {
         notify_regression: false,
         threshold: null,
         environments: ["production", "staging"],
-        min_level: "error"
+        min_level: "error",
+        telegram_buttons: true
       })
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

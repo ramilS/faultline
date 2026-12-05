@@ -97,6 +97,7 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
                   secret: "",
                   proxy: "",
                   removeProxy: false,
+                  telegramButtons: false,
                   bodyTemplate: "",
                   headers: []
                 })
@@ -215,6 +216,16 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
                 onChange={(checked) => update({ removeProxy: checked, proxy: "" })}
               />
             )}
+            <CheckboxField
+              id="channel-telegram-buttons"
+              label="Resolve and Ignore buttons under each message"
+              checked={values.telegramButtons}
+              onChange={(checked) => update({ telegramButtons: checked })}
+            />
+            <p className="text-muted-foreground text-xs">
+              A press counts only from a Telegram account linked to a Faultline user who can see the project. Faultline then
+              reads this bot&apos;s updates, so the bot must not be used by anything else.
+            </p>
           </div>
         )}
 

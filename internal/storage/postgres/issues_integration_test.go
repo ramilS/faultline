@@ -621,7 +621,7 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 	`).Scan(&userID); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
-	if err := repository.Assign(ctx, access.Unrestricted(), id, &userID); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), id, &userID, 0); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 	assigned, err := repository.Detail(ctx, access.Unrestricted(), id)
@@ -631,7 +631,7 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 	if assigned.Issue.Assignee == nil || assigned.Issue.Assignee.Name != "Ada" {
 		t.Fatalf("assignee = %+v, want Ada", assigned.Issue.Assignee)
 	}
-	if err := repository.Assign(ctx, access.Unrestricted(), id, nil); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), id, nil, 0); err != nil {
 		t.Fatalf("unassign: %v", err)
 	}
 	unassigned, err := repository.Detail(ctx, access.Unrestricted(), id)
@@ -643,7 +643,7 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 	}
 
 	missing := int64(999999)
-	if err := repository.Assign(ctx, access.Unrestricted(), id, &missing); !errors.Is(err, issue.ErrInvalidAssignee) {
+	if err := repository.Assign(ctx, access.Unrestricted(), id, &missing, 0); !errors.Is(err, issue.ErrInvalidAssignee) {
 		t.Fatalf("assign unknown user err = %v, want ErrInvalidAssignee", err)
 	}
 	if _, err := repository.Detail(ctx, access.Unrestricted(), 424242); !errors.Is(err, issue.ErrNotFound) {
@@ -652,7 +652,7 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 	if err := repository.UpdateStatus(ctx, access.Unrestricted(), 424243, issue.StatusResolved); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("update status of missing issue err = %v, want ErrNotFound", err)
 	}
-	if err := repository.Assign(ctx, access.Unrestricted(), 424244, nil); !errors.Is(err, issue.ErrNotFound) {
+	if err := repository.Assign(ctx, access.Unrestricted(), 424244, nil, 0); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("assign missing issue err = %v, want ErrNotFound", err)
 	}
 }
@@ -1782,7 +1782,7 @@ func TestListFiltersByAssigneeEmail(t *testing.T) {
 
 	userID := seedUser(t, ctx, pool, "assignee@x.io", "Assignee")
 	alphaID := issueIDForFingerprint(t, ctx, pool, hex64("alpha"))
-	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID, 0); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 
@@ -1808,7 +1808,7 @@ func TestListFiltersByAssigneeNoneReturnsUnassigned(t *testing.T) {
 
 	userID := seedUser(t, ctx, pool, "assignee@x.io", "Assignee")
 	alphaID := issueIDForFingerprint(t, ctx, pool, hex64("alpha"))
-	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID, 0); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 
@@ -1838,7 +1838,7 @@ func TestListNegatedAssigneeStillIncludesUnassigned(t *testing.T) {
 
 	userID := seedUser(t, ctx, pool, "assignee@x.io", "Assignee")
 	alphaID := issueIDForFingerprint(t, ctx, pool, hex64("alpha"))
-	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID, 0); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 

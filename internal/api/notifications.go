@@ -58,6 +58,7 @@ type notificationChannelResponse struct {
 	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
+	TelegramButtons  bool                        `json:"telegram_buttons"`
 	LastSuccessAt    *time.Time                  `json:"last_success_at"`
 	LastError        *string                     `json:"last_error"`
 	LastErrorAt      *time.Time                  `json:"last_error_at"`
@@ -108,6 +109,7 @@ type notificationChannelRequest struct {
 	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
+	TelegramButtons  bool                        `json:"telegram_buttons"`
 }
 
 func (r notificationChannelRequest) complete() bool {
@@ -137,6 +139,7 @@ func (r notificationChannelRequest) input() notify.ChannelInput {
 		Threshold:        (*notify.Threshold)(r.Threshold),
 		Environments:     r.Environments,
 		MinLevel:         r.MinLevel,
+		TelegramButtons:  r.TelegramButtons,
 	}
 }
 
@@ -300,6 +303,7 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 		Threshold:        (*notificationThreshold)(channel.Threshold),
 		Environments:     channel.Environments,
 		MinLevel:         channel.MinLevel,
+		TelegramButtons:  channel.TelegramButtons,
 		LastSuccessAt:    channel.LastSuccessAt,
 		LastErrorAt:      channel.LastErrorAt,
 		CreatedAt:        channel.CreatedAt,

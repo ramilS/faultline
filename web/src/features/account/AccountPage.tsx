@@ -10,6 +10,7 @@ import { ConnectAssistant } from "@/features/account/ConnectAssistant";
 import { ConnectedAppsSection } from "@/features/account/ConnectedAppsSection";
 import { ChangePasswordForm } from "@/features/account/ChangePasswordForm";
 import { SessionsSection } from "@/features/account/SessionsSection";
+import { TelegramSection } from "@/features/account/TelegramSection";
 import { TwoFactorSection } from "@/features/account/TwoFactorSection";
 import { useSession } from "@/features/auth/SessionProvider";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -91,6 +92,13 @@ export function AccountPage() {
                 <dd className="text-right capitalize">{user.role}</dd>
               </div>
             </dl>
+          </section>
+
+          <section className="space-y-3" aria-labelledby="telegram-heading">
+            <h2 id="telegram-heading" className="text-sm font-medium">
+              Telegram
+            </h2>
+            <TelegramSection />
           </section>
 
           <section className="space-y-3" aria-labelledby="change-password-heading">

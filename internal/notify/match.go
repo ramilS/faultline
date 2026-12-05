@@ -67,7 +67,7 @@ func (c ChannelFilter) wants(trigger Trigger) bool {
 		return c.NotifyNew
 	case TriggerRegression, TriggerEscalation:
 		return c.NotifyRegression
-	case TriggerThreshold, TriggerTest:
+	case TriggerThreshold, TriggerTest, TriggerAssigned:
 		return false
 	}
 	return false

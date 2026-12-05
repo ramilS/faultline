@@ -74,7 +74,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 	errorAt := successAt.Add(time.Hour)
 	service := &stubNotificationService{channels: []notify.Channel{{
 		ID: 3, Name: "Ops", Kind: notify.KindTelegram, Target: "-100", HasSecret: true, Proxy: "socks5://bot:xxxxx@proxy.example.com:1080", Enabled: true,
-		NotifyNew: true, NotifyRegression: false, Threshold: &notify.Threshold{Count: 100, WindowMinutes: 10}, MinLevel: "error",
+		NotifyNew: true, NotifyRegression: false, Threshold: &notify.Threshold{Count: 100, WindowMinutes: 10}, MinLevel: "error", TelegramButtons: true,
 		LastSuccessAt: &successAt, LastError: "telegram: HTTP 403: Forbidden", LastErrorAt: &errorAt, CreatedAt: successAt,
 	}}}
 	recorder := httptest.NewRecorder()
@@ -84,7 +84,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 
 	want := `{"channels":[{"id":3,"name":"Ops","kind":"telegram","target":"-100","has_secret":true,` +
 		`"proxy":"socks5://bot:xxxxx@proxy.example.com:1080","body_template":"","header_names":[],"settings":{},"enabled":true,` +
-		`"notify_new":true,"notify_regression":false,"threshold":{"count":100,"window_minutes":10},"environments":[],"min_level":"error",` +
+		`"notify_new":true,"notify_regression":false,"threshold":{"count":100,"window_minutes":10},"environments":[],"min_level":"error","telegram_buttons":true,` +
 		`"last_success_at":"2026-10-15T09:00:00Z","last_error":"telegram: HTTP 403: Forbidden","last_error_at":"2026-10-15T10:00:00Z",` +
 		`"created_at":"2026-10-15T09:00:00Z"}]}`
 	if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != want {
@@ -305,6 +305,19 @@ func TestNotificationChannelRejectsABadID(t *testing.T) {
 
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", recorder.Code)
+	}
+}
+
+func TestCreateNotificationChannelReadsTelegramButtons(t *testing.T) {
+	service := &stubNotificationService{}
+	recorder := httptest.NewRecorder()
+	body := strings.TrimSuffix(completeChannelBody, "}") + `,"telegram_buttons":true}`
+
+	handler, _ := newNotificationHandler(service)
+	handler.Create(recorder, notificationRequest(http.MethodPost, "/", body))
+
+	if recorder.Code != http.StatusCreated || service.created == nil || !service.created.TelegramButtons {
+		t.Fatalf("response = %d %s, service got %+v", recorder.Code, recorder.Body.String(), service.created)
 	}
 }
 

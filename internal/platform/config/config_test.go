@@ -338,6 +338,8 @@ func clearEnvironment(t *testing.T) {
 	for _, key := range []string{
 		"FAULTLINE_ADDR",
 		"FAULTLINE_COOKIE_SECURE",
+		"FAULTLINE_TELEGRAM_BOT_TOKEN",
+		"FAULTLINE_TELEGRAM_PROXY",
 		"DATABASE_URL",
 		"DATABASE_MAX_CONNS",
 		"DATABASE_MIN_CONNS",
@@ -607,6 +609,40 @@ func TestLoadMetrics(t *testing.T) {
 			}
 			if err == nil && got.Metrics != testCase.want {
 				t.Fatalf("Metrics = %+v, want %+v", got.Metrics, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadTelegram(t *testing.T) {
+	const token = "123456789:AAEhBP0av28fsJz-2kqEs_a1b2c3d4e5f6g"
+	cases := map[string]struct {
+		token   string
+		proxy   string
+		want    TelegramConfig
+		wantErr bool
+	}{
+		"off by default":                   {"", "", TelegramConfig{}, false},
+		"a token":                          {token, "", TelegramConfig{BotToken: token}, false},
+		"a token through a socks5 proxy":   {token, "socks5://u:p@proxy.example:1080", TelegramConfig{BotToken: token, Proxy: "socks5://u:p@proxy.example:1080"}, false},
+		"a malformed token":                {"not-a-token", "", TelegramConfig{}, true},
+		"a proxy without a token":          {"", "socks5://proxy.example:1080", TelegramConfig{}, true},
+		"an mtproto proxy link is refused": {token, "tg://proxy?server=x", TelegramConfig{}, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_TELEGRAM_BOT_TOKEN", testCase.token)
+			t.Setenv("FAULTLINE_TELEGRAM_PROXY", testCase.proxy)
+
+			got, err := Load()
+
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if err == nil && got.Telegram != testCase.want {
+				t.Fatalf("Telegram = %+v, want %+v", got.Telegram, testCase.want)
 			}
 		})
 	}

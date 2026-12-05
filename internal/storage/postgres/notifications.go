@@ -22,7 +22,7 @@ const notificationChannelColumns = `
 	ARRAY(SELECT header->>'name' FROM jsonb_array_elements(headers) WITH ORDINALITY AS listed(header, position) ORDER BY position),
 	settings, enabled, notify_new, notify_regression,
 	CASE WHEN threshold_count IS NOT NULL THEN jsonb_build_object('Count', threshold_count, 'WindowMinutes', threshold_window_minutes) END,
-	environments, min_level, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
+	environments, min_level, telegram_buttons, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
 
 type notificationChannelRepository struct {
 	pool *pgxpool.Pool
@@ -70,7 +70,7 @@ func (repository *notificationChannelRepository) Get(ctx context.Context, projec
 	}
 	destination := notify.Destination{
 		Kind: channel.Kind, Target: channel.Target, Secret: secret, Proxy: channel.Proxy,
-		BodyTemplate: channel.BodyTemplate, Headers: headers, Settings: channel.Settings,
+		BodyTemplate: channel.BodyTemplate, Headers: headers, Settings: channel.Settings, TelegramButtons: channel.TelegramButtons,
 	}
 	return redactChannel(channel), destination, nil
 }
@@ -111,13 +111,13 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 	var channel notify.Channel
 	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, body_template, headers, settings,
-			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING `+notificationChannelColumns,
 		projectID, input.Name, string(input.Kind), input.Target, valueOrEmpty(input.Secret), valueOrEmpty(input.Proxy),
 		input.BodyTemplate, *headers, input.Settings,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
-		thresholdCount(input.Threshold), thresholdWindow(input.Threshold),
+		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons,
 	).Scan(notificationChannelTargets(&channel)...)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("insert notification channel: %w", err)
@@ -141,14 +141,14 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 			name = $3, target = $4, secret = COALESCE($5, secret), proxy_url = COALESCE($6, proxy_url), enabled = $7,
 			notify_new = $8, notify_regression = $9, environments = $10, min_level = $11,
 			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14,
-			threshold_count = $15, threshold_window_minutes = $16,
+			threshold_count = $15, threshold_window_minutes = $16, telegram_buttons = $17,
 			last_error = NULL, last_error_at = NULL
 		WHERE project_id = $1 AND id = $2
 		RETURNING `+notificationChannelColumns,
 		projectID, channelID, input.Name, input.Target, input.Secret, input.Proxy,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		input.BodyTemplate, headers, input.Settings,
-		thresholdCount(input.Threshold), thresholdWindow(input.Threshold),
+		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons,
 	).Scan(notificationChannelTargets(&channel)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.ErrChannelNotFound
@@ -174,7 +174,7 @@ func notificationChannelTargets(channel *notify.Channel) []any {
 	return []any{
 		&channel.ID, &channel.ProjectID, &channel.Name, &channel.Kind, &channel.Target, &channel.HasSecret, &channel.Proxy,
 		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression, &channel.Threshold, &channel.Environments, &channel.MinLevel,
-		&channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
+		&channel.TelegramButtons, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
 	}
 }
 
@@ -258,7 +258,7 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		)
 		SELECT claimed.id, claimed.channel_id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''),
 		       claimed.threshold_count, claimed.threshold_window_minutes,
-		       c.kind, c.target, c.secret, c.proxy_url, c.body_template, c.headers, c.settings, p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
+		       c.kind, c.target, c.secret, c.proxy_url, c.body_template, c.headers, c.settings, c.telegram_buttons, p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
 		FROM claimed
 		JOIN notification_channels c ON c.id = claimed.channel_id
 		JOIN projects p ON p.id = c.project_id
@@ -279,7 +279,7 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		n := &delivery.Notification
 		d := &delivery.Destination
 		if err := rows.Scan(&delivery.ID, &delivery.ChannelID, &delivery.Attempts, &n.Trigger, &n.Environment, &n.EventID, &count, &window,
-			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &d.BodyTemplate, &d.Headers, &d.Settings, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level); err != nil {
+			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &d.BodyTemplate, &d.Headers, &d.Settings, &d.TelegramButtons, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level); err != nil {
 			return nil, fmt.Errorf("scan notification delivery: %w", err)
 		}
 		n.Threshold = thresholdOf(count, window)
@@ -323,13 +323,17 @@ func (queue *notificationQueue) exec(ctx context.Context, operation, sql string,
 }
 
 // enqueueNotifications writes, inside the batch's own transaction, one
-// delivery per (change, matching enabled channel) and one per threshold the
-// batch's events pushed an issue over. A project without enabled channels
-// costs one indexed read per flush.
+// delivery per (change, matching enabled channel), one per threshold the
+// batch's events pushed an issue over, and the personal Telegram messages
+// subscribers are owed. A project without enabled channels costs one indexed
+// read per flush.
 func enqueueNotifications(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64, transitions map[int64]issueTransition) error {
 	changes := issueChanges(batch, issueIDs, transitions)
 	if len(changes) == 0 && len(batch.Events) == 0 {
 		return nil
+	}
+	if err := enqueueSubscribedMessages(ctx, tx, batch.ProjectID, changes); err != nil {
+		return err
 	}
 	channels, err := loadChannelFilters(ctx, tx, batch.ProjectID)
 	if err != nil || len(channels) == 0 {

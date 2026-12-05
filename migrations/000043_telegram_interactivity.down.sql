@@ -1,0 +1,9 @@
+DROP TABLE telegram_callback_key;
+DROP TABLE telegram_bot_polls;
+DROP TABLE telegram_direct_messages;
+DROP TABLE telegram_subscriptions;
+DROP TABLE telegram_link_codes;
+DROP TABLE telegram_links;
+ALTER TABLE notification_channels
+    DROP CONSTRAINT notification_channels_buttons_telegram_only,
+    DROP COLUMN telegram_buttons;

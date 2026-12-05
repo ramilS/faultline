@@ -28,7 +28,7 @@ type IssueService interface {
 	IssueDetail(context.Context, access.Scope, int64) (issue.Detail, error)
 	SetStatus(context.Context, access.Scope, int64, issue.Status) error
 	Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error
-	SetAssignee(context.Context, access.Scope, int64, *int64) error
+	SetAssignee(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error
 	IssueEvents(context.Context, access.Scope, issue.EventQuery) (issue.EventPage, error)
 	LatestEvent(context.Context, access.Scope, int64) (issue.EventDetail, error)
 	Event(context.Context, access.Scope, uuid.UUID) (issue.EventDetail, error)
@@ -351,7 +351,11 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if input.assigneeSet {
-		err := h.service.SetAssignee(r.Context(), scope, id, input.AssigneeID)
+		var actorID int64
+		if user, ok := UserFromContext(r.Context()); ok {
+			actorID = user.ID
+		}
+		err := h.service.SetAssignee(r.Context(), scope, id, input.AssigneeID, actorID)
 		if !h.applyTriageError(w, "set issue assignee", err) {
 			return
 		}

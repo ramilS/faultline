@@ -120,6 +120,8 @@ export interface ChannelFormValues {
   /** Telegram only. Blank on edit means "keep the stored proxy" unless removeProxy is set. */
   proxy: string;
   removeProxy: boolean;
+  /** Telegram only. */
+  telegramButtons: boolean;
   enabled: boolean;
   notifyNew: boolean;
   notifyRegression: boolean;
@@ -175,6 +177,7 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       secret: "",
       proxy: "",
       removeProxy: false,
+      telegramButtons: false,
       enabled: true,
       notifyNew: true,
       notifyRegression: true,
@@ -197,6 +200,7 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     secret: "",
     proxy: "",
     removeProxy: false,
+    telegramButtons: channel.telegram_buttons,
     enabled: channel.enabled,
     notifyNew: channel.notify_new,
     notifyRegression: channel.notify_regression,
@@ -342,6 +346,9 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     input.proxy = "";
   } else if (values.kind === "telegram" && proxy !== "") {
     input.proxy = proxy;
+  }
+  if (values.kind === "telegram") {
+    input.telegram_buttons = values.telegramButtons;
   }
   if (values.kind === "webhook") {
     input.body_template = values.bodyTemplate.trim();
