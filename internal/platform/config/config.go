@@ -28,6 +28,9 @@ const (
 	// project: at a mobile app's ~7MB stored mapping and ~12MB dSYM that is
 	// about half of the default quota.
 	defaultDebugFileRetention = 30
+	defaultEventRetentionDays = 30
+	defaultSpanRetentionDays  = 7
+	maxRetentionDays          = 3650
 )
 
 // DatabaseConfig controls PostgreSQL connectivity and pool lifecycle.
@@ -114,6 +117,13 @@ const (
 // Enabled reports whether an OIDC provider is configured.
 func (c SSOConfig) Enabled() bool { return c.ClientID != "" }
 
+// RetentionConfig is how many days of events and spans TimescaleDB keeps
+// before its retention policies drop them.
+type RetentionConfig struct {
+	EventDays int
+	SpanDays  int
+}
+
 // Config contains process-level configuration shared during application setup.
 type Config struct {
 	Address      string
@@ -129,6 +139,7 @@ type Config struct {
 	OAuth              OAuthConfig
 	Database           DatabaseConfig
 	Durability         DurabilityConfig
+	Retention          RetentionConfig
 	SSO                SSOConfig
 }
 
@@ -195,6 +206,11 @@ func Load() (Config, error) {
 	}
 	if debugFileRetention < 0 || debugFileRetention > math.MaxInt32 {
 		return Config{}, fmt.Errorf("FAULTLINE_DEBUG_FILE_RETENTION must be between 0 and %d", math.MaxInt32)
+	}
+
+	retention, err := loadRetention()
+	if err != nil {
+		return Config{}, err
 	}
 
 	spillEnabled, err := boolValue("FAULTLINE_SPILL_ENABLED", false)
@@ -268,8 +284,32 @@ func Load() (Config, error) {
 			SpillFsyncInterval: fsyncInterval,
 			SpillMaxBytes:      maxBytes,
 		},
-		SSO: sso,
+		Retention: retention,
+		SSO:       sso,
 	}, nil
+}
+
+func loadRetention() (RetentionConfig, error) {
+	eventDays, err := retentionDays("FAULTLINE_EVENT_RETENTION_DAYS", defaultEventRetentionDays)
+	if err != nil {
+		return RetentionConfig{}, err
+	}
+	spanDays, err := retentionDays("FAULTLINE_SPAN_RETENTION_DAYS", defaultSpanRetentionDays)
+	if err != nil {
+		return RetentionConfig{}, err
+	}
+	return RetentionConfig{EventDays: eventDays, SpanDays: spanDays}, nil
+}
+
+func retentionDays(name string, fallback int64) (int, error) {
+	days, err := int64Value(name, fallback)
+	if err != nil {
+		return 0, err
+	}
+	if days < 1 || days > maxRetentionDays {
+		return 0, fmt.Errorf("%s must be between 1 and %d", name, maxRetentionDays)
+	}
+	return int(days), nil
 }
 
 // loadPublicURL reads the optional FAULTLINE_PUBLIC_URL, without a trailing

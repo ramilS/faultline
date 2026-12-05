@@ -640,9 +640,18 @@ func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.
 	// received_at bucket, and a refresh window derived from first_seen alone
 	// would never reach that oldest bucket. LEAST of the two is a defensive
 	// floor for the (expected empty) case where source has no events at all.
+	//
+	// GREATEST with the oldest events chunk keeps the window out of history
+	// the events retention policy already dropped: refreshing a range with
+	// no raw rows left deletes that range's buckets for every issue, wiping
+	// the 14d/90d graphs the aggregate still holds past retention.
 	var sparklineRefreshWindowStart time.Time
 	if err := tx.QueryRow(ctx, `
-		SELECT LEAST($2::timestamptz, COALESCE(MIN(received_at), $2::timestamptz)) FROM events WHERE issue_id = $1
+		SELECT GREATEST(
+			LEAST($2::timestamptz, COALESCE(MIN(received_at), $2::timestamptz)),
+			(SELECT MIN(range_start) FROM timescaledb_information.chunks
+			 WHERE hypertable_schema = 'public' AND hypertable_name = 'events')
+		) FROM events WHERE issue_id = $1
 	`, sourceID, source.firstSeen).Scan(&sparklineRefreshWindowStart); err != nil {
 		return issue.Detail{}, fmt.Errorf("merge issue: compute sparkline refresh window: %w", err)
 	}

@@ -90,6 +90,7 @@ type commandDependencies struct {
 	openDatabase      func(context.Context, config.DatabaseConfig, func(error)) (*runtimeDatabase, error)
 	serveHTTP         func(context.Context, string, http.Handler) error
 	runMigration      func(string, migrate.Action, io.Writer) error
+	applyRetention    func(context.Context, config.Config, io.Writer) error
 	newUserCreator    func(auth.UserRepository, auth.SessionRepository) userCreator
 	newUserAdmin      func(auth.UserRepository, auth.SessionRepository) userAdmin
 	readPassword      passwordReader
@@ -102,6 +103,7 @@ func defaultDependencies(passwordFD int) commandDependencies {
 		openDatabase:      assembleDatabase,
 		serveHTTP:         httpserver.Run,
 		runMigration:      migrate.Run,
+		applyRetention:    applyRetention,
 		newUserCreator: func(users auth.UserRepository, sessions auth.SessionRepository) userCreator {
 			return auth.NewService(users, sessions, auth.ServiceOptions{})
 		},
@@ -138,6 +140,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			fmt.Fprintf(stderr, "faultline: %v\n", err)
 			return 1
 		}
+		if action != migrate.Up {
+			return 0
+		}
+		if err := dependencies.applyRetention(ctx, configuration, stdout); err != nil {
+			fmt.Fprintf(stderr, "faultline: retention: %v\n", err)
+			return 1
+		}
 		return 0
 	}
 
@@ -172,6 +181,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	case "group-projects":
 		return runGroupProjects(ctx, groupOptions, stdout, stderr, database)
 	}
+
+	warnRetentionDrift(ctx, database, configuration.Retention, stderr)
 
 	if limit, ok := memlimit.FromCgroup(os.Getenv("GOMEMLIMIT"), os.ReadFile); ok {
 		debug.SetMemoryLimit(limit)

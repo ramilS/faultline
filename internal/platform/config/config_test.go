@@ -345,6 +345,8 @@ func clearEnvironment(t *testing.T) {
 		"DATABASE_MAX_CONN_IDLE_TIME",
 		"DATABASE_HEALTH_CHECK_PERIOD",
 		"FAULTLINE_DEBUG_FILE_RETENTION",
+		"FAULTLINE_EVENT_RETENTION_DAYS",
+		"FAULTLINE_SPAN_RETENTION_DAYS",
 		"FAULTLINE_SPILL_ENABLED",
 		"SPILL_DIR",
 		"FAULTLINE_SPILL_SEGMENT_BYTES",
@@ -420,6 +422,64 @@ func TestLoadDebugFileRetentionFromEnv(t *testing.T) {
 				t.Fatalf("DebugFileRetention = %d, want %d", got.Database.DebugFileRetention, testCase.want)
 			}
 		})
+	}
+}
+
+func TestLoadRetentionDefaults(t *testing.T) {
+	clearEnvironment(t)
+	t.Setenv("DATABASE_URL", "postgres://db/faultline")
+
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if want := (RetentionConfig{EventDays: 30, SpanDays: 7}); got.Retention != want {
+		t.Fatalf("Retention = %#v, want %#v", got.Retention, want)
+	}
+}
+
+func TestLoadRetentionFromEnv(t *testing.T) {
+	for _, name := range []string{"FAULTLINE_EVENT_RETENTION_DAYS", "FAULTLINE_SPAN_RETENTION_DAYS"} {
+		cases := map[string]struct {
+			value   string
+			want    int
+			wantErr bool
+		}{
+			"explicit":       {"14", 14, false},
+			"one day":        {"1", 1, false},
+			"ten years":      {"3650", 3650, false},
+			"zero":           {"0", 0, true},
+			"negative":       {"-3", 0, true},
+			"over ten years": {"3651", 0, true},
+			"not a number":   {"week", 0, true},
+		}
+		for caseName, testCase := range cases {
+			t.Run(name+"/"+caseName, func(t *testing.T) {
+				clearEnvironment(t)
+				t.Setenv("DATABASE_URL", "postgres://db/faultline")
+				t.Setenv(name, testCase.value)
+
+				got, err := Load()
+
+				if (err != nil) != testCase.wantErr {
+					t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+				}
+				if err != nil {
+					if !strings.Contains(err.Error(), name) {
+						t.Fatalf("error %q does not name %s", err, name)
+					}
+					return
+				}
+				days := got.Retention.EventDays
+				if name == "FAULTLINE_SPAN_RETENTION_DAYS" {
+					days = got.Retention.SpanDays
+				}
+				if days != testCase.want {
+					t.Fatalf("%s = %d, want %d", name, days, testCase.want)
+				}
+			})
+		}
 	}
 }
 
