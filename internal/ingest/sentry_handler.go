@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/platform/httpjson"
+	"github.com/ramilS/faultline/internal/spike"
 	"github.com/ramilS/faultline/internal/spill"
 )
 
@@ -83,6 +84,10 @@ func (h *Handler) acceptSentryEnvelope(w http.ResponseWriter, r *http.Request, i
 	eventUnits := max(1, len(parsed.Events)+len(parsed.Feedback))
 	if !h.chargeSentryRateLimit(w, info, eventUnits) {
 		return EnvelopeOutcome{Rejection: RejectionRateLimit}
+	}
+	if h.spikes != nil && !h.spikes.Admit(info.ProjectID, info.Spike, len(parsed.Events)) {
+		writeSentrySpikeLimit(w)
+		return EnvelopeOutcome{Rejection: RejectionSpike}
 	}
 
 	// A zero-item envelope (bare header, no event/transaction/session/... lines)
@@ -280,6 +285,15 @@ func writeSentryRateLimit(w http.ResponseWriter, seconds int, scope LimitScope, 
 	w.Header().Set("Retry-After", value)
 	w.Header().Set("X-Sentry-Rate-Limits", value+"::"+string(scope))
 	writeSentryError(w, http.StatusTooManyRequests, detail)
+}
+
+// SDKs ignore the reason_code field and keep sending the categories the
+// header does not name.
+func writeSentrySpikeLimit(w http.ResponseWriter) {
+	value := strconv.Itoa(int(spike.RetryAfter.Seconds()))
+	w.Header().Set("Retry-After", value)
+	w.Header().Set("X-Sentry-Rate-Limits", value+":error;default:project:spike_protection")
+	writeSentryError(w, http.StatusTooManyRequests, "spike protection: project event spike")
 }
 
 func writeSentryDecodeError(w http.ResponseWriter, err error) {

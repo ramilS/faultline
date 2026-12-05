@@ -94,7 +94,7 @@ func (c ChannelFilter) wants(trigger Trigger) bool {
 		return c.NotifyUnresolved
 	case TriggerRelease:
 		return c.NotifyRelease
-	case TriggerThreshold, TriggerTest, TriggerAssigned:
+	case TriggerThreshold, TriggerTest, TriggerAssigned, TriggerSpike:
 		return false
 	}
 	return false

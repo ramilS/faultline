@@ -51,6 +51,7 @@ type Dependencies struct {
 	DataScrubbingService       api.DataScrubbingService
 	GlobalDataScrubbingService api.GlobalDataScrubbingService
 	InboundFilterService       api.InboundFilterService
+	SpikeProtectionService     api.SpikeProtectionService
 	SavedFilterService         api.SavedFilterService
 	FixPromptService           api.FixPromptService
 	NotificationService        api.NotificationService
@@ -134,6 +135,7 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, dataScrubbingRoutes(dependencies)...)
 	routes = append(routes, globalDataScrubbingRoutes(dependencies)...)
 	routes = append(routes, inboundFilterRoutes(dependencies)...)
+	routes = append(routes, spikeProtectionRoutes(dependencies)...)
 	routes = append(routes, notificationRoutes(dependencies)...)
 	routes = append(routes, telegramRoutes(dependencies)...)
 	routes = append(routes, issueRoutes(dependencies)...)

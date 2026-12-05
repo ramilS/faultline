@@ -311,6 +311,17 @@ func inboundFilterRoutes(dependencies Dependencies) []route {
 	}
 }
 
+func spikeProtectionRoutes(dependencies Dependencies) []route {
+	if dependencies.SpikeProtectionService == nil {
+		return nil
+	}
+	handler := api.NewSpikeProtectionHandler(dependencies.SpikeProtectionService, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/projects/{slug}/spike-protection", gate: gateOwner, handler: http.HandlerFunc(handler.Get)},
+		{pattern: "PUT /api/v1/projects/{slug}/spike-protection", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
+	}
+}
+
 // savedFilterRoutes covers the issue list's saved filters. The project routes
 // are gateMember: a filter shared to a project is readable by its readers. The
 // every-project list's filters and the delete act only on the caller's own.

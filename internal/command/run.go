@@ -40,7 +40,9 @@ import (
 	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/faultline/internal/spike"
 	"github.com/ramilS/faultline/internal/spill"
+	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
 )
 
 // persistenceShutdownTimeout bounds the final pipeline drain during shutdown.
@@ -70,6 +72,10 @@ func (r reportingResolver) Resolve(ctx context.Context, input sourcemap.EventInp
 }
 
 const inboundFilterDropFlushInterval = 10 * time.Second
+
+// spikeFlushInterval bounds how stale one instance's view of the other
+// instances' events is.
+const spikeFlushInterval = 10 * time.Second
 
 // feederDrainGrace bounds how long shutdown waits for the feeder to exit on
 // its own (DB healthy) before cancelling durable retries to unwedge it.
@@ -277,6 +283,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		defer recordDrop.stop()
 	}
 
+	spikeGuard := startSpikeGuard(database.Spikes, configuration.SpikeProtection, stderr)
+	if spikeGuard.stop != nil {
+		defer spikeGuard.stop()
+	}
+
 	var persistence *pipeline.Pipeline
 	var envelopeHandler *ingest.Handler
 
@@ -361,6 +372,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			Dedup:            dedup,
 			Spiller:          storeSpiller{store},
 			Durable:          true,
+			Spikes:           spikeGuard.guard,
 			Observer:         ingestObserver,
 		})
 	} else {
@@ -384,6 +396,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			Rules:            database.GroupingRuleCache.Get,
 			Settings:         database.settingsLookup(),
 			Symbols:          nativeResolver.FunctionNames,
+			Spikes:           spikeGuard.guard,
 			Observer:         ingestObserver,
 			Drops:            recordDrop.record,
 		})
@@ -412,6 +425,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	var inboundFilterService api.InboundFilterService
 	if database.InboundFilters != nil {
 		inboundFilterService = inboundfilter.NewService(database.InboundFilters)
+	}
+	var spikeProtectionService api.SpikeProtectionService
+	if database.Spikes != nil {
+		spikeProtectionService = spike.NewService(database.Spikes, configuration.SpikeProtection, time.Now)
 	}
 
 	telegram, err := startTelegram(ctx, configuration, database, database.Users, scopeResolver, issueService, stderr)
@@ -494,6 +511,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		DataScrubbingService:       scrubService,
 		GlobalDataScrubbingService: scrubService,
 		InboundFilterService:       inboundFilterService,
+		SpikeProtectionService:     spikeProtectionService,
 		SavedFilterService:         savedfilter.NewService(database.SavedFilters),
 		FixPromptService:           fixPromptService,
 		NotificationService:        notificationService,
@@ -629,6 +647,30 @@ func startWorker(worker *notify.Worker) func() {
 		stop()
 		<-done
 	}
+}
+
+type runningSpikeGuard struct {
+	guard *spike.Guard
+	stop  func()
+}
+
+func startSpikeGuard(store *storagepostgres.SpikeStore, defaults spike.Settings, stderr io.Writer) runningSpikeGuard {
+	if store == nil {
+		return runningSpikeGuard{}
+	}
+	guard := spike.NewGuard(defaults, time.Now)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		guard.Run(ctx, store, spikeFlushInterval, persistenceShutdownTimeout, func(err error) {
+			fmt.Fprintf(stderr, "faultline: spike protection: %v\n", err)
+		})
+	}()
+	return runningSpikeGuard{guard: guard, stop: func() {
+		cancel()
+		<-done
+	}}
 }
 
 type inboundFilterDropCounter struct {

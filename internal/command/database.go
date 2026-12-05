@@ -81,7 +81,10 @@ type runtimeDatabase struct {
 	// drop counts. Either may be nil in tests, which then run without them.
 	InboundFilters     inboundfilter.Repository
 	InboundFilterDrops inboundfilter.DropStore
-	FixPrompts         fixprompt.Repository
+	// Spikes holds spike protection's counts, spikes and settings; nil in
+	// tests runs without spike protection.
+	Spikes     *storagepostgres.SpikeStore
+	FixPrompts fixprompt.Repository
 	// NotificationChannels and NotificationQueue back issue notifications:
 	// the dashboard's channel editor and the background delivery worker.
 	// Either may be nil in tests, which then run without notifications.
@@ -196,6 +199,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Scrubbing:            projectSettings,
 		InboundFilters:       inboundFilters,
 		InboundFilterDrops:   inboundFilters,
+		Spikes:               storagepostgres.NewSpikeStore(pool),
 		FixPrompts:           storagepostgres.NewFixPromptStore(pool),
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),

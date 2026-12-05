@@ -151,7 +151,7 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 
 func (w *Worker) deliver(ctx context.Context, delivery PendingDelivery) error {
 	notification := delivery.Notification
-	notification.IssueURL = IssueURL(w.publicURL, notification.ProjectSlug, notification.IssueID, notification.EventID, notification.Environment)
+	notification.IssueURL = notification.link(w.publicURL)
 	if Muted(delivery.MuteRules, notification) {
 		w.observe(DeliveryMuted)
 		if err := w.queue.Discard(ctx, delivery); err != nil {

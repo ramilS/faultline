@@ -46,7 +46,7 @@ func notificationDetails(n Notification) []messageDetail {
 	if frequency := n.Frequency(); frequency != "" {
 		details = append(details, messageDetail{label: "Frequency", value: frequency})
 	}
-	return details
+	return append(details, spikeDetails(n.Spike)...)
 }
 
 func newMessageParts(n Notification) messageParts {

@@ -451,6 +451,37 @@ export interface InboundFilters {
   rules: InboundFilterRule[];
 }
 
+export interface SpikeProtectionSettings {
+  enabled: boolean;
+  multiplier: number;
+  floor_per_hour: number;
+}
+
+export interface SpikeProtectionInput {
+  enabled: boolean | null;
+  multiplier: number | null;
+  floor_per_hour: number | null;
+}
+
+export interface Spike {
+  started_at: string;
+  last_dropped_at: string;
+  ended_at: string | null;
+  active: boolean;
+  dropped: number;
+  limit_per_hour: number;
+  baseline_per_hour: number | null;
+}
+
+export interface SpikeProtection extends SpikeProtectionInput {
+  defaults: SpikeProtectionSettings;
+  effective: SpikeProtectionSettings;
+  baseline_per_hour: number | null;
+  limit_per_hour: number;
+  events_last_hour: number;
+  spikes: Spike[];
+}
+
 export interface InboundFiltersInput {
   presets: InboundFilterPresetId[];
   rules: InboundFilterRuleInput[];
@@ -569,6 +600,7 @@ export interface NotificationChannel {
   notify_unresolved: boolean;
   /** The first event of a release new to the project. */
   notify_release: boolean;
+  notify_spike: boolean;
   threshold: NotificationThreshold | null;
   /** Empty means every environment. */
   environments: string[];
@@ -609,6 +641,7 @@ export interface NotificationChannelInput {
   notify_ignored?: boolean;
   notify_unresolved?: boolean;
   notify_release?: boolean;
+  notify_spike?: boolean;
   /** null or omitted means no frequency alert. */
   threshold?: NotificationThreshold | null;
   environments: string[];
@@ -1005,6 +1038,8 @@ export interface FaultlineApi {
   previewDataScrubbing(slug: string, config: DataScrubbing, source: ScrubPreviewSource): Promise<ScrubPreview>;
   getGlobalScrubbing(): Promise<GlobalScrubbingView>;
   getInboundFilters(slug: string): Promise<InboundFilters>;
+  getSpikeProtection(slug: string): Promise<SpikeProtection>;
+  updateSpikeProtection(slug: string, input: SpikeProtectionInput): Promise<SpikeProtection>;
   updateInboundFilters(slug: string, input: InboundFiltersInput): Promise<InboundFilters>;
   getFixPrompt(slug: string): Promise<FixPromptSettings>;
   updateFixPrompt(slug: string, template: string | null): Promise<FixPromptSettings>;
@@ -1331,6 +1366,12 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     getInboundFilters: async (slug) => {
       return request<InboundFilters>(fetchImpl, inboundFiltersPath(slug), { method: "GET" });
     },
+    getSpikeProtection: async (slug) => {
+      return request<SpikeProtection>(fetchImpl, spikeProtectionPath(slug), { method: "GET" });
+    },
+    updateSpikeProtection: async (slug, input) => {
+      return request<SpikeProtection>(fetchImpl, spikeProtectionPath(slug), { method: "PUT", json: input });
+    },
     updateInboundFilters: async (slug, input) => {
       return request<InboundFilters>(fetchImpl, inboundFiltersPath(slug), { method: "PUT", json: input });
     },
@@ -1602,6 +1643,10 @@ function dataScrubbingPath(slug: string): string {
 
 function fixPromptPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/fix-prompt`;
+}
+
+function spikeProtectionPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/spike-protection`;
 }
 
 function inboundFiltersPath(slug: string): string {

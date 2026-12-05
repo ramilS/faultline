@@ -36,7 +36,13 @@ type TemplateData struct {
 	// Release is the new release a release.new event announces; empty for
 	// every other event.
 	Release string
+	Spike   TemplateSpike
 	Text    string
+}
+
+type TemplateSpike struct {
+	LimitPerHour    int64
+	BaselinePerHour int64
 }
 
 type TemplateThreshold struct {
@@ -93,8 +99,23 @@ func newTemplateData(n Notification, deliveryID int64, sentAt time.Time) Templat
 		EventID:     n.EventID,
 		Threshold:   templateThreshold(n.Threshold),
 		Release:     n.Release,
+		Spike:       templateSpike(n.Spike),
 		Text:        PlainText(n),
 	}
+}
+
+func templateSpike(spike *Spike) TemplateSpike {
+	if spike == nil {
+		return TemplateSpike{}
+	}
+	return TemplateSpike{LimitPerHour: spike.LimitPerHour, BaselinePerHour: valueOrZero(spike.BaselinePerHour)}
+}
+
+func valueOrZero(value *int64) int64 {
+	if value == nil {
+		return 0
+	}
+	return *value
 }
 
 func templateThreshold(threshold *Threshold) TemplateThreshold {

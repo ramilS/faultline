@@ -23,7 +23,8 @@ into the binary; there is no separate service, queue, or worker to run.
 - **Sentry-protocol-compatible ingestion** — a gzip-capable envelope endpoint
   plus the legacy `store` endpoint for SDKs older than envelopes, reachable from
   any browser origin or only from a project's allowed domains, per-key and
-  per-project rate limits, and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
+  per-project rate limits, spike protection (see [Spike protection](#spike-protection)),
+  and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
   maps directly, authenticated with a per-project artifact token; Faultline's own
   upload endpoint keeps working alongside them. `sentry-cli upload-proguard` and
   the Sentry Android Gradle plugin upload ProGuard/R8 mappings the same way (see
@@ -276,6 +277,50 @@ project's is short, nothing is charged to the key, and the SDK gets the same
 envelope counts, and an envelope without any counts as one. Changes apply within
 about 30 seconds.
 
+## Spike protection
+
+Spike protection drops a project's error events once they pass a multiple of its
+usual rate, so one broken release cannot flood storage and alerts. The usual rate
+is the project's average of accepted error events an hour over the last 7 days;
+the limit is that average times the multiplier (10 by default), never below a
+minimum (1,000 events an hour by default), and it applies to the error events of
+the last 60 minutes. Until a project has a day of history only the minimum
+applies. Upgrading fills the last week from stored events, so existing projects
+have a usual rate from the start.
+
+An envelope that would pass the limit is refused whole with `429`,
+`Retry-After: 60` and `X-Sentry-Rate-Limits: 60:error;default:project:spike_protection`:
+a Sentry SDK stops sending errors for a minute and keeps sending transactions and
+sessions, which spike protection does not count. A transaction in the same
+envelope as a refused error is lost with it. Only error events count, after the
+key and project rate limits and before deduplication and inbound filters, so
+duplicates and filtered events count too.
+
+Protection is on for every project by default. Owners change it under *Spike
+protection* on the project's **Ingest keys** page, or with
+`PUT /api/v1/projects/<slug>/spike-protection`
+(`{"enabled": true, "multiplier": 20, "floor_per_hour": 500}`; `null` or a missing
+field follows the instance default; the multiplier is 2 to 1,000, the minimum 1 to
+10,000,000). `GET` on the same path also returns the usual rate, the current
+limit, the events of the last hour and the 10 latest spikes with how many events
+each dropped. The instance defaults are set with:
+
+| Variable | Default | |
+|---|---|---|
+| `FAULTLINE_SPIKE_PROTECTION_ENABLED` | `true` | whether projects without their own setting are protected |
+| `FAULTLINE_SPIKE_PROTECTION_MULTIPLIER` | `10` | the multiple of the usual rate, 2 to 1,000 |
+| `FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR` | `1000` | the minimum limit, 1 to 10,000,000 |
+
+A spike starts with its first dropped event and ends after an hour without one;
+each start notifies the channels that chose event spikes, once (see
+[Notifications](#notifications)). Each instance counts the events it admits and
+adds them to the database every 10 seconds and at shutdown, and reads every
+instance's total back at the same time, so with several instances the limit can
+be passed by what the others admitted in the last 10 seconds. A restarted instance
+admits a project's events until its first read. Counts are kept for 8 days and
+ended spikes for 30. Settings changes apply within about 30 seconds, like the
+rate limits.
+
 ## Inbound filters
 
 Owners drop events before they are grouped or stored under *Inbound filters* in
@@ -464,7 +509,10 @@ sample message right away and shows the destination's own error if it refuses.
 A channel can also be told when someone resolves, ignores or reopens an issue
 (from the dashboard, an MCP client or a Telegram button alike; setting the status
 an issue already has sends nothing), and when a project receives the first event
-of a new release. Each is chosen per channel, off by default. A status change
+of a new release. Each is chosen per channel, off by default. A channel also
+hears when spike protection starts dropping a project's events, once per spike;
+that is on by default, for existing channels too, and has no issue, so the
+level, environment, tag and mute filters do not apply to it. A status change
 respects the minimum level, and its environment and tag filters are judged on the
 issue's latest event, which the message links to. A new release ignores the
 minimum level; its filters are judged on the events of that release in the batch
@@ -599,13 +647,14 @@ A webhook receives `POST` with a JSON body:
   "environment": "production",
   "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
   "threshold": null,
-  "release": null
+  "release": null,
+  "spike": null
 }
 ```
 
 `event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
 is back), `issue.threshold`, `issue.resolved`, `issue.ignored`,
-`issue.unresolved` or `release.new`, also sent as the `X-Faultline-Event` header;
+`issue.unresolved`, `release.new` or `project.spike`, also sent as the `X-Faultline-Event` header;
 `release` names the release of a `release.new` event and is `null` otherwise;
 `issue.url` is `null` without a public URL. An `issue.threshold` delivery
 carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
@@ -613,7 +662,10 @@ its `event_id` is the newest event of the batch that reached it, and
 `environment` is that event's; every other event sends `"threshold": null`.
 `event_id` is the event that created or reopened the issue, and `issue.url`
 opens the dashboard on that event under that environment; it is `null` for a
-delivery queued before the server recorded it. A retry
+delivery queued before the server recorded it. A `project.spike` delivery has
+`"issue": null` and `"spike": {"limit_per_hour": 870, "baseline_per_hour": 87, "url": "…/shop/settings/keys#spike-protection"}`,
+where `baseline_per_hour` is `null` while the project has less than a day of
+history; every other event sends `"spike": null`. A retry
 repeats the same `X-Faultline-Delivery` id, so a receiver can drop duplicates.
 With a signing secret set, `X-Faultline-Timestamp` carries Unix seconds and
 `X-Faultline-Signature` is `sha256=` followed by the hex HMAC-SHA256, under the
@@ -628,9 +680,9 @@ and the connection headers cannot be set. A `Content-Type` header replaces
 and is checked when the channel is saved: it must render for a sample issue,
 and, while the body is sent as JSON, render valid JSON. It can read:
 
-- `.Event` (`issue.new`, …, `release.new`), `.Trigger` (`new`, `regression`,
+- `.Event` (`issue.new`, …, `release.new`, `project.spike`), `.Trigger` (`new`, `regression`,
   `escalation`, `threshold`, `resolved`, `ignored`, `unresolved`, `release`,
-  `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
+  `spike`, `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
   (RFC 3339);
 - `.Project.Slug`, `.Project.Name`, `.Project.Emoji`;
 - `.Issue.ID`, `.Issue.Title`, `.Issue.Culprit`, `.Issue.Level`, `.Issue.URL`
@@ -639,6 +691,10 @@ and, while the body is sent as JSON, render valid JSON. It can read:
 - `.Threshold.Count`, `.Threshold.WindowMinutes` (zero unless the event is
   `issue.threshold`);
 - `.Release` (empty unless the event is `release.new`);
+- `.Spike.LimitPerHour`, `.Spike.BaselinePerHour` (zero unless the event is
+  `project.spike`; the baseline is also zero while unknown). For a spike,
+  `.Issue.Title` states the limit, `.Issue.Level` is `warning` and `.Issue.URL`
+  links to the project's spike protection settings;
 - `.Text`, the whole message as plain text, as ntfy shows it.
 
 `{{json .Issue.Title}}` writes a value as JSON, quotes included, so issue text
@@ -1031,7 +1087,7 @@ published and the number of series is fixed:
 
 - `faultline_ingest_envelopes_accepted_total`, and
   `faultline_ingest_envelopes_rejected_total{reason}` with `reason` one of
-  `auth`, `origin`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
+  `auth`, `origin`, `size`, `parse`, `rate_limit`, `spike_protection`, `spill_full`, `internal`.
 - `faultline_ingest_events_accepted_total` — error events in accepted
   envelopes, counted before deduplication.
 - `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted

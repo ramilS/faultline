@@ -20,7 +20,7 @@ import (
 const notificationChannelColumns = `
 	id, COALESCE(project_id, 0), name, kind, target, secret <> '', proxy_url, body_template,
 	ARRAY(SELECT header->>'name' FROM jsonb_array_elements(headers) WITH ORDINALITY AS listed(header, position) ORDER BY position),
-	settings, enabled, notify_new, notify_regression, notify_resolved, notify_ignored, notify_unresolved, notify_release,
+	settings, enabled, notify_new, notify_regression, notify_resolved, notify_ignored, notify_unresolved, notify_release, notify_spike,
 	CASE WHEN threshold_count IS NOT NULL THEN jsonb_build_object('Count', threshold_count, 'WindowMinutes', threshold_window_minutes) END,
 	environments, min_level, telegram_buttons, mute_rules, tag_filters, all_projects,
 	ARRAY(SELECT p.slug FROM notification_channel_projects cp JOIN projects p ON p.id = cp.project_id WHERE cp.channel_id = notification_channels.id ORDER BY p.slug),
@@ -116,14 +116,14 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, body_template, headers, settings,
 			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons, mute_rules, tag_filters,
-			notify_resolved, notify_ignored, notify_unresolved, notify_release, all_projects)
-		VALUES (NULLIF($1::bigint, 0), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+			notify_resolved, notify_ignored, notify_unresolved, notify_release, all_projects, notify_spike)
+		VALUES (NULLIF($1::bigint, 0), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
 		RETURNING id`,
 		projectID, input.Name, string(input.Kind), input.Target, valueOrEmpty(input.Secret), valueOrEmpty(input.Proxy),
 		input.BodyTemplate, *headers, input.Settings,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
-		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease, input.AllProjects,
+		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease, input.AllProjects, input.NotifySpike,
 	).Scan(&channelID)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("insert notification channel: %w", err)
@@ -213,14 +213,14 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 			notify_new = $8, notify_regression = $9, environments = $10, min_level = $11,
 			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14,
 			threshold_count = $15, threshold_window_minutes = $16, telegram_buttons = $17, mute_rules = $18, tag_filters = $19,
-			notify_resolved = $20, notify_ignored = $21, notify_unresolved = $22, notify_release = $23, all_projects = $24,
+			notify_resolved = $20, notify_ignored = $21, notify_unresolved = $22, notify_release = $23, all_projects = $24, notify_spike = $25,
 			last_error = NULL, last_error_at = NULL
 		WHERE `+channelInScope+` AND id = $2`,
 		projectID, channelID, input.Name, input.Target, input.Secret, input.Proxy,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		input.BodyTemplate, headers, input.Settings,
 		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
-		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease, input.AllProjects,
+		input.NotifyResolved, input.NotifyIgnored, input.NotifyUnresolved, input.NotifyRelease, input.AllProjects, input.NotifySpike,
 	)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("update notification channel: %w", err)
@@ -256,7 +256,7 @@ func notificationChannelTargets(channel *notify.Channel) []any {
 	return []any{
 		&channel.ID, &channel.ProjectID, &channel.Name, &channel.Kind, &channel.Target, &channel.HasSecret, &channel.Proxy,
 		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression,
-		&channel.NotifyResolved, &channel.NotifyIgnored, &channel.NotifyUnresolved, &channel.NotifyRelease, &channel.Threshold, &channel.Environments, &channel.MinLevel,
+		&channel.NotifyResolved, &channel.NotifyIgnored, &channel.NotifyUnresolved, &channel.NotifyRelease, &channel.NotifySpike, &channel.Threshold, &channel.Environments, &channel.MinLevel,
 		&channel.TelegramButtons, &channel.MuteRules, &channel.TagFilters, &channel.AllProjects, &channel.Projects, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
 	}
 }
@@ -435,16 +435,19 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		), claimed AS (
 			UPDATE notification_deliveries d SET attempts = d.attempts + 1, next_attempt_at = $3
 			FROM due WHERE d.id = due.id
-			RETURNING d.id, d.channel_id, d.issue_id, d.trigger, d.environment, d.event_id, d.attempts, d.threshold_count, d.threshold_window_minutes, d.release
+			RETURNING d.id, d.channel_id, d.issue_id, d.spike_id, d.trigger, d.environment, d.event_id, d.attempts, d.threshold_count, d.threshold_window_minutes, d.release
 		)
 		SELECT claimed.id, claimed.channel_id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''), COALESCE(claimed.release, ''),
 		       claimed.threshold_count, claimed.threshold_window_minutes,
 		       c.kind, c.target, c.secret, c.proxy_url, c.body_template, c.headers, c.settings, c.telegram_buttons,
-		       c.mute_rules || COALESCE(m.rules, '[]'::jsonb), p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, `+displayTitleExpression+`, i.display_culprit, i.level
+		       c.mute_rules || COALESCE(m.rules, '[]'::jsonb), p.slug, p.name, p.icon_emoji,
+		       COALESCE(i.id, 0), COALESCE(i.title, ''), COALESCE(i.culprit, ''), COALESCE(`+displayTitleExpression+`, ''), COALESCE(i.display_culprit, ''), COALESCE(i.level, ''),
+		       s.limit_per_hour, s.baseline_per_hour
 		FROM claimed
 		JOIN notification_channels c ON c.id = claimed.channel_id
-		JOIN issues i ON i.id = claimed.issue_id
-		JOIN projects p ON p.id = i.project_id
+		LEFT JOIN issues i ON i.id = claimed.issue_id
+		LEFT JOIN project_spikes s ON s.id = claimed.spike_id
+		JOIN projects p ON p.id = COALESCE(i.project_id, s.project_id)
 		LEFT JOIN notification_project_mute_rules m ON m.project_id = p.id
 		ORDER BY claimed.id
 	`, now, limit, now.Add(lease))
@@ -458,14 +461,19 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		var (
 			delivery      notify.PendingDelivery
 			count, window *int
+			spikeLimit    *int64
+			spikeBaseline *int64
 		)
 		n := &delivery.Notification
 		d := &delivery.Destination
 		if err := rows.Scan(&delivery.ID, &delivery.ChannelID, &delivery.Attempts, &n.Trigger, &n.Environment, &n.EventID, &n.Release, &count, &window,
-			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &d.BodyTemplate, &d.Headers, &d.Settings, &d.TelegramButtons, &delivery.MuteRules, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level); err != nil {
+			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &d.BodyTemplate, &d.Headers, &d.Settings, &d.TelegramButtons, &delivery.MuteRules, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level, &spikeLimit, &spikeBaseline); err != nil {
 			return nil, fmt.Errorf("scan notification delivery: %w", err)
 		}
 		n.Threshold = thresholdOf(count, window)
+		if spikeLimit != nil {
+			delivery.Notification = delivery.Notification.WithSpike(notify.Spike{LimitPerHour: *spikeLimit, BaselinePerHour: spikeBaseline})
+		}
 		deliveries = append(deliveries, delivery)
 	}
 	if err := rows.Err(); err != nil {

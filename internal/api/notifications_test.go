@@ -95,7 +95,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 	errorAt := successAt.Add(time.Hour)
 	service := &stubNotificationService{channels: []notify.Channel{{
 		ID: 3, Name: "Ops", Kind: notify.KindTelegram, Target: "-100", HasSecret: true, Proxy: "socks5://bot:xxxxx@proxy.example.com:1080", Enabled: true,
-		NotifyNew: true, NotifyRegression: false, NotifyResolved: true, NotifyRelease: true, Threshold: &notify.Threshold{Count: 100, WindowMinutes: 10}, MinLevel: "error", TelegramButtons: true,
+		NotifyNew: true, NotifyRegression: false, NotifyResolved: true, NotifyRelease: true, NotifySpike: true, Threshold: &notify.Threshold{Count: 100, WindowMinutes: 10}, MinLevel: "error", TelegramButtons: true,
 		MuteRules:     []notify.MuteRule{{Field: notify.MuteCulprit, Pattern: "^vendor/"}},
 		TagFilters:    []notify.TagFilter{{Key: "customer", Value: "acme-*"}},
 		LastSuccessAt: &successAt, LastError: "telegram: HTTP 403: Forbidden", LastErrorAt: &errorAt, CreatedAt: successAt,
@@ -107,7 +107,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 
 	want := `{"channels":[{"id":3,"name":"Ops","kind":"telegram","target":"-100","has_secret":true,` +
 		`"proxy":"socks5://bot:xxxxx@proxy.example.com:1080","body_template":"","header_names":[],"settings":{},"enabled":true,` +
-		`"notify_new":true,"notify_regression":false,"notify_resolved":true,"notify_ignored":false,"notify_unresolved":false,"notify_release":true,"threshold":{"count":100,"window_minutes":10},"environments":[],"min_level":"error","telegram_buttons":true,` +
+		`"notify_new":true,"notify_regression":false,"notify_resolved":true,"notify_ignored":false,"notify_unresolved":false,"notify_release":true,"notify_spike":true,"threshold":{"count":100,"window_minutes":10},"environments":[],"min_level":"error","telegram_buttons":true,` +
 		`"mute_rules":[{"field":"culprit","pattern":"^vendor/"}],"tag_filters":[{"key":"customer","value":"acme-*"}],"all_projects":false,"projects":[],` +
 		`"last_success_at":"2026-10-15T09:00:00Z","last_error":"telegram: HTTP 403: Forbidden","last_error_at":"2026-10-15T10:00:00Z",` +
 		`"created_at":"2026-10-15T09:00:00Z"}]}`
@@ -432,6 +432,30 @@ func TestCreateNotificationChannelReadsMuteRulesTagFiltersAndEvents(t *testing.T
 		!reflect.DeepEqual(got.TagFilters, []notify.TagFilter{{Key: "customer", Value: "acme"}}) ||
 		got.NotifyResolved || !got.NotifyIgnored || got.NotifyUnresolved || !got.NotifyRelease {
 		t.Fatalf("service got %+v", got)
+	}
+}
+
+func TestCreateNotificationChannelReadsNotifySpike(t *testing.T) {
+	cases := map[string]struct {
+		field string
+		want  bool
+	}{
+		"omitted": {field: "", want: true},
+		"false":   {field: `,"notify_spike":false`, want: false},
+		"true":    {field: `,"notify_spike":true`, want: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			service := &stubNotificationService{}
+			handler, _ := newNotificationHandler(service)
+			body := strings.TrimSuffix(completeChannelBody, "}") + tc.field + "}"
+
+			handler.Create(httptest.NewRecorder(), notificationRequest(http.MethodPost, "/", body))
+
+			if service.created == nil || service.created.NotifySpike != tc.want {
+				t.Fatalf("service got %+v, want NotifySpike %v", service.created, tc.want)
+			}
+		})
 	}
 }
 

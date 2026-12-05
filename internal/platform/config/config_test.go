@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ramilS/faultline/internal/spike"
 )
 
 func TestLoadUsesDatabaseDefaults(t *testing.T) {
@@ -717,6 +719,43 @@ func TestLoadTelegram(t *testing.T) {
 			}
 			if err == nil && got.Telegram != testCase.want {
 				t.Fatalf("Telegram = %+v, want %+v", got.Telegram, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadSpikeProtection(t *testing.T) {
+	cases := map[string]struct {
+		env     map[string]string
+		want    spike.Settings
+		wantErr string
+	}{
+		"defaults": {want: spike.Settings{Enabled: true, Multiplier: 10, FloorPerHour: 1000}},
+		"configured": {
+			env:  map[string]string{"FAULTLINE_SPIKE_PROTECTION_ENABLED": "false", "FAULTLINE_SPIKE_PROTECTION_MULTIPLIER": "5", "FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR": "200"},
+			want: spike.Settings{Enabled: false, Multiplier: 5, FloorPerHour: 200},
+		},
+		"multiplier too low": {env: map[string]string{"FAULTLINE_SPIKE_PROTECTION_MULTIPLIER": "1"}, wantErr: "FAULTLINE_SPIKE_PROTECTION_MULTIPLIER must be between 2 and 1000"},
+		"floor zero":         {env: map[string]string{"FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR": "0"}, wantErr: "FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between 1 and 10000000"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			for key, value := range tc.env {
+				t.Setenv(key, value)
+			}
+			got, err := Load()
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.SpikeProtection != tc.want {
+				t.Fatalf("spike protection = %+v, want %+v", got.SpikeProtection, tc.want)
 			}
 		})
 	}

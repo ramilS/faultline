@@ -28,7 +28,7 @@ const (
 
 var rejections = []ingest.Rejection{
 	ingest.RejectionAuth, ingest.RejectionOrigin, ingest.RejectionSize, ingest.RejectionParse,
-	ingest.RejectionRateLimit, ingest.RejectionSpillFull, ingest.RejectionInternal,
+	ingest.RejectionRateLimit, ingest.RejectionSpike, ingest.RejectionSpillFull, ingest.RejectionInternal,
 }
 
 var deliveryOutcomes = []notify.DeliveryOutcome{notify.DeliverySent, notify.DeliveryRetried, notify.DeliveryAbandoned, notify.DeliveryMuted}

@@ -66,6 +66,8 @@ func headline(trigger Trigger) string {
 		return "Unresolved"
 	case TriggerRelease:
 		return "New release"
+	case TriggerSpike:
+		return "Event spike"
 	}
 	return "Issue"
 }
@@ -104,6 +106,9 @@ func TelegramText(n Notification) string {
 	if frequency := n.Frequency(); frequency != "" {
 		fmt.Fprintf(&text, "\n<b>Frequency:</b> %s", frequency)
 	}
+	for _, detail := range spikeDetails(n.Spike) {
+		fmt.Fprintf(&text, "\n<b>%s:</b> %s", detail.label, detail.value)
+	}
 	if culprit := n.ShownCulprit(); culprit != "" {
 		fmt.Fprintf(&text, "\n<b>Location:</b> <code>%s</code>", html.EscapeString(truncate(culprit, maxCulpritRunes)))
 	}
@@ -127,11 +132,18 @@ type webhookPayload struct {
 	DeliveryID  int64             `json:"delivery_id"`
 	SentAt      time.Time         `json:"sent_at"`
 	Project     webhookProject    `json:"project"`
-	Issue       webhookIssue      `json:"issue"`
+	Issue       *webhookIssue     `json:"issue"`
 	Environment string            `json:"environment"`
 	EventID     *string           `json:"event_id"`
 	Threshold   *webhookThreshold `json:"threshold"`
 	Release     *string           `json:"release"`
+	Spike       *webhookSpike     `json:"spike"`
+}
+
+type webhookSpike struct {
+	LimitPerHour    int64   `json:"limit_per_hour"`
+	BaselinePerHour *int64  `json:"baseline_per_hour"`
+	URL             *string `json:"url"`
 }
 
 type webhookThreshold struct {
@@ -160,24 +172,32 @@ func WebhookEvent(trigger Trigger) string {
 	if trigger == TriggerRelease {
 		return "release.new"
 	}
+	if trigger == TriggerSpike {
+		return "project.spike"
+	}
 	return "issue." + string(trigger)
 }
 
 // WebhookBody renders n as the JSON body of a webhook POST.
 func WebhookBody(n Notification, deliveryID int64, sentAt time.Time) ([]byte, error) {
 	payload := webhookPayload{
-		Event:      WebhookEvent(n.Trigger),
-		DeliveryID: deliveryID,
-		SentAt:     sentAt.UTC(),
-		Project:    webhookProject{Slug: n.ProjectSlug, Name: n.ProjectName},
-		Issue: webhookIssue{
-			ID: n.IssueID, Title: n.Title, Culprit: n.Culprit,
-			DisplayTitle: n.DisplayTitle, DisplayCulprit: n.DisplayCulprit, Level: n.Level,
-		},
+		Event:       WebhookEvent(n.Trigger),
+		DeliveryID:  deliveryID,
+		SentAt:      sentAt.UTC(),
+		Project:     webhookProject{Slug: n.ProjectSlug, Name: n.ProjectName},
 		Environment: n.Environment,
 	}
+	var link *string
 	if n.IssueURL != "" {
-		payload.Issue.URL = &n.IssueURL
+		link = &n.IssueURL
+	}
+	if n.Spike != nil {
+		payload.Spike = &webhookSpike{LimitPerHour: n.Spike.LimitPerHour, BaselinePerHour: n.Spike.BaselinePerHour, URL: link}
+	} else {
+		payload.Issue = &webhookIssue{
+			ID: n.IssueID, Title: n.Title, Culprit: n.Culprit,
+			DisplayTitle: n.DisplayTitle, DisplayCulprit: n.DisplayCulprit, Level: n.Level, URL: link,
+		}
 	}
 	if n.EventID != "" {
 		payload.EventID = &n.EventID
@@ -229,6 +249,8 @@ func triggerIcon(trigger Trigger) string {
 		return "↩️"
 	case TriggerRelease:
 		return "🚀"
+	case TriggerSpike:
+		return "🌊"
 	}
 	return "❔"
 }
