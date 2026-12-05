@@ -36,6 +36,8 @@ type ScopeResolver interface {
 	ScopeFor(context.Context, auth.User) (access.Scope, error)
 }
 
+const productName = "Faultline"
+
 type Options struct {
 	CookieSecure bool
 	ReportError  func(error)

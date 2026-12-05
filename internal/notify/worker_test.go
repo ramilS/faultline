@@ -40,14 +40,20 @@ func (q *fakeQueue) Abandon(_ context.Context, delivery PendingDelivery, message
 	return nil
 }
 
-type fakeTransport struct {
-	err  error
-	sent []Notification
+func (q *fakeQueue) Discard(_ context.Context, delivery PendingDelivery) error {
+	q.calls = append(q.calls, queueCall{op: "discard", id: delivery.ID})
+	return nil
 }
 
-func (f *fakeTransport) Send(_ context.Context, _ Destination, n Notification, _ int64) error {
+type fakeTransport struct {
+	reply Reply
+	err   error
+	sent  []Notification
+}
+
+func (f *fakeTransport) Send(_ context.Context, _ Destination, n Notification, _ int64) (Reply, error) {
 	f.sent = append(f.sent, n)
-	return f.err
+	return f.reply, f.err
 }
 
 var workerNow = time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
@@ -83,6 +89,27 @@ func TestWorkerCompletesADeliveredNotificationWithAnIssueLink(t *testing.T) {
 	}
 	if sent[0].IssueURL != "https://faultline.example/shop/issues/7?environment=production&event=e1" {
 		t.Fatalf("IssueURL = %q", sent[0].IssueURL)
+	}
+}
+
+func TestWorkerDiscardsAMutedDeliveryUnsent(t *testing.T) {
+	issue := Notification{Trigger: TriggerNew, ProjectSlug: "shop", IssueID: 7, Title: "ChunkLoadError: Loading chunk 3 failed"}
+	cases := map[string]struct {
+		rules []MuteRule
+		want  queueCall
+		sent  int
+	}{
+		"a matching rule discards it":  {[]MuteRule{{MuteExceptionType, "^ChunkLoadError$"}}, queueCall{op: "discard", id: 5}, 0},
+		"no matching rule delivers it": {[]MuteRule{{MuteExceptionType, "^TypeError$"}}, queueCall{op: "complete", id: 5}, 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			calls, sent, _ := runOnce(t, PendingDelivery{ID: 5, Attempts: 1, Notification: issue, MuteRules: tc.rules}, nil)
+
+			if len(calls) != 1 || calls[0] != tc.want || len(sent) != tc.sent {
+				t.Fatalf("queue calls = %+v, sent %d; want [%+v], sent %d", calls, len(sent), tc.want, tc.sent)
+			}
+		})
 	}
 }
 

@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 type memoryChannels struct {
@@ -15,6 +18,8 @@ type memoryChannels struct {
 	lastCreate  *ChannelInput
 	lastUpdate  *ChannelInput
 	createCalls int
+	projectMute []MuteRule
+	attempts    []Attempt
 }
 
 func newMemoryChannels(existing ...Channel) *memoryChannels {
@@ -47,6 +52,24 @@ func (m *memoryChannels) Update(_ context.Context, _, channelID int64, input Cha
 }
 
 func (m *memoryChannels) Delete(context.Context, int64, int64) error { return nil }
+
+func (m *memoryChannels) RecordAttempt(_ context.Context, attempt Attempt) error {
+	m.attempts = append(m.attempts, attempt)
+	return nil
+}
+
+func (m *memoryChannels) Attempts(context.Context, int64, int64) ([]Attempt, error) {
+	return m.attempts, nil
+}
+
+func (m *memoryChannels) ProjectMuteRules(context.Context, int64) ([]MuteRule, error) {
+	return m.projectMute, nil
+}
+
+func (m *memoryChannels) SetProjectMuteRules(_ context.Context, _ int64, rules []MuteRule) error {
+	m.projectMute = rules
+	return nil
+}
 
 func validTelegram() ChannelInput {
 	return ChannelInput{
@@ -82,6 +105,7 @@ func TestCreateRejectsInvalidInput(t *testing.T) {
 		"telegram no token":     {func(i *ChannelInput) { i.Secret = nil }, "bot token is required"},
 		"telegram bad token":    {func(i *ChannelInput) { i.Secret = new("not-a-token") }, "bot token must look like"},
 		"oversized secret":      {func(i *ChannelInput) { i.Secret = new(strings.Repeat("a", maxSecretLength+1)) }, "secret must be at most"},
+		"invalid mute pattern":  {func(i *ChannelInput) { i.MuteRules = []MuteRule{{MuteTitle, "("}} }, `mute pattern "(" is not`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -189,11 +213,13 @@ func TestSendTestUsesTheStoredDestination(t *testing.T) {
 type recordingTransport struct {
 	destination  Destination
 	notification Notification
+	reply        Reply
+	err          error
 }
 
-func (r *recordingTransport) Send(_ context.Context, destination Destination, n Notification, _ int64) error {
+func (r *recordingTransport) Send(_ context.Context, destination Destination, n Notification, _ int64) (Reply, error) {
 	r.destination, r.notification = destination, n
-	return nil
+	return r.reply, r.err
 }
 
 func TestCreateRefusesWebhookURLsThatPointInside(t *testing.T) {
@@ -206,7 +232,7 @@ func TestCreateRefusesWebhookURLsThatPointInside(t *testing.T) {
 		{"http://api.localhost/hook", true, "url must not point at this server"},
 		{"http://127.0.0.1/hook", true, "url must not point at a loopback"},
 		{"http://[::1]:9000/hook", true, "url must not point at a loopback"},
-		{"http://169.254.169.254/latest/meta-data/", true, "url must not point at a loopback"},
+		{"http://169.254.169.254/latest/meta-data/", true, "url must not point at a cloud metadata"},
 		{"http://10.0.0.5/hook", false, "url points at a private network address"},
 		{"http://192.168.1.10/hook", false, "url points at a private network address"},
 	}
@@ -214,7 +240,7 @@ func TestCreateRefusesWebhookURLsThatPointInside(t *testing.T) {
 		input := validWebhook()
 		input.Target = tc.target
 
-		_, err := NewService(newMemoryChannels(), nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input)
+		_, err := NewService(newMemoryChannels(), nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input)
 
 		invalid, ok := errors.AsType[*ValidationError](err)
 		if !ok || !strings.HasPrefix(invalid.Message, tc.message) {
@@ -235,8 +261,52 @@ func TestCreateAcceptsPrivateAddressesWhenAllowedAndAnyHostname(t *testing.T) {
 		input := validWebhook()
 		input.Target = tc.target
 
-		if _, err := NewService(newMemoryChannels(), nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input); err != nil {
+		if _, err := NewService(newMemoryChannels(), nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input); err != nil {
 			t.Errorf("Create(%s, allowPrivate=%v) = %v", tc.target, tc.allowPrivate, err)
+		}
+	}
+}
+
+func TestCreateFollowsAllowedNetworks(t *testing.T) {
+	networks, err := netguard.ParseNetworks("10.20.0.0/16, 127.0.0.1/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := netguard.Policy{Networks: networks}
+	cases := []struct {
+		target  string
+		proxy   string
+		message string
+	}{
+		{target: "http://10.20.3.4/hook"},
+		{target: "http://127.0.0.1:9000/hook"},
+		{target: "http://localhost:9000/hook"},
+		{proxy: "socks5://10.20.0.9:1080"},
+		{proxy: "socks5://127.0.0.1:1080"},
+		{target: "http://10.21.0.1/hook", message: "url points at a private network address"},
+		{target: "http://127.0.0.2/hook", message: "url must not point at a loopback"},
+		{proxy: "socks5://192.168.1.1:1080", message: "proxy points at a private network address"},
+		{target: "http://169.254.169.254/latest/meta-data/", message: "url must not point at a cloud metadata"},
+	}
+	for _, tc := range cases {
+		input := validWebhook()
+		input.Target = tc.target
+		if tc.proxy != "" {
+			input = validTelegram()
+			input.Proxy = new(tc.proxy)
+		}
+
+		_, err := NewService(newMemoryChannels(), nil, ServiceOptions{Network: policy}).Create(t.Context(), 1, input)
+
+		if tc.message == "" {
+			if err != nil {
+				t.Errorf("Create(%s%s) = %v", tc.target, tc.proxy, err)
+			}
+			continue
+		}
+		invalid, ok := errors.AsType[*ValidationError](err)
+		if !ok || !strings.HasPrefix(invalid.Message, tc.message) {
+			t.Errorf("Create(%s%s) = %v, want %q", tc.target, tc.proxy, err, tc.message)
 		}
 	}
 }
@@ -255,7 +325,7 @@ func TestCreateRejectsInvalidProxies(t *testing.T) {
 		{"socks5://proxy.example.com:1080?x=1", true, "proxy must be scheme://"},
 		{"socks5://localhost:1080", true, "proxy must not point at this server"},
 		{"socks5://127.0.0.1:1080", true, "proxy must not point at a loopback"},
-		{"http://169.254.169.254:80", true, "proxy must not point at a loopback"},
+		{"http://169.254.169.254:80", true, "proxy must not point at a cloud metadata"},
 		{"socks5://10.0.0.5:1080", false, "proxy points at a private network address"},
 		{"socks5://" + strings.Repeat("a", maxProxyLength) + ":1080", true, "proxy must be at most"},
 	}
@@ -264,7 +334,7 @@ func TestCreateRejectsInvalidProxies(t *testing.T) {
 		input.Proxy = new(tc.proxy)
 		repository := newMemoryChannels()
 
-		_, err := NewService(repository, nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input)
+		_, err := NewService(repository, nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input)
 
 		invalid, ok := errors.AsType[*ValidationError](err)
 		if !ok || !strings.HasPrefix(invalid.Message, tc.message) || repository.createCalls != 0 {
@@ -289,7 +359,7 @@ func TestCreateAcceptsEveryProxyScheme(t *testing.T) {
 		input := validTelegram()
 		input.Proxy = new("  " + tc.proxy + " ")
 
-		_, err := NewService(repository, nil, ServiceOptions{AllowPrivateNetworks: tc.allowPrivate}).Create(t.Context(), 1, input)
+		_, err := NewService(repository, nil, ServiceOptions{Network: netguard.Policy{AllowPrivate: tc.allowPrivate}}).Create(t.Context(), 1, input)
 
 		if err != nil {
 			t.Errorf("Create(proxy %s) = %v", tc.proxy, err)
@@ -374,5 +444,105 @@ func TestCreateAcceptsAThresholdOnlyChannelAtTheBounds(t *testing.T) {
 		if err != nil || repository.lastCreate.Threshold == nil || *repository.lastCreate.Threshold != threshold {
 			t.Fatalf("Create(%+v) = %v", threshold, err)
 		}
+	}
+}
+
+func TestSetProjectMuteRulesStoresNormalizedRules(t *testing.T) {
+	repository := newMemoryChannels()
+	service := NewService(repository, nil, ServiceOptions{})
+
+	saved, err := service.SetProjectMuteRules(t.Context(), 1, []MuteRule{{MuteCulprit, " ^vendor/ "}})
+
+	want := []MuteRule{{MuteCulprit, "^vendor/"}}
+	if err != nil || !reflect.DeepEqual(saved, want) || !reflect.DeepEqual(repository.projectMute, want) {
+		t.Fatalf("SetProjectMuteRules = %v, %v; stored %v", saved, err, repository.projectMute)
+	}
+	if _, err := service.SetProjectMuteRules(t.Context(), 1, []MuteRule{{"level", "x"}}); !errors.Is(err, ErrInvalidChannel) {
+		t.Fatalf("SetProjectMuteRules(unknown field) = %v, want ErrInvalidChannel", err)
+	}
+	if !reflect.DeepEqual(repository.projectMute, want) {
+		t.Fatalf("a rejected update replaced the stored rules with %v", repository.projectMute)
+	}
+}
+
+func TestCreateAcceptsAChannelForStatusChangesOrReleasesAlone(t *testing.T) {
+	for name, mutate := range map[string]func(*ChannelInput){
+		"resolved":   func(i *ChannelInput) { i.NotifyResolved = true },
+		"ignored":    func(i *ChannelInput) { i.NotifyIgnored = true },
+		"unresolved": func(i *ChannelInput) { i.NotifyUnresolved = true },
+		"release":    func(i *ChannelInput) { i.NotifyRelease = true },
+	} {
+		input := validWebhook()
+		input.NotifyNew, input.NotifyRegression = false, false
+		mutate(&input)
+
+		if _, err := NewService(newMemoryChannels(), nil, ServiceOptions{}).Create(t.Context(), 1, input); err != nil {
+			t.Errorf("%s only: Create = %v", name, err)
+		}
+	}
+}
+
+func TestChannelScope(t *testing.T) {
+	cases := map[string]struct {
+		projectID    int64
+		allProjects  bool
+		projects     []string
+		wantErr      string
+		wantProjects []string
+	}{
+		"a project channel serves only its project":            {1, false, nil, "", nil},
+		"a project channel cannot serve all projects":          {1, true, nil, "only an instance channel can serve other projects", nil},
+		"a project channel cannot list projects":               {1, false, []string{"shop"}, "only an instance channel can serve other projects", nil},
+		"an instance channel can serve all projects":           {InstanceScope, true, nil, "", nil},
+		"an instance channel lists trimmed, distinct projects": {InstanceScope, false, []string{" shop", "billing", "shop "}, "", []string{"shop", "billing"}},
+		"an instance channel must serve some project":          {InstanceScope, false, nil, "choose all projects or at least one project", nil},
+		"an instance channel cannot both list and take all":    {InstanceScope, true, []string{"shop"}, "choose either all projects or a list of projects", nil},
+		"an instance channel refuses a blank project":          {InstanceScope, false, []string{" "}, "project slugs must not be empty", nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			repository := newMemoryChannels()
+			input := validWebhook()
+			input.AllProjects = tc.allProjects
+			input.Projects = tc.projects
+
+			_, err := NewService(repository, nil, ServiceOptions{}).Create(t.Context(), tc.projectID, input)
+
+			if tc.wantErr != "" {
+				var invalid *ValidationError
+				if !errors.As(err, &invalid) || invalid.Message != tc.wantErr || repository.createCalls != 0 {
+					t.Fatalf("Create = %v, want %q and no write", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Create = %v", err)
+			}
+			if !slices.Equal(repository.lastCreate.Projects, tc.wantProjects) {
+				t.Fatalf("stored projects = %v, want %v", repository.lastCreate.Projects, tc.wantProjects)
+			}
+		})
+	}
+}
+
+func TestUpdateChecksTheChannelScope(t *testing.T) {
+	repository := newMemoryChannels(Channel{ID: 3, Kind: KindWebhook})
+
+	_, err := NewService(repository, nil, ServiceOptions{}).Update(t.Context(), InstanceScope, 3, validWebhook())
+
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) || invalid.Message != "choose all projects or at least one project" || repository.lastUpdate != nil {
+		t.Fatalf("Update = %v, want a scope error and no write", err)
+	}
+}
+
+func TestInstanceTestMessageLinksNowhere(t *testing.T) {
+	repository := newMemoryChannels(Channel{ID: 3, Kind: KindWebhook, Target: "https://hooks.example/x"})
+	transport := &recordingTransport{}
+
+	err := NewService(repository, transport, ServiceOptions{PublicURL: "https://faultline.example/"}).SendTest(t.Context(), InstanceScope, 3, ProjectRef{Name: "Faultline"})
+
+	if err != nil || transport.notification.IssueURL != "" || transport.notification.ProjectName != "Faultline" {
+		t.Fatalf("SendTest = %v, sent %+v", err, transport.notification)
 	}
 }

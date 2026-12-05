@@ -521,6 +521,20 @@ export interface NotificationThreshold {
   window_minutes: number;
 }
 
+export type NotificationMuteField = "title" | "culprit" | "exception_type";
+
+/** Silences notifications about issues whose field matches `pattern`, an RE2 regular expression searched anywhere in it. */
+export interface NotificationMuteRule {
+  field: NotificationMuteField;
+  pattern: string;
+}
+
+/** Accepts an event whose tag `key` has a value matching `value`, where `*` stands for any run of characters. */
+export interface NotificationTagFilter {
+  key: string;
+  value: string;
+}
+
 /**
  * A destination for a project's new-issue, regression and frequency alerts. The secret
  * (bot token, signing key, access token or API key) and webhook header values
@@ -544,12 +558,24 @@ export interface NotificationChannel {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** Someone resolved, ignored or reopened the issue, from the dashboard, MCP or a Telegram button. */
+  notify_resolved: boolean;
+  notify_ignored: boolean;
+  notify_unresolved: boolean;
+  /** The first event of a release new to the project. */
+  notify_release: boolean;
   threshold: NotificationThreshold | null;
   /** Empty means every environment. */
   environments: string[];
   min_level: NotificationLevel;
   /** Telegram only: Resolve and Ignore buttons under each message. */
   telegram_buttons: boolean;
+  mute_rules: NotificationMuteRule[];
+  /** Every filter must match the event that triggered the notification. */
+  tag_filters: NotificationTagFilter[];
+  /** Instance channels only: every project, or the slugs in `projects`. A project's own channel has false and []. */
+  all_projects: boolean;
+  projects: string[];
   last_success_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
@@ -573,11 +599,43 @@ export interface NotificationChannelInput {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** Omitted means off. */
+  notify_resolved?: boolean;
+  notify_ignored?: boolean;
+  notify_unresolved?: boolean;
+  notify_release?: boolean;
   /** null or omitted means no frequency alert. */
   threshold?: NotificationThreshold | null;
   environments: string[];
   min_level: NotificationLevel;
   telegram_buttons?: boolean;
+  /** Omitted means none. */
+  mute_rules?: NotificationMuteRule[];
+  /** Omitted means none. */
+  tag_filters?: NotificationTagFilter[];
+  /** Instance channels only: exactly one of all_projects and a non-empty projects list. */
+  all_projects?: boolean;
+  projects?: string[];
+}
+
+/** A project slug, or null for the instance-wide channels. */
+export type NotificationScope = string | null;
+
+export type NotificationAttemptOutcome = "sent" | "retried" | "abandoned" | "test_failed";
+
+/** One entry of a channel's delivery log. `response_body` is at most 2 KiB, with the channel's secrets blanked. */
+export interface NotificationAttempt {
+  id: number;
+  attempted_at: string;
+  /** The webhook event name: issue.new, …, release.new, or issue.test for a test message. */
+  event: string;
+  issue_id: number | null;
+  attempt: number;
+  /** null when no reply arrived. */
+  status_code: number | null;
+  response_body: string;
+  error: string | null;
+  outcome: NotificationAttemptOutcome;
 }
 
 export interface GroupingRule {
@@ -928,12 +986,18 @@ export interface FaultlineApi {
   getIssueFixPrompt(id: number, eventId: string | null): Promise<string>;
   updateGlobalScrubbing(input: GlobalScrubbing): Promise<GlobalScrubbing>;
   previewGlobalScrubbing(rules: ScrubRule[], sample: string): Promise<ScrubPreview>;
-  listNotificationChannels(slug: string): Promise<NotificationChannel[]>;
-  createNotificationChannel(slug: string, input: NotificationChannelInput): Promise<NotificationChannel>;
-  updateNotificationChannel(slug: string, channelId: number, input: NotificationChannelInput): Promise<NotificationChannel>;
-  deleteNotificationChannel(slug: string, channelId: number): Promise<void>;
+  /** A null slug addresses the instance-wide channels in this and the other channel calls. */
+  listNotificationChannels(slug: NotificationScope): Promise<NotificationChannel[]>;
+  createNotificationChannel(slug: NotificationScope, input: NotificationChannelInput): Promise<NotificationChannel>;
+  updateNotificationChannel(slug: NotificationScope, channelId: number, input: NotificationChannelInput): Promise<NotificationChannel>;
+  deleteNotificationChannel(slug: NotificationScope, channelId: number): Promise<void>;
   /** Sends a sample message now; rejects with the destination's own error when it refuses. */
-  testNotificationChannel(slug: string, channelId: number): Promise<void>;
+  testNotificationChannel(slug: NotificationScope, channelId: number): Promise<void>;
+  /** The channel's last 100 send attempts, newest first. */
+  listNotificationAttempts(slug: NotificationScope, channelId: number): Promise<NotificationAttempt[]>;
+  /** The rules that mute every channel of the project, instance-wide ones included. */
+  getNotificationMuteRules(slug: string): Promise<NotificationMuteRule[]>;
+  updateNotificationMuteRules(slug: string, rules: NotificationMuteRule[]): Promise<NotificationMuteRule[]>;
   listGroupingRules(slug: string): Promise<GroupingRule[]>;
   createGroupingRule(slug: string, input: CreateGroupingRuleInput): Promise<GroupingRule>;
   updateGroupingRule(slug: string, ruleId: number, input: UpdateGroupingRuleInput): Promise<GroupingRule>;
@@ -1287,6 +1351,20 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     testNotificationChannel: async (slug, channelId) => {
       await request<void>(fetchImpl, `${notificationChannelsPath(slug)}/${channelId}/test`, { method: "POST", expectNoContent: true });
     },
+    listNotificationAttempts: async (slug, channelId) => {
+      const body = await request<{ attempts: NotificationAttempt[] }>(fetchImpl, `${notificationChannelsPath(slug)}/${channelId}/deliveries`, {
+        method: "GET"
+      });
+      return body.attempts;
+    },
+    getNotificationMuteRules: async (slug) => {
+      const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "GET" });
+      return body.rules;
+    },
+    updateNotificationMuteRules: async (slug, rules) => {
+      const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "PUT", json: { rules } });
+      return body.rules;
+    },
     mergeIssue: async (id, targetId) => {
       return request<IssueDetail>(fetchImpl, `/api/v1/issues/${id}/merge`, { method: "POST", json: { target_id: targetId } });
     },
@@ -1491,7 +1569,14 @@ function inboundFiltersPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/inbound-filters`;
 }
 
-function notificationChannelsPath(slug: string): string {
+function notificationMuteRulesPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/notification-mute-rules`;
+}
+
+function notificationChannelsPath(slug: NotificationScope): string {
+  if (slug === null) {
+    return "/api/v1/notification-channels";
+  }
   return `/api/v1/projects/${encodeURIComponent(slug)}/notification-channels`;
 }
 

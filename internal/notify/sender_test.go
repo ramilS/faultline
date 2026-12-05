@@ -57,7 +57,7 @@ func telegramSender(server *httptest.Server) *Sender {
 func TestTelegramSendPostsSendMessageWithHTMLAndNoPreview(t *testing.T) {
 	server, captured := recordingServer(t, http.StatusOK, `{"ok":true,"result":{}}`, nil)
 
-	err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "-1001234567890", Secret: testBotToken}, sampleNotification, 1)
+	_, err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "-1001234567890", Secret: testBotToken}, sampleNotification, 1)
 
 	if err != nil {
 		t.Fatalf("Send = %v", err)
@@ -104,7 +104,7 @@ func TestTelegramSendClassifiesRejections(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server, _ := recordingServer(t, tc.status, tc.reply, nil)
 
-			err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "1", Secret: testBotToken}, sampleNotification, 1)
+			_, err := telegramSender(server).Send(t.Context(), Destination{Kind: KindTelegram, Target: "1", Secret: testBotToken}, sampleNotification, 1)
 
 			var failure *SendError
 			if !errors.As(err, &failure) {
@@ -127,7 +127,7 @@ func TestTelegramTransportErrorDoesNotLeakTheToken(t *testing.T) {
 	unreachable := "http://" + listener.Addr().String()
 	listener.Close()
 
-	err = NewSender(SenderOptions{TelegramAPI: unreachable}).Send(t.Context(), Destination{Kind: KindTelegram, Target: "1", Secret: testBotToken}, sampleNotification, 1)
+	_, err = NewSender(SenderOptions{TelegramAPI: unreachable}).Send(t.Context(), Destination{Kind: KindTelegram, Target: "1", Secret: testBotToken}, sampleNotification, 1)
 
 	var failure *SendError
 	if !errors.As(err, &failure) || failure.Permanent {
@@ -146,7 +146,7 @@ func TestWebhookSendSignsTheBodyWithTheTimestamp(t *testing.T) {
 	sentAt := time.Unix(1_760_000_000, 0)
 	sender := loopbackSender(SenderOptions{Now: func() time.Time { return sentAt }})
 
-	err := sender.Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL + "/hook", Secret: "s3cret"}, sampleNotification, 42)
+	_, err := sender.Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL + "/hook", Secret: "s3cret"}, sampleNotification, 42)
 
 	if err != nil {
 		t.Fatalf("Send = %v", err)
@@ -177,7 +177,7 @@ func TestWebhookSignatureMatchesAKnownVector(t *testing.T) {
 func TestWebhookSendWithoutSecretSendsNoSignature(t *testing.T) {
 	server, captured := recordingServer(t, http.StatusOK, "", nil)
 
-	if err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 1); err != nil {
+	if _, err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 1); err != nil {
 		t.Fatalf("Send = %v", err)
 	}
 	if captured.header.Get("X-Faultline-Signature") != "" || captured.header.Get("X-Faultline-Timestamp") != "" {
@@ -203,7 +203,7 @@ func TestWebhookSendClassifiesStatuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server, _ := recordingServer(t, tc.status, "", tc.header)
 
-			err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 1)
+			_, err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 1)
 
 			var failure *SendError
 			if !errors.As(err, &failure) {
@@ -220,7 +220,7 @@ func TestWebhookTransportErrorDoesNotQuoteTheURL(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := NewSender(SenderOptions{}).Send(ctx, Destination{Kind: KindWebhook, Target: "https://hooks.example/T000/secret-path"}, sampleNotification, 1)
+	_, err := NewSender(SenderOptions{}).Send(ctx, Destination{Kind: KindWebhook, Target: "https://hooks.example/T000/secret-path"}, sampleNotification, 1)
 
 	var failure *SendError
 	if !errors.As(err, &failure) || strings.Contains(failure.Message, "secret-path") {

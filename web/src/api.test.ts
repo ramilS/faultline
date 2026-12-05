@@ -966,6 +966,31 @@ test("testNotificationChannel surfaces the destination's refusal from a 502", as
   assert.equal(calls[0].init.method, "POST");
 });
 
+test("a null slug addresses the instance-wide channels", async () => {
+  const created = recordingFetch(jsonResponse(201, { ...notificationChannelInput, id: 3 }));
+  const tested = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(created.fetch).createNotificationChannel(null, { ...notificationChannelInput, all_projects: false, projects: ["web", "api"] });
+  await createApi(tested.fetch).testNotificationChannel(null, 3);
+
+  assert.equal(created.calls[0].url, "/api/v1/notification-channels");
+  assert.deepEqual(JSON.parse(created.calls[0].init.body as string).projects, ["web", "api"]);
+  assert.equal(tested.calls[0].url, "/api/v1/notification-channels/3/test");
+});
+
+test("updateNotificationMuteRules puts the rules and returns them as stored", async () => {
+  const stored = [{ field: "exception_type", pattern: "^ChunkLoadError$" }];
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { rules: stored }));
+  const api = createApi(fetch);
+
+  const rules = await api.updateNotificationMuteRules("web", [{ field: "exception_type", pattern: " ^ChunkLoadError$ " }]);
+
+  assert.equal(calls[0].url, "/api/v1/projects/web/notification-mute-rules");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { rules: [{ field: "exception_type", pattern: " ^ChunkLoadError$ " }] });
+  assert.deepEqual(rules, stored);
+});
+
 test("getIssueDigest reads the selected event's digest as text", async () => {
   const { fetch, calls } = recordingFetch(
     new Response("# Issue 5 · web\n", { status: 200, headers: { "Content-Type": "text/markdown; charset=utf-8" } }),

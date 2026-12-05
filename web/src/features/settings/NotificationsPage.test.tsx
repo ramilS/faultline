@@ -16,20 +16,28 @@ vi.mock("@/apiClient", () => ({
     createNotificationChannel: vi.fn(),
     updateNotificationChannel: vi.fn(),
     deleteNotificationChannel: vi.fn(),
-    testNotificationChannel: vi.fn()
+    testNotificationChannel: vi.fn(),
+    listNotificationAttempts: vi.fn(),
+    getNotificationMuteRules: vi.fn(),
+    updateNotificationMuteRules: vi.fn(),
+    listProjects: vi.fn()
   }
 }));
 
 import { ApiError, type NotificationChannel } from "@/api";
 import { api } from "@/apiClient";
 
-import { NotificationsPage } from "./NotificationsPage";
+import { InstanceNotificationsPage, NotificationsPage } from "./NotificationsPage";
 
 const listChannels = vi.mocked(api.listNotificationChannels);
 const createChannel = vi.mocked(api.createNotificationChannel);
 const updateChannel = vi.mocked(api.updateNotificationChannel);
 const deleteChannel = vi.mocked(api.deleteNotificationChannel);
 const testChannel = vi.mocked(api.testNotificationChannel);
+const listAttempts = vi.mocked(api.listNotificationAttempts);
+const getMuteRules = vi.mocked(api.getNotificationMuteRules);
+const updateMuteRules = vi.mocked(api.updateNotificationMuteRules);
+const listProjects = vi.mocked(api.listProjects);
 
 // Radix Select opens on pointerdown and probes pointer capture and scrolling
 // APIs that jsdom does not implement.
@@ -51,10 +59,18 @@ const telegram: NotificationChannel = {
   enabled: true,
   notify_new: true,
   notify_regression: true,
+  notify_resolved: false,
+  notify_ignored: false,
+  notify_unresolved: false,
+  notify_release: false,
   threshold: null,
   environments: ["production"],
   min_level: "error",
   telegram_buttons: false,
+  mute_rules: [],
+  tag_filters: [],
+  all_projects: false,
+  projects: [],
   last_success_at: "2026-10-15T08:00:00Z",
   last_error: "telegram: HTTP 403: Forbidden: bot was kicked from the group chat",
   last_error_at: "2026-10-15T09:00:00Z",
@@ -78,20 +94,80 @@ function chooseOption(comboboxName: string, option: string) {
 
 describe("NotificationsPage", () => {
   beforeEach(() => {
-    for (const mock of [listChannels, createChannel, updateChannel, deleteChannel, testChannel, toasts.success, toasts.error]) {
+    for (const mock of [listChannels, createChannel, updateChannel, deleteChannel, testChannel, listAttempts, getMuteRules, updateMuteRules, toasts.success, toasts.error]) {
       mock.mockReset();
     }
+    getMuteRules.mockResolvedValue([]);
   });
 
   it("lists channels with their filters and a failing delivery's reason", async () => {
-    listChannels.mockResolvedValue([telegram]);
+    listChannels.mockResolvedValue([telegram, { ...telegram, id: 4, name: "Acme only", last_error: null, last_error_at: null, tag_filters: [{ key: "customer", value: "acme" }] }]);
 
     renderPage();
 
     expect(await screen.findByText("Backend on-call")).toBeDefined();
     expect(screen.getByText("New issues and regressions · error and above · production")).toBeDefined();
+    expect(screen.getByText("New issues and regressions · error and above · production · customer=acme")).toBeDefined();
     expect(screen.getByText(/bot was kicked from the group chat/)).toBeDefined();
     expect(listChannels).toHaveBeenCalledWith("shop");
+  });
+
+  it("saves the project's mute rules and shows the server's refusal", async () => {
+    listChannels.mockResolvedValue([telegram]);
+    getMuteRules.mockResolvedValue([{ field: "culprit", pattern: "^vendor/" }]);
+    updateMuteRules.mockRejectedValueOnce(new ApiError(400, "mute pattern \"(\" is not a valid regular expression"));
+    updateMuteRules.mockResolvedValueOnce([{ field: "culprit", pattern: "^vendor/" }, { field: "title", pattern: "Timeout" }]);
+
+    renderPage();
+    expect(await screen.findByDisplayValue("^vendor/")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Add mute rule" }));
+    fireEvent.change(screen.getByLabelText("Mute rule 2 pattern"), { target: { value: "(" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save mute rules" }));
+
+    expect(await screen.findByText('mute pattern "(" is not a valid regular expression')).toBeDefined();
+    expect(updateMuteRules).toHaveBeenCalledWith("shop", [
+      { field: "culprit", pattern: "^vendor/" },
+      { field: "title", pattern: "(" }
+    ]);
+
+    fireEvent.change(screen.getByLabelText("Mute rule 2 pattern"), { target: { value: " Timeout " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save mute rules" }));
+
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Mute rules saved."));
+    expect(updateMuteRules).toHaveBeenLastCalledWith("shop", [
+      { field: "culprit", pattern: "^vendor/" },
+      { field: "title", pattern: "Timeout" }
+    ]);
+  });
+
+  it("shows a channel's deliveries in a dialog, with the reply on demand", async () => {
+    listChannels.mockResolvedValue([telegram]);
+    listAttempts.mockResolvedValue([
+      {
+        id: 9,
+        attempted_at: "2026-10-15T09:00:00Z",
+        event: "issue.new",
+        issue_id: 7,
+        attempt: 2,
+        status_code: 403,
+        response_body: '{"ok":false,"description":"Forbidden: bot was kicked"}',
+        error: "telegram: HTTP 403: Forbidden: bot was kicked",
+        outcome: "abandoned"
+      },
+      { id: 8, attempted_at: "2026-10-15T08:00:00Z", event: "issue.test", issue_id: null, attempt: 1, status_code: 200, response_body: "", error: null, outcome: "sent" }
+    ]);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Deliveries to Backend on-call" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Deliveries to Backend on-call" });
+    expect(await within(dialog).findByText("Gave up")).toBeDefined();
+    expect(within(dialog).getByText("HTTP 403")).toBeDefined();
+    expect(within(dialog).getByText("telegram: HTTP 403: Forbidden: bot was kicked")).toBeDefined();
+    expect(within(dialog).getByText("Delivered")).toBeDefined();
+    expect(within(dialog).getByText("issue.test")).toBeDefined();
+    expect(within(dialog).getAllByText("Response body")).toHaveLength(1);
+    expect(listAttempts).toHaveBeenCalledWith("shop", 3);
   });
 
   it("offers to add the first channel when there are none", async () => {
@@ -112,8 +188,16 @@ describe("NotificationsPage", () => {
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
     fireEvent.change(screen.getByLabelText("Environments"), { target: { value: "production, staging" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add tag filter" }));
+    fireEvent.change(screen.getByLabelText("Tag filter 1 key"), { target: { value: "customer" } });
+    fireEvent.change(screen.getByLabelText("Tag filter 1 value"), { target: { value: "acme-*" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Resolve and Ignore buttons under each message" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Resolved — someone resolved the issue" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "New release — the first event of a release" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add mute rule" }));
+    chooseOption("Mute rule 1 field", "Exception type");
+    fireEvent.change(screen.getByLabelText("Mute rule 1 pattern"), { target: { value: " ^ChunkLoadError$ " } });
     fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
 
     await waitFor(() =>
@@ -125,9 +209,15 @@ describe("NotificationsPage", () => {
         enabled: true,
         notify_new: true,
         notify_regression: false,
+        notify_resolved: true,
+        notify_ignored: false,
+        notify_unresolved: false,
+        notify_release: true,
         threshold: null,
         environments: ["production", "staging"],
         min_level: "error",
+        mute_rules: [{ field: "exception_type", pattern: "^ChunkLoadError$" }],
+        tag_filters: [{ key: "customer", value: "acme-*" }],
         telegram_buttons: true
       })
     );
@@ -296,5 +386,61 @@ describe("NotificationsPage", () => {
 
     await waitFor(() => expect(deleteChannel).toHaveBeenCalledWith("shop", 3));
     expect(await screen.findByText("No notification channels yet")).toBeDefined();
+  });
+});
+
+describe("InstanceNotificationsPage", () => {
+  const renderInstancePage = () =>
+    render(
+      <MemoryRouter>
+        <InstanceNotificationsPage />
+      </MemoryRouter>
+    );
+
+  beforeEach(() => {
+    for (const mock of [listChannels, createChannel, getMuteRules, listProjects]) {
+      mock.mockReset();
+    }
+    listProjects.mockResolvedValue([
+      { id: 1, slug: "shop", name: "Shop", platform: "javascript", source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: [], event_rate_limit_per_minute: null, created_at: "2026-10-01T08:00:00Z" },
+      { id: 2, slug: "billing", name: "Billing", platform: "go", source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: [], event_rate_limit_per_minute: null, created_at: "2026-10-01T08:00:00Z" }
+    ]);
+  });
+
+  it("lists the instance channels with the projects each serves, without project mute rules", async () => {
+    listChannels.mockResolvedValue([
+      { ...telegram, all_projects: true, last_error: null, last_error_at: null },
+      { ...telegram, id: 4, name: "Billing only", projects: ["billing"], last_error: null, last_error_at: null }
+    ]);
+
+    renderInstancePage();
+
+    expect(await screen.findByText("All projects · New issues and regressions · error and above · production")).toBeDefined();
+    expect(screen.getByText("billing · New issues and regressions · error and above · production")).toBeDefined();
+    expect(listChannels).toHaveBeenCalledWith(null);
+    expect(getMuteRules).not.toHaveBeenCalled();
+  });
+
+  it("creates a channel for chosen projects and asks for one when none is chosen", async () => {
+    listChannels.mockResolvedValue([]);
+    createChannel.mockResolvedValue(telegram);
+
+    renderInstancePage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Payments" } });
+    fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
+    fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "All projects, including ones created later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
+
+    expect(await screen.findByText("Choose at least one project, or all of them.")).toBeDefined();
+    expect(createChannel).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Billing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
+
+    await waitFor(() =>
+      expect(createChannel).toHaveBeenCalledWith(null, expect.objectContaining({ name: "Payments", all_projects: false, projects: ["billing"] }))
+    );
   });
 });

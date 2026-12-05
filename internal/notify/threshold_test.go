@@ -11,8 +11,8 @@ func TestThresholdProbes(t *testing.T) {
 	late := early.Add(time.Minute)
 	threshold := &Threshold{Count: 100, WindowMinutes: 10}
 	issue := IssueActivity{IssueID: 7, Level: "error", Recent: []RecentEvent{
-		{Environment: "production", EventID: "evt-production", ReceivedAt: early},
-		{Environment: "staging", EventID: "evt-staging", ReceivedAt: late},
+		{Environment: "production", EventID: "evt-production", ReceivedAt: early, Tags: map[string]string{"region": "eu"}},
+		{Environment: "staging", EventID: "evt-staging", ReceivedAt: late, Tags: map[string]string{"region": "us"}},
 	}}
 
 	cases := map[string]struct {
@@ -29,6 +29,13 @@ func TestThresholdProbes(t *testing.T) {
 		},
 		"a channel whose environments got no event in the batch is not probed": {
 			ChannelFilter{ID: 1, Threshold: threshold, MinLevel: "debug", Environments: []string{"development"}}, nil,
+		},
+		"a tag filter reports the newest event it accepts": {
+			ChannelFilter{ID: 1, Threshold: threshold, MinLevel: "debug", TagFilters: []TagFilter{{Key: "region", Value: "eu"}}},
+			[]ThresholdProbe{{ChannelID: 1, IssueID: 7, Threshold: *threshold, Environment: "production", EventID: "evt-production", WindowEnd: early}},
+		},
+		"a tag filter no event of the batch matches is not probed": {
+			ChannelFilter{ID: 1, Threshold: threshold, MinLevel: "debug", TagFilters: []TagFilter{{Key: "region", Value: "ap"}}}, nil,
 		},
 		"a channel without a threshold is not probed": {
 			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug"}, nil,

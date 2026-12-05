@@ -22,6 +22,9 @@ type EventRow struct {
 	RequestID   *string
 	Fingerprint string
 	Payload     json.RawMessage
+	// Tags are the SDK's tags, read by notification tag filters; they are not
+	// copied into the events table, whose payload already holds them.
+	Tags map[string]string
 }
 
 // SpanRow is a single span ready to be COPYed into the spans hypertable. It is

@@ -2,12 +2,14 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ramilS/faultline/internal/platform/netguard"
@@ -30,19 +32,29 @@ var (
 )
 
 // ChannelRepository persists channels. Every method is scoped by projectID,
-// so a channel id from another project behaves as not found.
+// so a channel id from another project behaves as not found; InstanceScope
+// addresses the instance-wide channels.
 type ChannelRepository interface {
 	List(ctx context.Context, projectID int64) ([]Channel, error)
 	// Get returns the channel with the destination it is sent to, secret
 	// included.
 	Get(ctx context.Context, projectID, channelID int64) (Channel, Destination, error)
 	// Create must enforce MaxChannelsPerProject atomically with the insert,
-	// returning ErrTooManyChannels.
+	// returning ErrTooManyChannels. An instance channel's Projects that name
+	// no project give ErrUnknownProject.
 	Create(ctx context.Context, projectID int64, input ChannelInput) (Channel, error)
 	// Update replaces every field but Kind; a nil Secret keeps the stored
 	// one.
 	Update(ctx context.Context, projectID, channelID int64, input ChannelInput) (Channel, error)
 	Delete(ctx context.Context, projectID, channelID int64) error
+	AttemptLog
+	// Attempts returns the channel's logged attempts, newest first, or
+	// ErrChannelNotFound.
+	Attempts(ctx context.Context, projectID, channelID int64) ([]Attempt, error)
+	// ProjectMuteRules returns the rules that apply to every channel of the
+	// project, or project.ErrNotFound.
+	ProjectMuteRules(ctx context.Context, projectID int64) ([]MuteRule, error)
+	SetProjectMuteRules(ctx context.Context, projectID int64, rules []MuteRule) error
 }
 
 // ProjectRef names the project a test message is sent for.
@@ -56,22 +68,22 @@ type ServiceOptions struct {
 	// PublicURL is the dashboard's external base URL, linked from the test
 	// message; empty means no link.
 	PublicURL string
-	// AllowPrivateNetworks must match the Sender's, so a webhook URL the
-	// sender would refuse is rejected when it is saved rather than on its
-	// first delivery.
-	AllowPrivateNetworks bool
+	// Network must match the Sender's, so a webhook URL the sender would
+	// refuse is rejected when it is saved rather than on its first delivery.
+	Network netguard.Policy
 }
 
 // Service validates and stores channels, and sends test messages.
 type Service struct {
-	repository   ChannelRepository
-	transport    Transport
-	publicURL    string
-	allowPrivate bool
+	repository ChannelRepository
+	transport  Transport
+	publicURL  string
+	network    netguard.Policy
+	now        func() time.Time
 }
 
 func NewService(repository ChannelRepository, transport Transport, options ServiceOptions) *Service {
-	return &Service{repository: repository, transport: transport, publicURL: options.PublicURL, allowPrivate: options.AllowPrivateNetworks}
+	return &Service{repository: repository, transport: transport, publicURL: options.PublicURL, network: options.Network, now: time.Now}
 }
 
 func (s *Service) List(ctx context.Context, projectID int64) ([]Channel, error) {
@@ -84,6 +96,9 @@ func (s *Service) List(ctx context.Context, projectID int64) ([]Channel, error) 
 
 func (s *Service) Create(ctx context.Context, projectID int64, input ChannelInput) (Channel, error) {
 	normalized, err := s.normalizeInput(input, nil)
+	if err == nil {
+		normalized, err = normalizeScope(projectID, normalized)
+	}
 	if err != nil {
 		return Channel{}, err
 	}
@@ -107,6 +122,9 @@ func (s *Service) Update(ctx context.Context, projectID, channelID int64, input 
 	}
 	input.Kind = existing.Kind
 	normalized, err := s.normalizeInput(input, &stored)
+	if err == nil {
+		normalized, err = normalizeScope(projectID, normalized)
+	}
 	if err != nil {
 		return Channel{}, err
 	}
@@ -117,6 +135,27 @@ func (s *Service) Update(ctx context.Context, projectID, channelID int64, input 
 	return updated, nil
 }
 
+func (s *Service) ProjectMuteRules(ctx context.Context, projectID int64) ([]MuteRule, error) {
+	rules, err := s.repository.ProjectMuteRules(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list project mute rules: %w", err)
+	}
+	return rules, nil
+}
+
+// SetProjectMuteRules replaces the project's mute rules, which silence every
+// channel of the project, and returns them as stored.
+func (s *Service) SetProjectMuteRules(ctx context.Context, projectID int64, rules []MuteRule) ([]MuteRule, error) {
+	normalized, err := NormalizeMuteRules(rules)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repository.SetProjectMuteRules(ctx, projectID, normalized); err != nil {
+		return nil, fmt.Errorf("set project mute rules: %w", err)
+	}
+	return normalized, nil
+}
+
 func (s *Service) Delete(ctx context.Context, projectID, channelID int64) error {
 	if err := s.repository.Delete(ctx, projectID, channelID); err != nil {
 		return fmt.Errorf("delete notification channel: %w", err)
@@ -124,9 +163,18 @@ func (s *Service) Delete(ctx context.Context, projectID, channelID int64) error 
 	return nil
 }
 
+// Attempts is the channel's delivery log, newest first.
+func (s *Service) Attempts(ctx context.Context, projectID, channelID int64) ([]Attempt, error) {
+	attempts, err := s.repository.Attempts(ctx, projectID, channelID)
+	if err != nil {
+		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
+	}
+	return attempts, nil
+}
+
 // SendTest sends a sample message to the channel right away, bypassing the
-// queue, so the dashboard can show whether the configuration works. A
-// delivery failure comes back as *SendError.
+// queue, so the dashboard can show whether the configuration works, and logs
+// it like a delivery. A delivery failure comes back as *SendError.
 func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, project ProjectRef) error {
 	_, destination, err := s.repository.Get(ctx, projectID, channelID)
 	if err != nil {
@@ -141,11 +189,20 @@ func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, proj
 		Level:        levelInfo,
 		IssueURL:     s.projectURL(project.Slug),
 	}
-	return s.transport.Send(ctx, destination, notification, 0)
+	reply, sendErr := s.transport.Send(ctx, destination, notification, 0)
+	outcome := AttemptSent
+	if sendErr != nil {
+		outcome = AttemptTestFailed
+	}
+	attempt := newAttempt(channelID, destination, notification, reply, sendErr, outcome, 1, s.now())
+	if err := s.repository.RecordAttempt(ctx, attempt); err != nil {
+		return errors.Join(sendErr, fmt.Errorf("log test notification: %w", err))
+	}
+	return sendErr
 }
 
 func (s *Service) projectURL(slug string) string {
-	if s.publicURL == "" {
+	if s.publicURL == "" || slug == "" {
 		return ""
 	}
 	return strings.TrimRight(s.publicURL, "/") + "/" + url.PathEscape(slug) + "/issues"
@@ -166,8 +223,8 @@ func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (Chann
 	if input.Name == "" || utf8.RuneCountInString(input.Name) > maxNameRunes {
 		return ChannelInput{}, invalid(fmt.Sprintf("name must be 1 to %d characters", maxNameRunes))
 	}
-	if !input.NotifyNew && !input.NotifyRegression && input.Threshold == nil {
-		return ChannelInput{}, invalid("choose at least one of new issues, regressions and a frequency threshold")
+	if !input.wantsAnything() {
+		return ChannelInput{}, invalid("choose at least one of new issues, regressions, a frequency threshold, status changes and new releases")
 	}
 	if err := validateThreshold(input.Threshold); err != nil {
 		return ChannelInput{}, err
@@ -180,6 +237,12 @@ func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (Chann
 		return ChannelInput{}, err
 	}
 	input.Environments = environments
+	if input.MuteRules, err = NormalizeMuteRules(input.MuteRules); err != nil {
+		return ChannelInput{}, err
+	}
+	if input.TagFilters, err = NormalizeTagFilters(input.TagFilters); err != nil {
+		return ChannelInput{}, err
+	}
 	if input.Secret != nil {
 		trimmed := strings.TrimSpace(*input.Secret)
 		input.Secret = &trimmed
@@ -196,11 +259,11 @@ func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (Chann
 	}
 	switch input.Kind {
 	case KindTelegram:
-		err = validateTelegram(input, stored == nil, s.allowPrivate)
+		err = validateTelegram(input, stored == nil, s.network)
 	case KindWebhook:
 		input, err = s.normalizeWebhook(input, stored)
 	case KindSlack, KindDiscord, KindTeams, KindGoogleChat:
-		err = validateChatWebhook(input, s.allowPrivate)
+		err = validateChatWebhook(input, s.network)
 	case KindNtfy:
 		err = s.validateNtfy(input, stored)
 	case KindGotify:
@@ -243,12 +306,12 @@ func refuseFieldsOfOtherKinds(input ChannelInput) error {
 	return nil
 }
 
-func validateTelegram(input ChannelInput, creating, allowPrivate bool) error {
+func validateTelegram(input ChannelInput, creating bool, network netguard.Policy) error {
 	if !telegramChatID.MatchString(input.Target) {
 		return invalid("chat id must be a number such as -1001234567890 or a @channel_username")
 	}
 	if input.Proxy != nil && *input.Proxy != "" {
-		if err := validateProxy(*input.Proxy, allowPrivate); err != nil {
+		if err := validateProxy(*input.Proxy, network); err != nil {
 			return err
 		}
 	}
@@ -267,7 +330,7 @@ func validateTelegram(input ChannelInput, creating, allowPrivate bool) error {
 // validateURL refuses, up front, a URL whose host is plainly an address the
 // sender's dial guard would refuse. It is early feedback only: a hostname is
 // checked against what it resolves to at send time, not here.
-func validateURL(field, raw string, allowPrivate bool) (*url.URL, error) {
+func validateURL(field, raw string, network netguard.Policy) (*url.URL, error) {
 	if len(raw) > maxTargetLength {
 		return nil, invalid(fmt.Sprintf("%s must be at most %d characters", field, maxTargetLength))
 	}
@@ -275,37 +338,73 @@ func validateURL(field, raw string, allowPrivate bool) (*url.URL, error) {
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return nil, invalid(field + " must be an absolute http or https URL")
 	}
-	if err := refuseInsideHost(field, parsed.Hostname(), allowPrivate); err != nil {
+	if err := refuseInsideHost(field, parsed.Hostname(), network); err != nil {
 		return nil, err
 	}
 	return parsed, nil
 }
 
-func validateChatWebhook(input ChannelInput, allowPrivate bool) error {
+func validateChatWebhook(input ChannelInput, network netguard.Policy) error {
 	if input.Secret != nil && *input.Secret != "" {
 		return invalid("this channel type takes no secret; the webhook URL is the credential")
 	}
-	_, err := validateURL("url", input.Target, allowPrivate)
+	_, err := validateURL("url", input.Target, network)
 	return err
 }
 
 // refuseInsideHost refuses, up front, a host that is plainly an address the
 // sender's dial guard would refuse. It is early feedback only: a hostname is
 // checked against what it resolves to at send time, not here.
-func refuseInsideHost(field, host string, allowPrivate bool) error {
+func refuseInsideHost(field, host string, network netguard.Policy) error {
 	host = strings.ToLower(host)
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return invalid(field + " must not point at this server (localhost)")
+		if network.Allows(netip.IPv6Loopback()) || network.Allows(netip.AddrFrom4([4]byte{127, 0, 0, 1})) {
+			return nil
+		}
+		return invalid(field + " must not point at this server (localhost) unless FAULTLINE_NOTIFY_ALLOWED_NETWORKS lists its loopback address")
 	}
 	address, parseErr := netip.ParseAddr(host)
 	isLiteralAddress := parseErr == nil
-	if !isLiteralAddress || netguard.AllowedAddress(address, allowPrivate) {
+	if !isLiteralAddress || network.Allows(address) {
 		return nil
 	}
-	if netguard.AllowedAddress(address, true) {
-		return invalid(field + " points at a private network address; set FAULTLINE_NOTIFY_ALLOW_PRIVATE=true on the server to allow it")
+	if (netguard.Policy{AllowPrivate: true}).Allows(address) {
+		return invalid(field + " points at a private network address; set FAULTLINE_NOTIFY_ALLOW_PRIVATE=true or list its network in FAULTLINE_NOTIFY_ALLOWED_NETWORKS on the server to allow it")
 	}
-	return invalid(field + " must not point at a loopback, link-local or multicast address")
+	if netguard.Listable(address) {
+		return invalid(field + " must not point at a loopback or link-local address unless FAULTLINE_NOTIFY_ALLOWED_NETWORKS on the server lists it")
+	}
+	return invalid(field + " must not point at a cloud metadata, multicast or unspecified address")
+}
+
+func normalizeScope(projectID int64, input ChannelInput) (ChannelInput, error) {
+	if projectID != InstanceScope {
+		if input.AllProjects || len(input.Projects) > 0 {
+			return ChannelInput{}, invalid("only an instance channel can serve other projects")
+		}
+		return input, nil
+	}
+	projects := make([]string, 0, len(input.Projects))
+	for _, slug := range input.Projects {
+		slug = strings.TrimSpace(slug)
+		if slug == "" {
+			return ChannelInput{}, invalid("project slugs must not be empty")
+		}
+		if !slices.Contains(projects, slug) {
+			projects = append(projects, slug)
+		}
+	}
+	if input.AllProjects && len(projects) > 0 {
+		return ChannelInput{}, invalid("choose either all projects or a list of projects")
+	}
+	if !input.AllProjects && len(projects) == 0 {
+		return ChannelInput{}, invalid("choose all projects or at least one project")
+	}
+	if len(projects) > MaxChannelProjects {
+		return ChannelInput{}, invalid(fmt.Sprintf("at most %d projects", MaxChannelProjects))
+	}
+	input.Projects = projects
+	return input, nil
 }
 
 func validateThreshold(threshold *Threshold) error {

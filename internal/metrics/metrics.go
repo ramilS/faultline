@@ -31,7 +31,7 @@ var rejections = []ingest.Rejection{
 	ingest.RejectionRateLimit, ingest.RejectionSpillFull, ingest.RejectionInternal,
 }
 
-var deliveryOutcomes = []notify.DeliveryOutcome{notify.DeliverySent, notify.DeliveryRetried, notify.DeliveryAbandoned}
+var deliveryOutcomes = []notify.DeliveryOutcome{notify.DeliverySent, notify.DeliveryRetried, notify.DeliveryAbandoned, notify.DeliveryMuted}
 
 // knownItemTypes are the Sentry envelope item types reported under their own
 // label; any other declared type is counted as "other", since the type string

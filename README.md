@@ -434,9 +434,50 @@ for a frequency alert, and a link to the issue. Text from the issue cannot menti
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
+An owner can also add channels for the whole instance under *Settings →
+Notifications*: each serves every project, including ones created later, or the
+projects it lists, with the same types, triggers and filters as a project's own
+channel. A project's mute rules apply to these channels too, and their messages
+name the issue's project. The instance has up to 20 such channels, and deleting a
+project drops it from their lists. Members never see them.
+
 Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.
+
+A channel can also be told when someone resolves, ignores or reopens an issue
+(from the dashboard, an MCP client or a Telegram button alike; setting the status
+an issue already has sends nothing), and when a project receives the first event
+of a new release. Each is chosen per channel, off by default. A status change
+respects the minimum level, and its environment and tag filters are judged on the
+issue's latest event, which the message links to. A new release ignores the
+minimum level; its filters are judged on the events of that release in the batch
+that brought its first one, and the message names the release and links to that
+event's issue. A release that exists before any event, as one a source map upload
+creates does, is announced on its first event; releases that existed before the
+upgrade are not announced. Telegram buttons under a resolve or ignore message
+offer *Unresolve*.
+
+A channel can also require tags: with `customer = acme-*` it is notified only
+when the event that triggered the notification has a `customer` tag starting
+with `acme-` (`*` stands for any text; with several filters, every one must
+match). Like the environment filter, it is judged on the events that created or
+reopened the issue, and the notification links to the first of them that
+matches both; the `environment` and `release` tags are the event's own. For a
+frequency alert it is judged on the event that reached the threshold, while the
+count still covers every event in the channel's environments.
+
+Mute rules silence notifications about matching issues. A rule names a field
+(the issue's title, its culprit, or its exception type, the part of the title
+before the first `: `, as in `TypeError` for `TypeError: x is undefined`) and a
+Go [RE2](https://github.com/google/re2/wiki/Syntax) pattern searched anywhere in
+it, case-sensitive unless it starts with `(?i)`. Rules on a channel mute that
+channel; rules under *Notifications → Mute rules* mute every channel of the
+project. A title or culprit rule matches the raw value or the one the dashboard
+shows. A muted delivery is dropped when it is due, without being sent and without
+changing the channel's last delivery; the rules in force then decide, so a rule
+added later also silences what is still queued. Test messages are never muted.
+Up to 20 rules per channel and per project, each up to 500 characters.
 
 A channel can also send a frequency alert: when an unresolved issue receives a
 set number of events (1 to 100,000) within a window of 1 to 1,440 minutes. Only
@@ -461,7 +502,8 @@ A Telegram channel can send through a proxy, for a server that cannot reach
 `api.telegram.org` itself. MTProto proxy links (`tg://proxy?...`) do not work:
 they carry Telegram's app protocol, not the HTTPS Bot API. The proxy address is
 checked like a webhook URL (see below), so a proxy on the same Docker network
-needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true`, and one on loopback is refused.
+needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` or its network in
+`FAULTLINE_NOTIFY_ALLOWED_NETWORKS`, and one on loopback needs its address there.
 The password is stored like the bot token and shown masked.
 
 Set `FAULTLINE_PUBLIC_URL` (for example `https://faultline.example.com`) to put a
@@ -473,7 +515,11 @@ that creates or reopens the issue, or stores the events that reach a threshold, 
 backoff (30s doubling to an hour, or longer if the destination's `Retry-After`
 asks for it) for up to 8 attempts. A rejection that retrying cannot fix, such as
 a bad token or a 404, is not retried. The latest failure is shown on the
-channel. Bot tokens, signing secrets, access tokens, API keys and webhook header
+channel, and *Deliveries* on a channel lists its last 100 send attempts, test
+messages included: when, which event, the HTTP status, the first 2 KiB of the
+reply and the error, and whether it was delivered, will be retried or was given
+up. A reply that echoes the request back has the channel's secret, URL, header
+values and proxy password blanked; each new attempt drops the oldest beyond 100. Bot tokens, signing secrets, access tokens, API keys and webhook header
 values are stored in the database in plain text and are never returned by the
 API: a channel only says whether a secret is set and names its headers. Changing
 a Gotify, ntfy or Zulip channel's URL needs the token entered again, and a
@@ -536,12 +582,15 @@ A webhook receives `POST` with a JSON body:
   "issue": { "id": 7, "title": "TypeError: x is undefined", "culprit": "app.js", "level": "error", "url": "https://faultline.example.com/shop/issues/7?environment=production&event=0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11" },
   "environment": "production",
   "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
-  "threshold": null
+  "threshold": null,
+  "release": null
 }
 ```
 
 `event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
-is back) or `issue.threshold`, also sent as the `X-Faultline-Event` header;
+is back), `issue.threshold`, `issue.resolved`, `issue.ignored`,
+`issue.unresolved` or `release.new`, also sent as the `X-Faultline-Event` header;
+`release` names the release of a `release.new` event and is `null` otherwise;
 `issue.url` is `null` without a public URL. An `issue.threshold` delivery
 carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
 its `event_id` is the newest event of the batch that reached it, and
@@ -563,8 +612,9 @@ and the connection headers cannot be set. A `Content-Type` header replaces
 and is checked when the channel is saved: it must render for a sample issue,
 and, while the body is sent as JSON, render valid JSON. It can read:
 
-- `.Event` (`issue.new`, …), `.Trigger` (`new`, `regression`, `escalation`,
-  `threshold`, `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
+- `.Event` (`issue.new`, …, `release.new`), `.Trigger` (`new`, `regression`,
+  `escalation`, `threshold`, `resolved`, `ignored`, `unresolved`, `release`,
+  `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
   (RFC 3339);
 - `.Project.Slug`, `.Project.Name`, `.Project.Emoji`;
 - `.Issue.ID`, `.Issue.Title`, `.Issue.Culprit`, `.Issue.Level`, `.Issue.URL`
@@ -572,6 +622,7 @@ and, while the body is sent as JSON, render valid JSON. It can read:
 - `.Environment`, `.EventID` (either may be empty);
 - `.Threshold.Count`, `.Threshold.WindowMinutes` (zero unless the event is
   `issue.threshold`);
+- `.Release` (empty unless the event is `release.new`);
 - `.Text`, the whole message as plain text, as ntfy shows it.
 
 `{{json .Issue.Title}}` writes a value as JSON, quotes included, so issue text
@@ -587,13 +638,27 @@ delivery. With a signing secret, the signature covers the rendered body.
 
 The request leaves from the Faultline server, which can reach what an outside
 caller cannot, so no channel URL (webhook, Slack, Discord, Teams, Google Chat,
-ntfy, Gotify or Zulip) is allowed to point inside. Loopback
-(`localhost`, `127.0.0.0/8`, `::1`), link-local (including the cloud metadata
-address `169.254.169.254`), multicast and unspecified addresses are always
-refused. Private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
-`fc00::/7`, `100.64.0.0/10`) are refused unless the server runs with
-`FAULTLINE_NOTIFY_ALLOW_PRIVATE=true`, which a receiver on the same network
-(n8n, Mattermost, an internal service by its container name) needs. The check
+ntfy, Gotify or Zulip) is allowed to point inside. The operator opens what a
+receiver needs with two settings:
+
+- `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` opens every private range
+  (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`,
+  `100.64.0.0/10`): a receiver on the same network, such as n8n, Mattermost or
+  an internal service by its container name.
+- `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` opens only the ranges it lists, as
+  comma-separated CIDR prefixes or single addresses, for example
+  `FAULTLINE_NOTIFY_ALLOWED_NETWORKS=172.20.0.0/16,10.8.0.12`. A prefix with host
+  bits set (`10.0.0.5/8`) is refused at startup.
+
+Loopback (`localhost`, `127.0.0.0/8`, `::1`) and link-local (`169.254.0.0/16`,
+`fe80::/10`) stay refused unless `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` lists a
+prefix inside them, such as `127.0.0.1/32` for a receiver on the same host when
+Faultline runs outside a container; a broad prefix such as `0.0.0.0/0` opens
+the private ranges but not these. Listing loopback lets every project owner's
+channel reach every service listening on the host, Faultline's own port
+included, so list a single address, and only when that is acceptable.
+The cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`,
+`100.100.100.200`), multicast and unspecified addresses are always refused. The check
 is made on the address a hostname resolves to when each request is sent, so a
 name that later re-resolves inside is caught too; a refused delivery is not
 retried, and the reason is shown on the channel. These requests ignore
@@ -698,7 +763,8 @@ access → Connected apps* or your account is deactivated.
 Clients identify themselves with a metadata document at an `https` URL or register
 at `/oauth/register`; only public clients with PKCE (`S256`) and redirects to
 `https` or a loopback address are accepted. Faultline fetches metadata documents
-from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` says. With
+from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` and
+`FAULTLINE_NOTIFY_ALLOWED_NETWORKS` say. With
 any other `FAULTLINE_PUBLIC_URL`, or none, OAuth is off, the server logs why at
 startup, and clients connect with a personal API token.
 
@@ -963,8 +1029,9 @@ published and the number of series is fixed:
   `faultline_spill_max_bytes` — the durable spill log's replay backlog, present
   only with `FAULTLINE_SPILL_ENABLED=true`. Ingest answers `429` once
   `faultline_spill_bytes` would pass the maximum.
-- `faultline_notification_deliveries_total{outcome}` — send attempts that were
-  `sent`, `retried` or `abandoned`, and `faultline_notification_deliveries_pending`
+- `faultline_notification_deliveries_total{outcome}` — deliveries that were
+  `sent`, `retried`, `abandoned`, or `muted` by a mute rule and dropped unsent,
+  and `faultline_notification_deliveries_pending`
   — the outbox size, read from the database on each scrape.
 - `faultline_db_pool_*` — the connection pool: connections in use, idle and in
   total against the limit, and how often and how long acquires waited.

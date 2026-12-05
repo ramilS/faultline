@@ -57,6 +57,9 @@ func TestAggregateFoldsItemsByFingerprint(t *testing.T) {
 	if len(batch.Events) != 3 {
 		t.Fatalf("events = %d, want 3", len(batch.Events))
 	}
+	if batch.Events[0].Tags["service"] != "billing" || batch.Events[2].Tags != nil {
+		t.Fatalf("event tags = %v, %v; want each event's own tags for notification filters", batch.Events[0].Tags, batch.Events[2].Tags)
+	}
 	if len(batch.Issues) != 2 {
 		t.Fatalf("issues = %d, want 2", len(batch.Issues))
 	}

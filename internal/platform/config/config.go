@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const (
@@ -148,18 +150,19 @@ type Config struct {
 	// PublicURL is the dashboard's external base URL, used to link to issues
 	// from notifications. Empty means notifications carry no link.
 	PublicURL string
-	// NotifyAllowPrivate lets notification webhooks and Telegram proxies reach
-	// private network addresses. Off by default: the server can reach what an
-	// outside caller cannot, so an owner-supplied URL must not open that by
-	// default.
-	NotifyAllowPrivate bool
-	OAuth              OAuthConfig
-	Database           DatabaseConfig
-	Durability         DurabilityConfig
-	Retention          RetentionConfig
-	SSO                SSOConfig
-	Metrics            MetricsConfig
-	Telegram           TelegramConfig
+	// NotifyNetwork is what notification webhooks and Telegram proxies may
+	// reach beyond public addresses (FAULTLINE_NOTIFY_ALLOW_PRIVATE,
+	// FAULTLINE_NOTIFY_ALLOWED_NETWORKS). Public only by default: the server
+	// can reach what an outside caller cannot, so an owner-supplied URL must
+	// not open that by default.
+	NotifyNetwork netguard.Policy
+	OAuth         OAuthConfig
+	Database      DatabaseConfig
+	Durability    DurabilityConfig
+	Retention     RetentionConfig
+	SSO           SSOConfig
+	Metrics       MetricsConfig
+	Telegram      TelegramConfig
 }
 
 // TelegramConfig is the instance bot: the bot Faultline users link their
@@ -286,7 +289,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	notifyAllowPrivate, err := boolValue("FAULTLINE_NOTIFY_ALLOW_PRIVATE", false)
+	notifyNetwork, err := loadNotifyNetwork()
 	if err != nil {
 		return Config{}, err
 	}
@@ -300,11 +303,11 @@ func Load() (Config, error) {
 	}
 
 	return Config{
-		Address:            address,
-		CookieSecure:       cookieSecure,
-		PublicURL:          publicURL,
-		NotifyAllowPrivate: notifyAllowPrivate,
-		OAuth:              oauthFor(publicURL),
+		Address:       address,
+		CookieSecure:  cookieSecure,
+		PublicURL:     publicURL,
+		NotifyNetwork: notifyNetwork,
+		OAuth:         oauthFor(publicURL),
 		Database: DatabaseConfig{
 			URL:                databaseURL,
 			MaxConns:           maxConns,
@@ -548,6 +551,18 @@ func requireSecureURL(name, value string) error {
 		return nil
 	}
 	return fmt.Errorf("%s must use https (http is permitted only for localhost)", name)
+}
+
+func loadNotifyNetwork() (netguard.Policy, error) {
+	allowPrivate, err := boolValue("FAULTLINE_NOTIFY_ALLOW_PRIVATE", false)
+	if err != nil {
+		return netguard.Policy{}, err
+	}
+	networks, err := netguard.ParseNetworks(os.Getenv("FAULTLINE_NOTIFY_ALLOWED_NETWORKS"))
+	if err != nil {
+		return netguard.Policy{}, fmt.Errorf("FAULTLINE_NOTIFY_ALLOWED_NETWORKS: %w", err)
+	}
+	return netguard.Policy{AllowPrivate: allowPrivate, Networks: networks}, nil
 }
 
 func boolValue(name string, fallback bool) (bool, error) {

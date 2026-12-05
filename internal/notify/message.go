@@ -58,6 +58,14 @@ func headline(trigger Trigger) string {
 		return "Test notification"
 	case TriggerAssigned:
 		return "Assigned to you"
+	case TriggerResolved:
+		return "Resolved"
+	case TriggerIgnored:
+		return "Ignored"
+	case TriggerUnresolved:
+		return "Unresolved"
+	case TriggerRelease:
+		return "New release"
 	}
 	return "Issue"
 }
@@ -90,6 +98,9 @@ func TelegramText(n Notification) string {
 	}
 	fmt.Fprintf(&text, "<b>%s %s</b>\n<b>%s %s</b>\n\n", triggerIcon(n.Trigger), headline(n.Trigger), html.EscapeString(emoji), html.EscapeString(n.ProjectName))
 	fmt.Fprintf(&text, "<blockquote>%s</blockquote>\n", html.EscapeString(truncate(n.ShownTitle(), maxTitleRunes)))
+	if n.Release != "" {
+		fmt.Fprintf(&text, "\n<b>Release:</b> <code>%s</code>", html.EscapeString(n.Release))
+	}
 	if frequency := n.Frequency(); frequency != "" {
 		fmt.Fprintf(&text, "\n<b>Frequency:</b> %s", frequency)
 	}
@@ -120,6 +131,7 @@ type webhookPayload struct {
 	Environment string            `json:"environment"`
 	EventID     *string           `json:"event_id"`
 	Threshold   *webhookThreshold `json:"threshold"`
+	Release     *string           `json:"release"`
 }
 
 type webhookThreshold struct {
@@ -145,6 +157,9 @@ type webhookIssue struct {
 // WebhookEvent is the event name a webhook receives for trigger, also sent
 // as the X-Faultline-Event header.
 func WebhookEvent(trigger Trigger) string {
+	if trigger == TriggerRelease {
+		return "release.new"
+	}
 	return "issue." + string(trigger)
 }
 
@@ -169,6 +184,9 @@ func WebhookBody(n Notification, deliveryID int64, sentAt time.Time) ([]byte, er
 	}
 	if n.Threshold != nil {
 		payload.Threshold = &webhookThreshold{Count: n.Threshold.Count, WindowMinutes: n.Threshold.WindowMinutes}
+	}
+	if n.Release != "" {
+		payload.Release = &n.Release
 	}
 	return json.Marshal(payload)
 }
@@ -203,6 +221,14 @@ func triggerIcon(trigger Trigger) string {
 		return "🧪"
 	case TriggerAssigned:
 		return "👤"
+	case TriggerResolved:
+		return "✅"
+	case TriggerIgnored:
+		return "🔕"
+	case TriggerUnresolved:
+		return "↩️"
+	case TriggerRelease:
+		return "🚀"
 	}
 	return "❔"
 }

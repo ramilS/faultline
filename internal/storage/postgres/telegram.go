@@ -363,6 +363,10 @@ func (queue *telegramDirectQueue) Abandon(ctx context.Context, message notify.Pe
 	return queue.exec(ctx, "abandon telegram personal message", `DELETE FROM telegram_direct_messages WHERE id = $1`, message.ID)
 }
 
+func (queue *telegramDirectQueue) Discard(ctx context.Context, message notify.PendingDelivery) error {
+	return queue.exec(ctx, "discard telegram personal message", `DELETE FROM telegram_direct_messages WHERE id = $1`, message.ID)
+}
+
 func (queue *telegramDirectQueue) exec(ctx context.Context, operation, sql string, arguments ...any) error {
 	if _, err := queue.pool.Exec(ctx, sql, arguments...); err != nil {
 		return fmt.Errorf("%s: %w", operation, err)

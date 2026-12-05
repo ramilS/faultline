@@ -33,7 +33,10 @@ type TemplateData struct {
 	// Threshold is the rule an issue.threshold event crossed; zero for
 	// every other event.
 	Threshold TemplateThreshold
-	Text      string
+	// Release is the new release a release.new event announces; empty for
+	// every other event.
+	Release string
+	Text    string
 }
 
 type TemplateThreshold struct {
@@ -89,6 +92,7 @@ func newTemplateData(n Notification, deliveryID int64, sentAt time.Time) Templat
 		Environment: n.Environment,
 		EventID:     n.EventID,
 		Threshold:   templateThreshold(n.Threshold),
+		Release:     n.Release,
 		Text:        PlainText(n),
 	}
 }

@@ -22,7 +22,7 @@ import { GlobalDataScrubbingPage } from "@/features/settings/GlobalDataScrubbing
 import { InboundFiltersPage } from "@/features/settings/InboundFiltersPage";
 import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
 import { KeysPage } from "@/features/settings/KeysPage";
-import { NotificationsPage } from "@/features/settings/NotificationsPage";
+import { InstanceNotificationsPage, NotificationsPage } from "@/features/settings/NotificationsPage";
 import { FixPromptPage } from "@/features/settings/FixPromptPage";
 import { ProjectGeneralPage } from "@/features/settings/ProjectGeneralPage";
 import { ProjectSettingsLayout } from "@/features/settings/ProjectSettingsLayout";
@@ -78,6 +78,14 @@ export function AppRouter() {
             element={
               <RequireOwner subject="data scrubbing">
                 <GlobalDataScrubbingPage />
+              </RequireOwner>
+            }
+          />
+          <Route
+            path="/settings/notifications"
+            element={
+              <RequireOwner subject="notifications">
+                <InstanceNotificationsPage />
               </RequireOwner>
             }
           />

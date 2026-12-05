@@ -9,12 +9,14 @@ type RecentEvent struct {
 	Environment string
 	EventID     string
 	ReceivedAt  time.Time
+	// Tags are EventTags, for the channel's tag filter.
+	Tags map[string]string
 }
 
 type IssueActivity struct {
 	IssueID int64
 	Level   string
-	// Recent holds the batch's newest event per environment, oldest first.
+	// Recent holds the batch's events on the issue, oldest first.
 	Recent []RecentEvent
 }
 
@@ -34,6 +36,9 @@ type ThresholdProbe struct {
 
 // ThresholdProbes skips a channel whose environments got none of the batch's
 // events for the issue: the batch cannot have moved that channel's count.
+// The tag filter is judged on the event that would report the alert, the
+// newest one the channel accepts; the count itself covers every event in the
+// channel's environments.
 func ThresholdProbes(channels []ChannelFilter, activity []IssueActivity) []ThresholdProbe {
 	var probes []ThresholdProbe
 	for _, issue := range activity {
@@ -41,7 +46,7 @@ func ThresholdProbes(channels []ChannelFilter, activity []IssueActivity) []Thres
 			if channel.Threshold == nil || !levelAtLeast(issue.Level, channel.MinLevel) {
 				continue
 			}
-			event, ok := newestAccepted(channel.Environments, issue.Recent)
+			event, ok := newestAccepted(channel, issue.Recent)
 			if !ok {
 				continue
 			}
@@ -59,9 +64,9 @@ func ThresholdProbes(channels []ChannelFilter, activity []IssueActivity) []Thres
 	return probes
 }
 
-func newestAccepted(accepted []string, recent []RecentEvent) (RecentEvent, bool) {
+func newestAccepted(channel ChannelFilter, recent []RecentEvent) (RecentEvent, bool) {
 	for _, event := range slices.Backward(recent) {
-		if len(accepted) == 0 || slices.Contains(accepted, event.Environment) {
+		if channel.accepts(event.Environment, event.Tags) {
 			return event, true
 		}
 	}

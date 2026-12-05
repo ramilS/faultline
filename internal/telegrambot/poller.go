@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const (
@@ -31,9 +32,9 @@ type PollerOptions struct {
 	// token means no instance bot.
 	InstanceToken string
 	InstanceProxy string
-	// AllowPrivateNetworks must match the notification sender's, so a proxy
-	// is reachable here exactly when it is for sending.
-	AllowPrivateNetworks bool
+	// Network must match the notification sender's, so a proxy is
+	// reachable here exactly when it is for sending.
+	Network netguard.Policy
 	// APIBase overrides https://api.telegram.org and Client every Bot API
 	// client, for tests.
 	APIBase      string
@@ -230,7 +231,7 @@ func (p *Poller) api(bot Bot, timeout time.Duration) (*botAPI, error) {
 	client := p.options.Client
 	if client == nil {
 		var err error
-		client, err = notify.TelegramClient(bot.Proxy, p.options.AllowPrivateNetworks, timeout)
+		client, err = notify.TelegramClient(bot.Proxy, p.options.Network, timeout)
 		if err != nil {
 			return nil, fmt.Errorf("bot %d proxy: %w", bot.ID, err)
 		}

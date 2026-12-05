@@ -3,8 +3,11 @@ import type {
   NotificationChannelInput,
   NotificationChannelKind,
   NotificationLevel,
+  NotificationMuteRule,
+  NotificationTagFilter,
   NotificationThreshold
 } from "../../api.ts";
+import { toMuteRules } from "./muteRuleModel.ts";
 
 export const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ["debug", "info", "warning", "error", "fatal"];
 
@@ -109,7 +112,7 @@ export interface HeaderRow {
 }
 
 export const TEMPLATE_VARIABLES =
-  ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Threshold.Count .Threshold.WindowMinutes .Text";
+  ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Threshold.Count .Threshold.WindowMinutes .Release .Text";
 
 export interface ChannelFormValues {
   name: string;
@@ -125,6 +128,10 @@ export interface ChannelFormValues {
   enabled: boolean;
   notifyNew: boolean;
   notifyRegression: boolean;
+  notifyResolved: boolean;
+  notifyIgnored: boolean;
+  notifyUnresolved: boolean;
+  notifyRelease: boolean;
   notifyThreshold: boolean;
   /** Kept as typed so a half-edited number is not reset; parsed on submit. */
   thresholdCount: string;
@@ -140,6 +147,13 @@ export interface ChannelFormValues {
   botEmail: string;
   stream: string;
   topic: string;
+  /** Rows left blank are dropped on submit. */
+  muteRules: NotificationMuteRule[];
+  /** Rows left blank are dropped on submit. */
+  tagFilters: NotificationTagFilter[];
+  /** Instance channels only. */
+  allProjects: boolean;
+  projects: string[];
 }
 
 export interface ChannelFormErrors {
@@ -151,6 +165,8 @@ export interface ChannelFormErrors {
   threshold: string | null;
   headers: string | null;
   zulip: string | null;
+  tagFilters: string | null;
+  projects: string | null;
 }
 
 export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
@@ -161,7 +177,9 @@ export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
   triggers: null,
   threshold: null,
   headers: null,
-  zulip: null
+  zulip: null,
+  tagFilters: null,
+  projects: null
 };
 
 const PROXY_URL = /^(https?|socks5h?):\/\/[^/\s?#]+\/?$/i;
@@ -181,6 +199,10 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       enabled: true,
       notifyNew: true,
       notifyRegression: true,
+      notifyResolved: false,
+      notifyIgnored: false,
+      notifyUnresolved: false,
+      notifyRelease: false,
       notifyThreshold: false,
       thresholdCount: DEFAULT_THRESHOLD.count.toString(),
       thresholdWindowMinutes: DEFAULT_THRESHOLD.window_minutes.toString(),
@@ -190,7 +212,11 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       headers: [],
       botEmail: "",
       stream: "",
-      topic: "Faultline"
+      topic: "Faultline",
+      muteRules: [],
+      tagFilters: [],
+      allProjects: true,
+      projects: []
     };
   }
   return {
@@ -204,6 +230,10 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     enabled: channel.enabled,
     notifyNew: channel.notify_new,
     notifyRegression: channel.notify_regression,
+    notifyResolved: channel.notify_resolved,
+    notifyIgnored: channel.notify_ignored,
+    notifyUnresolved: channel.notify_unresolved,
+    notifyRelease: channel.notify_release,
     notifyThreshold: channel.threshold !== null,
     thresholdCount: (channel.threshold ?? DEFAULT_THRESHOLD).count.toString(),
     thresholdWindowMinutes: (channel.threshold ?? DEFAULT_THRESHOLD).window_minutes.toString(),
@@ -213,7 +243,11 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     headers: channel.header_names.map((name) => ({ name, value: "", stored: true })),
     botEmail: channel.settings.bot_email ?? "",
     stream: channel.settings.stream ?? "",
-    topic: channel.settings.topic ?? ""
+    topic: channel.settings.topic ?? "",
+    muteRules: channel.mute_rules,
+    tagFilters: channel.tag_filters,
+    allProjects: channel.all_projects,
+    projects: channel.projects
   };
 }
 
@@ -233,13 +267,22 @@ export function parseEnvironments(text: string): string[] {
  * everything again and its message is shown as-is, so these checks only need
  * to cover the common slips, not every rule.
  */
-export function channelFormErrors(values: ChannelFormValues, isEditing: boolean): ChannelFormErrors {
+export function channelFormErrors(values: ChannelFormValues, isEditing: boolean, instance = false): ChannelFormErrors {
   const errors: ChannelFormErrors = { ...NO_CHANNEL_FORM_ERRORS };
   if (values.name.trim() === "") {
     errors.name = "Give the channel a name.";
   }
-  if (!values.notifyNew && !values.notifyRegression && !values.notifyThreshold) {
-    errors.triggers = "Choose at least one of new issues, regressions and frequency.";
+  const triggers = [
+    values.notifyNew,
+    values.notifyRegression,
+    values.notifyThreshold,
+    values.notifyResolved,
+    values.notifyIgnored,
+    values.notifyUnresolved,
+    values.notifyRelease
+  ];
+  if (!triggers.includes(true)) {
+    errors.triggers = "Choose at least one thing to notify about.";
   }
   if (values.notifyThreshold) {
     errors.threshold = thresholdError(values);
@@ -268,6 +311,10 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean)
   }
   if (values.kind === "zulip") {
     errors.zulip = zulipError(values);
+  }
+  errors.tagFilters = tagFiltersError(values.tagFilters);
+  if (instance && !values.allProjects && values.projects.length === 0) {
+    errors.projects = "Choose at least one project, or all of them.";
   }
   return errors;
 }
@@ -305,6 +352,15 @@ function headerRowsError(rows: readonly HeaderRow[]): string | null {
   return null;
 }
 
+function tagFiltersError(rows: readonly NotificationTagFilter[]): string | null {
+  const halfFilled = rows.some((row) => (row.key.trim() === "") !== (row.value.trim() === ""));
+  return halfFilled ? "Give every tag filter both a key and a value." : null;
+}
+
+export function toTagFilters(rows: readonly NotificationTagFilter[]): NotificationTagFilter[] {
+  return rows.map((row) => ({ key: row.key.trim(), value: row.value.trim() })).filter((row) => row.key !== "" && row.value !== "");
+}
+
 function zulipError(values: ChannelFormValues): string | null {
   if (!values.botEmail.includes("@")) {
     return "Enter the bot's email address.";
@@ -323,7 +379,7 @@ export function hasChannelFormError(errors: ChannelFormErrors): boolean {
  * Leaves `secret` and `proxy` out when blank, so on edit the server keeps the
  * stored ones, and sends a stored header left blank as null for the same reason.
  */
-export function toChannelInput(values: ChannelFormValues, isEditing: boolean): NotificationChannelInput {
+export function toChannelInput(values: ChannelFormValues, isEditing: boolean, instance = false): NotificationChannelInput {
   const input: NotificationChannelInput = {
     name: values.name.trim(),
     kind: values.kind,
@@ -331,12 +387,22 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     enabled: values.enabled,
     notify_new: values.notifyNew,
     notify_regression: values.notifyRegression,
+    notify_resolved: values.notifyResolved,
+    notify_ignored: values.notifyIgnored,
+    notify_unresolved: values.notifyUnresolved,
+    notify_release: values.notifyRelease,
     threshold: values.notifyThreshold
       ? { count: Number(values.thresholdCount.trim()), window_minutes: Number(values.thresholdWindowMinutes.trim()) }
       : null,
     environments: parseEnvironments(values.environments),
-    min_level: values.minLevel
+    min_level: values.minLevel,
+    mute_rules: toMuteRules(values.muteRules),
+    tag_filters: toTagFilters(values.tagFilters)
   };
+  if (instance) {
+    input.all_projects = values.allProjects;
+    input.projects = values.allProjects ? [] : values.projects;
+  }
   const secret = values.secret.trim();
   if (CHANNEL_KINDS[values.kind].secret !== null && (secret !== "" || !isEditing)) {
     input.secret = secret;
@@ -378,10 +444,22 @@ export function describeTriggers(channel: NotificationChannel): string {
   const triggers = [
     channel.notify_new ? "new issues" : null,
     channel.notify_regression ? "regressions" : null,
-    channel.threshold !== null ? describeThreshold(channel.threshold) : null
+    channel.threshold !== null ? describeThreshold(channel.threshold) : null,
+    channel.notify_resolved ? "resolves" : null,
+    channel.notify_ignored ? "ignores" : null,
+    channel.notify_unresolved ? "reopens" : null,
+    channel.notify_release ? "new releases" : null
   ].filter((trigger) => trigger !== null);
   const text = triggers.length > 1 ? `${triggers.slice(0, -1).join(", ")} and ${triggers.at(-1)}` : (triggers[0] ?? "");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+/** "All projects", the listed slugs, or null for a project's own channel. */
+export function describeProjects(channel: NotificationChannel): string | null {
+  if (channel.all_projects) {
+    return "All projects";
+  }
+  return channel.projects.length > 0 ? channel.projects.join(", ") : null;
 }
 
 export type ChannelHealth =
