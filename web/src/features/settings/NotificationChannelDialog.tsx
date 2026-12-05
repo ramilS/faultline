@@ -22,7 +22,7 @@ export function NotificationChannelDialog({ slug, open, channel, onClose, onSave
       }}
     >
       {open && (
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{channel === null ? "New notification channel" : "Edit notification channel"}</DialogTitle>
             <DialogDescription>

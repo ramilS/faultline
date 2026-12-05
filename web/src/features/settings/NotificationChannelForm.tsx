@@ -81,8 +81,8 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
   const storedProxy = isEditing ? channel.proxy : null;
 
   return (
-    <form onSubmit={submit} noValidate>
-      <div className="space-y-4 py-4">
+    <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
+      <div className="-mx-6 min-h-0 space-y-4 overflow-y-auto px-6 py-4">
         {submitError !== null && (
           <p role="alert" className="text-destructive text-sm">
             {submitError}
