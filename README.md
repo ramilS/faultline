@@ -51,6 +51,8 @@ into the binary; there is no separate service, queue, or worker to run.
 - **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
   accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
 - **Explicit operations** — no implicit migrations, no implicit accounts.
+- **Prometheus metrics** — ingest, spill, notification and pool metrics on a
+  separate, opt-in listener (see [Metrics](#metrics)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/issue-detail-dark.png">
@@ -513,6 +515,61 @@ knowing before you conclude SSO is broken.
 > against a locally signed token, with real signatures and real discovery — but
 > a test IdP cannot reproduce a provider-specific quirk. That gap is known and
 > accepted; the manual sign-in is what closes it.
+
+## Metrics
+
+Faultline can serve Prometheus metrics at `GET /metrics`. It is off by default
+and never served on the public listener: set `FAULTLINE_METRICS_ADDR` to a
+second address, and only that listener answers `/metrics`.
+
+```sh
+FAULTLINE_METRICS_ADDR=:9090
+FAULTLINE_METRICS_TOKEN=$(openssl rand -hex 24)   # optional, 16 characters minimum
+```
+
+With a token set, a scrape must send `Authorization: Bearer <token>`; anything
+else gets `401`. Without one, whoever can reach the address can read the
+metrics, so leave the token empty only when the address is reachable by your
+scraper alone. Compose passes both variables through but does not publish the
+port: a Prometheus on the same Docker network scrapes `faultline:9090`.
+
+```yaml
+scrape_configs:
+  - job_name: faultline
+    static_configs:
+      - targets: ["faultline:9090"]
+    authorization:
+      credentials_file: /etc/prometheus/faultline-token
+```
+
+No metric carries a project, issue or key label, so nothing tenant-specific is
+published and the number of series is fixed:
+
+- `faultline_ingest_envelopes_accepted_total`, and
+  `faultline_ingest_envelopes_rejected_total{reason}` with `reason` one of
+  `auth`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
+- `faultline_ingest_events_accepted_total` — error events in accepted
+  envelopes, counted before deduplication.
+- `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted
+  envelopes. `outcome` is `stored` for `event` and `transaction` and `dropped`
+  for every other type (sessions, client reports, attachments…); a type outside
+  Sentry's documented list is counted as `other`.
+- `faultline_ingest_request_duration_seconds{outcome}` — a histogram of the
+  ingest endpoint's own time per request, `accepted` or `rejected`.
+- `faultline_spill_sealed_segments`, `faultline_spill_bytes`,
+  `faultline_spill_max_bytes` — the durable spill log's replay backlog, present
+  only with `FAULTLINE_SPILL_ENABLED=true`. Ingest answers `429` once
+  `faultline_spill_bytes` would pass the maximum.
+- `faultline_notification_deliveries_total{outcome}` — send attempts that were
+  `sent`, `retried` or `abandoned`, and `faultline_notification_deliveries_pending`
+  — the outbox size, read from the database on each scrape.
+- `faultline_db_pool_*` — the connection pool: connections in use, idle and in
+  total against the limit, and how often and how long acquires waited.
+- The standard `go_*` and `process_*` collectors.
+
+A failed outbox query drops only `faultline_notification_deliveries_pending`
+from that scrape and is logged; the rest is still served. If the metrics
+address cannot be bound, the process stops instead of running without it.
 
 ## Repository layout
 

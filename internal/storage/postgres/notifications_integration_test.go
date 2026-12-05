@@ -199,6 +199,7 @@ func TestNotificationQueueLifecycle(t *testing.T) {
 	ctx, pool, projectID := issueTestEnv(t)
 	channels := storagepostgres.NewNotificationChannelRepository(pool)
 	queue := storagepostgres.NewNotificationQueue(pool)
+	backlog := storagepostgres.NewNotificationBacklog(pool)
 	sink := storagepostgres.NewEventSink(pool)
 	secret := "signing-key"
 	channel := createChannel(t, ctx, channels, projectID, notify.ChannelInput{Name: "hook", Kind: notify.KindWebhook, Target: "https://hooks.example/x", Secret: &secret, Enabled: true, NotifyNew: true})
@@ -212,6 +213,9 @@ func TestNotificationQueueLifecycle(t *testing.T) {
 	claimed, err := queue.Claim(ctx, now, 10, time.Minute)
 	if err != nil || len(claimed) != 1 {
 		t.Fatalf("Claim = %+v, %v; want one delivery", claimed, err)
+	}
+	if pending, err := backlog.Pending(ctx); err != nil || pending != 1 {
+		t.Fatalf("Pending with a leased delivery = %d, %v; want 1", pending, err)
 	}
 	delivery := claimed[0]
 	wantNotification := notify.Notification{Trigger: notify.TriggerNew, ProjectSlug: "web", ProjectName: "Web", ProjectEmoji: "🚀", IssueID: delivery.Notification.IssueID, Title: "boom", Culprit: "app.js", Level: "fatal", Environment: "production", EventID: eventID}
@@ -243,6 +247,9 @@ func TestNotificationQueueLifecycle(t *testing.T) {
 	}
 	if left := queuedDeliveries(t, ctx, pool); len(left) != 0 {
 		t.Fatalf("Complete left %+v", left)
+	}
+	if pending, err := backlog.Pending(ctx); err != nil || pending != 0 {
+		t.Fatalf("Pending after Complete = %d, %v; want 0", pending, err)
 	}
 	if stored := listChannel(t, ctx, channels, projectID); stored.LastSuccessAt == nil {
 		t.Fatalf("after Complete channel = %+v, want last_success_at", stored)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ramilS/faultline/internal/access"
 	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/artifactauth"
@@ -87,6 +89,10 @@ type runtimeDatabase struct {
 	// or invalidation silently invalidates a cache nothing reads from.
 	GroupingRuleCache *grouping.RuleCache
 	Retention         retentionChecker
+	// PoolStat and NotificationBacklog feed the metrics endpoint. Either may
+	// be nil in tests, which then publish no pool or backlog metrics.
+	PoolStat            func() *pgxpool.Stat
+	NotificationBacklog func(context.Context) (int64, error)
 }
 
 func (database *runtimeDatabase) Close() {
@@ -162,5 +168,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),
 		Retention:            storagepostgres.NewRetentionStore(pool),
+		PoolStat:             pool.Stat,
+		NotificationBacklog:  storagepostgres.NewNotificationBacklog(pool).Pending,
 	}, nil
 }

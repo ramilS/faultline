@@ -14,6 +14,10 @@ services:
       FAULTLINE_DEBUG_FILE_RETENTION: "${FAULTLINE_DEBUG_FILE_RETENTION:-}"
       FAULTLINE_EVENT_RETENTION_DAYS: "${FAULTLINE_EVENT_RETENTION_DAYS:-}"
       FAULTLINE_SPAN_RETENTION_DAYS: "${FAULTLINE_SPAN_RETENTION_DAYS:-}"
+      # Prometheus metrics, off unless set. The port is not published: a scraper
+      # reaches it over the Compose network as faultline:<port>.
+      FAULTLINE_METRICS_ADDR: "${FAULTLINE_METRICS_ADDR:-}"
+      FAULTLINE_METRICS_TOKEN: "${FAULTLINE_METRICS_TOKEN:-}"
       DATABASE_URL: "postgres://faultline:${POSTGRES_PASSWORD:-faultline}@db:5432/faultline?sslmode=disable"
       DATABASE_MAX_CONNS: "${DATABASE_MAX_CONNS:-10}"
       DATABASE_MIN_CONNS: "${DATABASE_MIN_CONNS:-0}"
