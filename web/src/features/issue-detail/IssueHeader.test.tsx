@@ -20,6 +20,7 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     culprit: "billing.charge_customer",
     display_title: "",
     display_culprit: "",
+    custom_title: "",
     level: "error",
     status: "unresolved",
     assignee: null,

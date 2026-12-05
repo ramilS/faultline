@@ -36,6 +36,8 @@ type stubIssueService struct {
 	detail      issue.Detail
 	lastFilters issue.ListFilters
 	lastStatus  issue.Status
+	lastTitle   *string
+	renameErr   error
 	lastAssign  *int64
 	assignSet   bool
 	latest      issue.EventDetail
@@ -92,6 +94,13 @@ func (s *stubIssueService) IssueDetail(_ context.Context, scope access.Scope, _ 
 func (s *stubIssueService) SetStatus(_ context.Context, scope access.Scope, _ int64, status issue.Status) error {
 	s.lastStatus = status
 	s.lastSetStatusScope = scope
+	return s.err
+}
+func (s *stubIssueService) Rename(_ context.Context, _ access.Scope, _ int64, title string) error {
+	s.lastTitle = &title
+	if s.renameErr != nil {
+		return s.renameErr
+	}
 	return s.err
 }
 func (s *stubIssueService) Ignore(_ context.Context, _ access.Scope, _ int64, condition issue.IgnoreCondition) error {
@@ -870,6 +879,47 @@ func TestPatchIssueClearsAssignee(t *testing.T) {
 	handler.PatchIssue(recorder, request)
 	if !service.assignSet || service.lastAssign != nil {
 		t.Fatalf("expected explicit unassign, set=%v value=%v", service.assignSet, service.lastAssign)
+	}
+}
+
+func TestPatchIssueRenamesAndResetsTheTitle(t *testing.T) {
+	for _, testCase := range []struct {
+		name, body, want string
+	}{
+		{"rename", `{"title":"Checkout fails on empty cart"}`, "Checkout fails on empty cart"},
+		{"reset with null", `{"title":null}`, ""},
+		{"reset with empty", `{"title":""}`, ""},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			service := &stubIssueService{}
+			handler := NewIssueHandler(service, Options{})
+			recorder := httptest.NewRecorder()
+			request := newIssueRequest(http.MethodPatch, "/api/v1/issues/5", testCase.body)
+			request.SetPathValue("id", "5")
+
+			handler.PatchIssue(recorder, request)
+
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
+			}
+			if service.lastTitle == nil || *service.lastTitle != testCase.want {
+				t.Fatalf("renamed to %v, want %q", service.lastTitle, testCase.want)
+			}
+		})
+	}
+}
+
+func TestPatchIssueMapsAnInvalidTitleTo400(t *testing.T) {
+	service := &stubIssueService{renameErr: fmt.Errorf("rename: %w", issue.ErrInvalidTitle)}
+	handler := NewIssueHandler(service, Options{})
+	recorder := httptest.NewRecorder()
+	request := newIssueRequest(http.MethodPatch, "/api/v1/issues/5", `{"title":"x"}`)
+	request.SetPathValue("id", "5")
+
+	handler.PatchIssue(recorder, request)
+
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "invalid title") {
+		t.Fatalf("status = %d body %s, want 400 invalid title", recorder.Code, recorder.Body.String())
 	}
 }
 

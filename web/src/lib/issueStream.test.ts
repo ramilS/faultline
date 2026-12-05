@@ -13,6 +13,7 @@ function issue(id: number, overrides: Partial<ListedIssue> = {}): ListedIssue {
     culprit: `module.fn${id}`,
     display_title: "",
     display_culprit: "",
+    custom_title: "",
     level: "error",
     status: "unresolved",
     assignee: null,

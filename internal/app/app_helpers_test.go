@@ -318,6 +318,9 @@ func (*stubIssueService) ListIssues(context.Context, issue.ListFilters) (issue.P
 func (*stubIssueService) IssueDetail(context.Context, access.Scope, int64) (issue.Detail, error) {
 	return issue.Detail{}, nil
 }
+func (*stubIssueService) Rename(context.Context, access.Scope, int64, string) error {
+	return nil
+}
 func (*stubIssueService) SetStatus(context.Context, access.Scope, int64, issue.Status) error {
 	return nil
 }

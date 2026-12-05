@@ -48,6 +48,7 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     culprit: "billing.charge_customer",
     display_title: "",
     display_culprit: "",
+    custom_title: "",
     level: "error",
     status: "unresolved",
     assignee: null,
@@ -207,5 +208,63 @@ describe("IssueActions delete", () => {
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
     expect(api.deleteIssues).toHaveBeenCalledWith([42]);
+  });
+});
+
+describe("IssueActions rename", () => {
+  beforeEach(() => {
+    patchIssue.mockReset();
+  });
+
+  function detailOf(issue: IssueSummary): IssueDetail {
+    return { issue, environments: [], releases: [], tags: [], regression: null };
+  }
+
+  function renderActions(issue: IssueSummary, onChanged = vi.fn()) {
+    render(<IssueActions issue={issue} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    return onChanged;
+  }
+
+  it("saves the trimmed title and shows the server's result", async () => {
+    const renamed = buildIssue({ custom_title: "Checkout fails", display_title: "Checkout fails" });
+    patchIssue.mockResolvedValue(detailOf(renamed));
+    const onChanged = renderActions(buildIssue());
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "  Checkout fails  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(patchIssue).toHaveBeenCalledWith(42, { title: "Checkout fails" });
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(detailOf(renamed)));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("does not save a blank title", () => {
+    renderActions(buildIssue());
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "   " } });
+
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("offers a reset only for a renamed issue, which clears the custom title", async () => {
+    patchIssue.mockResolvedValue(detailOf(buildIssue()));
+    renderActions(buildIssue({ custom_title: "Checkout fails", display_title: "Checkout fails" }));
+
+    expect(screen.getByText(/Original title:/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Reset to original" }));
+
+    expect(patchIssue).toHaveBeenCalledWith(42, { title: "" });
+  });
+
+  it("keeps the dialog open when the server refuses the title", async () => {
+    patchIssue.mockRejectedValue(new Error("invalid title"));
+    renderActions(buildIssue());
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(patchIssue).toHaveBeenCalled());
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Reset to original" })).toBeNull();
   });
 });

@@ -69,6 +69,8 @@ type fakeRepository struct {
 	lastMergeScope        access.Scope
 	lastUserFacetScope    access.Scope
 
+	renamedTo *string
+
 	refreshedLabels map[int64]Labels
 	refreshErr      error
 }
@@ -83,6 +85,10 @@ func (f *fakeRepository) Detail(_ context.Context, scope access.Scope, _ int64) 
 }
 func (f *fakeRepository) UpdateStatus(_ context.Context, scope access.Scope, _ int64, _ Status) error {
 	f.lastUpdateStatusScope = scope
+	return f.err
+}
+func (f *fakeRepository) Rename(_ context.Context, _ access.Scope, _ int64, title string) error {
+	f.renamedTo = &title
 	return f.err
 }
 func (f *fakeRepository) Ignore(_ context.Context, scope access.Scope, _ int64, condition IgnoreCondition) error {

@@ -131,8 +131,11 @@ export interface IssueSummary {
   fingerprint: string;
   title: string;
   culprit: string;
+  /** The custom title when renamed, else the symbolicated one, else "". */
   display_title: string;
   display_culprit: string;
+  /** The title a user gave the issue; "" when not renamed. */
+  custom_title: string;
   level: string;
   status: IssueStatus;
   assignee: Assignee | null;
@@ -388,6 +391,8 @@ export interface IssueChanges {
   assignee_id?: number | null;
   /** Only with status "ignored". */
   ignore_until?: IgnoreCondition;
+  /** "" resets the issue to its computed title. */
+  title?: string;
 }
 
 export interface ScrubRule {

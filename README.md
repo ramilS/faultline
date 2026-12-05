@@ -39,8 +39,10 @@ into the binary; there is no separate service, queue, or worker to run.
   extension frames, crawlers and headless browsers) and events matching your own
   rules before they are stored, with a drop count per filter (see
   [Inbound filters](#inbound-filters)).
-- **Triage** — resolve, ignore, reopen, assign, and merge, with automatic reopen when
-  a resolved issue recurs. *All issues* lists every project you can access in one
+- **Triage** — resolve, ignore, reopen, assign, rename, and merge, with automatic
+  reopen when a resolved issue recurs. A renamed issue shows its new title in the
+  list, on its page, in notifications and over MCP until you reset it; search
+  matches both the new and the computed title. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
   belong to a project. Owners can delete issues one at a time, by selection, or every
   issue matching the list's filters; deletion takes the issue's events with it (they

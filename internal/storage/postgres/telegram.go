@@ -312,7 +312,7 @@ func (queue *telegramDirectQueue) Claim(ctx context.Context, now time.Time, limi
 			RETURNING m.id, m.user_id, m.issue_id, m.trigger, m.environment, m.event_id, m.assigned_by, m.attempts
 		)
 		SELECT claimed.id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''), claimed.assigned_by,
-		       l.telegram_user_id, p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
+		       l.telegram_user_id, p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, `+displayTitleExpression+`, i.display_culprit, i.level
 		FROM claimed
 		JOIN telegram_links l ON l.user_id = claimed.user_id
 		JOIN issues i ON i.id = claimed.issue_id

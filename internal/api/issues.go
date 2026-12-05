@@ -27,6 +27,7 @@ type IssueService interface {
 	ListIssues(context.Context, issue.ListFilters) (issue.Page, error)
 	IssueDetail(context.Context, access.Scope, int64) (issue.Detail, error)
 	SetStatus(context.Context, access.Scope, int64, issue.Status) error
+	Rename(ctx context.Context, scope access.Scope, id int64, title string) error
 	Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error
 	SetAssignee(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error
 	IssueEvents(context.Context, access.Scope, issue.EventQuery) (issue.EventPage, error)
@@ -70,9 +71,11 @@ type issueResponse struct {
 	Title       string `json:"title"`
 	Culprit     string `json:"culprit"`
 	// DisplayTitle and DisplayCulprit are "" until an event of the issue was
-	// symbolicated; clients show them over Title and Culprit when set.
+	// symbolicated or, for the title, a user renamed the issue; clients show
+	// them over Title and Culprit when set.
 	DisplayTitle   string            `json:"display_title"`
 	DisplayCulprit string            `json:"display_culprit"`
+	CustomTitle    string            `json:"custom_title"`
 	Level          string            `json:"level"`
 	Status         string            `json:"status"`
 	Assignee       *assigneeResponse `json:"assignee"`
@@ -269,6 +272,7 @@ func (h *IssueHandler) loadDetail(w http.ResponseWriter, r *http.Request, scope 
 type patchIssueRequest struct {
 	Status      *string `json:"status"`
 	AssigneeID  *int64  `json:"assignee_id"`
+	Title       *string `json:"title"`
 	assigneeSet bool
 	ignoreUntil json.RawMessage
 }
@@ -281,7 +285,7 @@ func (p *patchIssueRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	for key := range probe {
-		if key != "status" && key != "assignee_id" && key != "ignore_until" {
+		if key != "status" && key != "assignee_id" && key != "ignore_until" && key != "title" {
 			return fmt.Errorf("unknown field %q", key)
 		}
 	}
@@ -292,6 +296,15 @@ func (p *patchIssueRequest) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		p.Status = &status
+	}
+	if raw, ok := probe["title"]; ok {
+		title := ""
+		if string(raw) != "null" {
+			if err := json.Unmarshal(raw, &title); err != nil {
+				return err
+			}
+		}
+		p.Title = &title
 	}
 	if raw, ok := probe["assignee_id"]; ok {
 		p.assigneeSet = true
@@ -320,7 +333,7 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	if input.Status == nil && !input.assigneeSet {
+	if input.Status == nil && !input.assigneeSet && input.Title == nil {
 		writeError(w, http.StatusBadRequest, "no issue fields to update")
 		return
 	}
@@ -336,6 +349,12 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeOrRefuse(w, r)
 	if !ok {
 		return
+	}
+	if input.Title != nil {
+		err := h.service.Rename(r.Context(), scope, id, *input.Title)
+		if !h.applyTriageError(w, "rename issue", err) {
+			return
+		}
 	}
 	switch {
 	case condition != nil:
@@ -427,6 +446,8 @@ func (h *IssueHandler) applyTriageError(w http.ResponseWriter, operation string,
 		writeError(w, http.StatusNotFound, "issue not found")
 	case errors.Is(err, issue.ErrInvalidAssignee):
 		writeError(w, http.StatusBadRequest, "invalid assignee")
+	case errors.Is(err, issue.ErrInvalidTitle):
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid title: at most %d characters, no control characters", issue.MaxCustomTitleLength))
 	case isInvalidTriageInput(err):
 		writeError(w, http.StatusBadRequest, "invalid issue update")
 	default:
@@ -770,6 +791,7 @@ func toIssueResponse(source issue.Issue) issueResponse {
 		Title:          source.Title,
 		Culprit:        source.Culprit,
 		DisplayTitle:   source.DisplayTitle,
+		CustomTitle:    source.CustomTitle,
 		DisplayCulprit: source.DisplayCulprit,
 		Level:          source.Level,
 		Status:         string(source.Status),
