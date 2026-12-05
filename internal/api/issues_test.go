@@ -48,6 +48,9 @@ type stubIssueService struct {
 	mergeDetail                      issue.Detail
 	lastMergeSource, lastMergeTarget int64
 
+	deleteCalls        int
+	lastDeleteMatching issue.ListFilters
+
 	tagKeys   []issue.TagKey
 	tagValues []issue.TagValue
 	userFacet issue.UserFacet
@@ -141,6 +144,22 @@ func (s *stubIssueService) MergeIssue(_ context.Context, scope access.Scope, sou
 	s.lastMergeSource, s.lastMergeTarget = sourceID, targetID
 	s.lastMergeScope = scope
 	return s.mergeDetail, s.err
+}
+
+func (s *stubIssueService) DeleteIssue(context.Context, access.Scope, int64) error {
+	s.deleteCalls++
+	return s.err
+}
+
+func (s *stubIssueService) DeleteIssues(_ context.Context, _ access.Scope, ids []int64) (int, error) {
+	s.deleteCalls++
+	return len(ids), s.err
+}
+
+func (s *stubIssueService) DeleteMatching(_ context.Context, filters issue.ListFilters) (issue.DeleteResult, error) {
+	s.deleteCalls++
+	s.lastDeleteMatching = filters
+	return issue.DeleteResult{}, s.err
 }
 
 // newIssueRequest builds a request carrying an unrestricted scope, matching

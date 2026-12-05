@@ -1,4 +1,4 @@
-import { Bot, CircleCheck, CircleDot, GitMerge, Link2 } from "lucide-react";
+import { Bot, CircleCheck, CircleDot, GitMerge, Link2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { messageFor } from "@/errors";
 import { useSession } from "@/features/auth/SessionProvider";
+import { DeleteIssuesDialog } from "@/features/issues/DeleteIssuesDialog";
 import { copyLoadedText } from "@/lib/clipboard";
 
 import { AssigneeMenu } from "./AssigneeMenu";
@@ -32,17 +33,20 @@ interface IssueActionsProps {
   /** Receives the server's updated issue so the page never guesses the result. */
   onChanged: (detail: IssueDetail) => void;
   onMerged: (targetId: number) => void;
+  onDeleted: () => void;
 }
 
-export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged }: IssueActionsProps) {
+export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged, onDeleted }: IssueActionsProps) {
   const { session } = useSession();
   const [pending, setPending] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   // The page renders inside RequireSession, so the signed-in user is already
   // resolved; re-probing /auth/me here would be a redundant request.
   const currentUserId = session.state === "authenticated" ? session.user.id : null;
+  const isOwner = session.state === "authenticated" && session.user.role === "owner";
 
   const apply = async (changes: IssueChanges, successMessage: string) => {
     setPending(true);
@@ -129,7 +133,24 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
         Temporary link
       </Button>
 
+      {isOwner && (
+        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => setDeleteOpen(true)}>
+          <Trash2 aria-hidden="true" />
+          Delete
+        </Button>
+      )}
+
       <DigestLinkDialog issueId={issue.id} open={linkOpen} onOpenChange={setLinkOpen} />
+
+      <DeleteIssuesDialog
+        deletion={deleteOpen ? { kind: "selected", ids: [issue.id] } : null}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => {
+          setDeleteOpen(false);
+          toast.success("Issue deleted.");
+          onDeleted();
+        }}
+      />
 
       <MergeDialog
         slug={slug}

@@ -21,6 +21,12 @@ const projects: Project[] = [
   }
 ];
 
+vi.mock("@/features/auth/SessionProvider", () => ({
+  useSession: () => ({
+    session: { state: "authenticated", user: { id: 1, name: "Ada", email: "ada@example.com", role: "member" } }
+  })
+}));
+
 vi.mock("@/features/projects/ProjectsProvider", () => ({
   useProjects: () => ({ state: { status: "ready", projects }, reload: vi.fn() })
 }));

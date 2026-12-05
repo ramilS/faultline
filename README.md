@@ -38,7 +38,10 @@ into the binary; there is no separate service, queue, or worker to run.
 - **Triage** — resolve, ignore, reopen, assign, and merge, with automatic reopen when
   a resolved issue recurs. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
-  belong to a project.
+  belong to a project. Owners can delete issues one at a time, by selection, or every
+  issue matching the list's filters; deletion takes the issue's events with it (they
+  disappear at once and are purged from storage in the background) and cannot be
+  undone. A later event with the same fingerprint opens a new issue.
 - **Notifications** — a Telegram message or a webhook call when an issue first
   appears or a resolved one recurs (see [Notifications](#notifications)).
 - **Issue detail** — occurrence charts, tag facets, event paging, request timelines,

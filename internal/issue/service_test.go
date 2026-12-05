@@ -23,6 +23,12 @@ type fakeRepository struct {
 	timelineErr    error
 	event          EventDetail
 
+	deleted            int
+	deleteResult       DeleteResult
+	lastDeleteIDs      []int64
+	deleteCalls        int
+	lastDeleteMatching ListFilters
+
 	mergeDetail                      Detail
 	mergeErr                         error
 	lastMergeSource, lastMergeTarget int64
@@ -118,6 +124,16 @@ func (f *fakeRepository) MergeIssue(_ context.Context, scope access.Scope, sourc
 	f.lastMergeSource, f.lastMergeTarget = sourceID, targetID
 	f.lastMergeScope = scope
 	return f.mergeDetail, f.mergeErr
+}
+func (f *fakeRepository) DeleteIssues(_ context.Context, _ access.Scope, ids []int64) (int, error) {
+	f.deleteCalls++
+	f.lastDeleteIDs = ids
+	return f.deleted, f.err
+}
+func (f *fakeRepository) DeleteMatching(_ context.Context, filters ListFilters, _ int) (DeleteResult, error) {
+	f.deleteCalls++
+	f.lastDeleteMatching = filters
+	return f.deleteResult, f.err
 }
 func (f *fakeRepository) TagKeys(_ context.Context, scope access.Scope, slug string) ([]TagKey, error) {
 	f.lastTagKeysScope, f.lastTagKeysSlug = scope, slug

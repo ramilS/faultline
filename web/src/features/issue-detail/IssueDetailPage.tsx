@@ -127,6 +127,7 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
             selectedEventId={selectedEvent?.event_id ?? null}
             onChanged={issue.replace}
             onMerged={(targetId) => navigate(`/${slug}/issues/${targetId}`, { replace: true })}
+            onDeleted={() => navigate(`/${slug}/issues`, { replace: true })}
           />
         }
       />

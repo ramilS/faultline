@@ -222,6 +222,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		defer stopLabeller()
 		go database.IssueLabeller.Run(labellerCtx, symbolicationResolver)
 	}
+	if database.IssueEventPurges != nil {
+		purger := issue.NewEventPurger(database.IssueEventPurges, issue.EventPurgerOptions{
+			ReportError: func(err error) {
+				fmt.Fprintf(stderr, "faultline: issue deletion: %v\n", err)
+			},
+		})
+		purgerCtx, stopPurger := context.WithCancel(ctx)
+		defer stopPurger()
+		go purger.Run(purgerCtx)
+	}
 	reportIngestError := func(err error) {
 		fmt.Fprintf(stderr, "faultline: ingestion: %v\n", err)
 	}
