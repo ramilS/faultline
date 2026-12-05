@@ -82,7 +82,7 @@ func (h *DigestLinkHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal server error")
 	default:
 		writeJSON(w, http.StatusCreated, digestLinkResponse{
-			URL:       h.baseURL(r) + digestLinkPath + url.PathEscape(raw),
+			URL:       digestLinkURL(h.baseURL(r), raw),
 			ExpiresAt: expiresAt.UTC().Format(time.RFC3339),
 		})
 	}
@@ -138,8 +138,16 @@ func (h *DigestLinkHandler) Digest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *DigestLinkHandler) baseURL(r *http.Request) string {
-	if h.publicURL != "" {
-		return strings.TrimRight(h.publicURL, "/")
+	return publicBaseURL(h.publicURL, r)
+}
+
+func digestLinkURL(base, raw string) string {
+	return base + digestLinkPath + url.PathEscape(raw)
+}
+
+func publicBaseURL(publicURL string, r *http.Request) string {
+	if publicURL != "" {
+		return strings.TrimRight(publicURL, "/")
 	}
 	if scheme, ok := requestScheme(r); ok {
 		return scheme + "://" + r.Host

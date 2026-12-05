@@ -22,6 +22,7 @@ import { InboundFiltersPage } from "@/features/settings/InboundFiltersPage";
 import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
 import { KeysPage } from "@/features/settings/KeysPage";
 import { NotificationsPage } from "@/features/settings/NotificationsPage";
+import { FixPromptPage } from "@/features/settings/FixPromptPage";
 import { ProjectGeneralPage } from "@/features/settings/ProjectGeneralPage";
 import { ProjectSettingsLayout } from "@/features/settings/ProjectSettingsLayout";
 import { UsersPage } from "@/features/users/UsersPage";
@@ -106,6 +107,14 @@ export function AppRouter() {
               element={
                 <RequireOwner subject="notifications">
                   <NotificationsPage />
+                </RequireOwner>
+              }
+            />
+            <Route
+              path="fix-prompt"
+              element={
+                <RequireOwner subject="the Fix with AI prompt">
+                  <FixPromptPage />
                 </RequireOwner>
               }
             />

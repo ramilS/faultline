@@ -447,6 +447,24 @@ export interface InboundFiltersInput {
   rules: InboundFilterRuleInput[];
 }
 
+export interface FixPromptVariable {
+  name: string;
+  description: string;
+}
+
+export interface FixPromptSettings {
+  template: string;
+  default_template: string;
+  custom: boolean;
+  variables: FixPromptVariable[];
+  max_template_length: number;
+}
+
+export interface FixPromptPreview {
+  prompt: string | null;
+  issue_id: number | null;
+}
+
 export interface GlobalScrubbing {
   rules: ScrubRule[];
 }
@@ -852,6 +870,10 @@ export interface FaultlineApi {
   getGlobalScrubbing(): Promise<GlobalScrubbingView>;
   getInboundFilters(slug: string): Promise<InboundFilters>;
   updateInboundFilters(slug: string, input: InboundFiltersInput): Promise<InboundFilters>;
+  getFixPrompt(slug: string): Promise<FixPromptSettings>;
+  updateFixPrompt(slug: string, template: string | null): Promise<FixPromptSettings>;
+  previewFixPrompt(slug: string, template: string): Promise<FixPromptPreview>;
+  getIssueFixPrompt(id: number, eventId: string | null): Promise<string>;
   updateGlobalScrubbing(input: GlobalScrubbing): Promise<GlobalScrubbing>;
   previewGlobalScrubbing(rules: ScrubRule[], sample: string): Promise<ScrubPreview>;
   listNotificationChannels(slug: string): Promise<NotificationChannel[]>;
@@ -1089,6 +1111,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       const body = await request<{ period: string; buckets: Bucket[] }>(fetchImpl, `/api/v1/issues/${id}/stats?period=${period}`, { method: "GET" });
       return body.buckets;
     },
+    getIssueFixPrompt: async (id, eventId) => {
+      const query = eventId === null ? "" : `?event=${encodeURIComponent(eventId)}`;
+      return request<string>(fetchImpl, `/api/v1/issues/${id}/fix-prompt${query}`, { method: "GET", expectText: true });
+    },
     getIssueDigest: async (id, eventId) => {
       const query = eventId === null ? "" : `?event=${encodeURIComponent(eventId)}`;
       return request<string>(fetchImpl, `/api/v1/issues/${id}/digest${query}`, { method: "GET", expectText: true });
@@ -1121,6 +1147,21 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     updateDataScrubbing: async (slug, input) => {
       return request<DataScrubbing>(fetchImpl, dataScrubbingPath(slug), { method: "PUT", json: input });
+    },
+    getFixPrompt: async (slug) => {
+      return request<FixPromptSettings>(fetchImpl, fixPromptPath(slug), { method: "GET" });
+    },
+    updateFixPrompt: async (slug, template) => {
+      return request<FixPromptSettings>(fetchImpl, fixPromptPath(slug), {
+        method: "PUT",
+        json: { template }
+      });
+    },
+    previewFixPrompt: async (slug, template) => {
+      return request<FixPromptPreview>(fetchImpl, `${fixPromptPath(slug)}/preview`, {
+        method: "POST",
+        json: { template }
+      });
     },
     getInboundFilters: async (slug) => {
       return request<InboundFilters>(fetchImpl, inboundFiltersPath(slug), { method: "GET" });
@@ -1358,6 +1399,10 @@ function keysPath(slug: string): string {
 
 function dataScrubbingPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/data-scrubbing`;
+}
+
+function fixPromptPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/fix-prompt`;
 }
 
 function inboundFiltersPath(slug: string): string {

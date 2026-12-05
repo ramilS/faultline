@@ -30,13 +30,14 @@ test("a project offers its issues and one settings entry", () => {
 
 // Inbound filters and notification channels are owner-only on the server,
 // listing included: a webhook URL can itself be a credential.
-test("the project inbound filters and notifications entries are owner-only and sit before General", () => {
+test("the project inbound filters, notifications and Fix with AI entries are owner-only and sit before General", () => {
   const memberLinks = projectSettingsNavItems("shop", "member").map((item) => item.to);
   assert.equal(memberLinks.includes("/shop/settings/notifications"), false);
   assert.equal(memberLinks.includes("/shop/settings/inbound-filters"), false);
+  assert.equal(memberLinks.includes("/shop/settings/fix-prompt"), false);
   assert.deepEqual(
-    projectSettingsNavItems("shop", "owner").slice(-3).map((item) => item.to),
-    ["/shop/settings/inbound-filters", "/shop/settings/notifications", "/shop/settings/general"]
+    projectSettingsNavItems("shop", "owner").slice(-4).map((item) => item.to),
+    ["/shop/settings/inbound-filters", "/shop/settings/notifications", "/shop/settings/fix-prompt", "/shop/settings/general"]
   );
 });
 

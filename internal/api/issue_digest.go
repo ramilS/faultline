@@ -58,29 +58,37 @@ func (h *IssueHandler) IssueDigest(w http.ResponseWriter, r *http.Request) {
 }
 
 func renderIssueDigest(ctx context.Context, service IssueService, scope access.Scope, issueID int64, rawEventID string) (string, error) {
+	detail, event, err := loadDigestSubject(ctx, service, scope, issueID, rawEventID)
+	if err != nil {
+		return "", err
+	}
+	return issuedigest.Render(detail, event), nil
+}
+
+func loadDigestSubject(ctx context.Context, service IssueService, scope access.Scope, issueID int64, rawEventID string) (issue.Detail, *issue.EventDetail, error) {
 	var eventID *uuid.UUID
 	if rawEventID != "" {
 		parsed, err := uuid.Parse(rawEventID)
 		if err != nil {
-			return "", errInvalidDigestEvent
+			return issue.Detail{}, nil, errInvalidDigestEvent
 		}
 		eventID = &parsed
 	}
 	detail, err := service.IssueDetail(ctx, scope, issueID)
 	if err != nil {
-		return "", err
+		return issue.Detail{}, nil, err
 	}
 	if detail.Issue.MergedIntoID != nil {
-		return "", mergedDigestError{mergedIntoID: *detail.Issue.MergedIntoID}
+		return issue.Detail{}, nil, mergedDigestError{mergedIntoID: *detail.Issue.MergedIntoID}
 	}
 	event, err := digestEvent(ctx, service, scope, issueID, eventID)
 	if err != nil {
-		return "", fmt.Errorf("digest event: %w", err)
+		return issue.Detail{}, nil, fmt.Errorf("digest event: %w", err)
 	}
 	if eventID != nil && event == nil {
-		return "", errDigestEventNotFound
+		return issue.Detail{}, nil, errDigestEventNotFound
 	}
-	return issuedigest.Render(detail, event), nil
+	return detail, event, nil
 }
 
 func digestEvent(ctx context.Context, service IssueService, scope access.Scope, issueID int64, eventID *uuid.UUID) (*issue.EventDetail, error) {

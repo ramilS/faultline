@@ -10,6 +10,7 @@ import {
   Settings,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Users,
   UsersRound,
   type LucideIcon
@@ -75,6 +76,7 @@ export function projectSettingsNavItems(slug: string, role: UserRole): readonly 
   if (role === "owner") {
     items.push({ to: `/${slug}/settings/inbound-filters`, label: "Inbound filters", icon: Filter });
     items.push({ to: `/${slug}/settings/notifications`, label: "Notifications", icon: BellRing });
+    items.push({ to: `/${slug}/settings/fix-prompt`, label: "Fix with AI", icon: Sparkles });
   }
   items.push({ to: `/${slug}/settings/general`, label: "General", icon: Settings2 });
   return items;

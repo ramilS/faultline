@@ -100,6 +100,11 @@ func writeException(out *strings.Builder, exception *sourcemap.Exception) {
 		return
 	}
 	out.WriteString("\n### Exception (error site first)\n\n```\n")
+	writeExceptionChain(out, exception)
+	out.WriteString("```\n")
+}
+
+func writeExceptionChain(out *strings.Builder, exception *sourcemap.Exception) {
 	for depth := 0; exception != nil; depth++ {
 		if depth == maxCauses {
 			out.WriteString("… more causes\n")
@@ -112,7 +117,6 @@ func writeException(out *strings.Builder, exception *sourcemap.Exception) {
 		writeFrames(out, exception.Frames)
 		exception = exception.Cause
 	}
-	out.WriteString("```\n")
 }
 
 func writeFrames(out *strings.Builder, frames []sourcemap.Frame) {
@@ -166,12 +170,16 @@ func writeEventTags(out *strings.Builder, tags []keyValue) {
 		return
 	}
 	out.WriteString("\n### Event tags\n\n")
+	out.WriteString(joinEventTags(tags))
+	out.WriteString("\n")
+}
+
+func joinEventTags(tags []keyValue) string {
 	pairs := make([]string, 0, min(len(tags), maxEventTags))
 	for _, tag := range tags[:min(len(tags), maxEventTags)] {
 		pairs = append(pairs, tag.key+"="+clip(tag.value))
 	}
-	out.WriteString(strings.Join(pairs, " · "))
-	out.WriteString("\n")
+	return strings.Join(pairs, " · ")
 }
 
 func writeContexts(out *strings.Builder, contexts []namedContext) {
@@ -193,6 +201,10 @@ func writeBreadcrumbs(out *strings.Builder, breadcrumbs []breadcrumb) {
 		return
 	}
 	fmt.Fprintf(out, "\n### Breadcrumbs (last %d, oldest first)\n\n", len(breadcrumbs))
+	writeBreadcrumbLines(out, breadcrumbs)
+}
+
+func writeBreadcrumbLines(out *strings.Builder, breadcrumbs []breadcrumb) {
 	for _, crumb := range breadcrumbs {
 		parts := []string{preferred(crumb.timestamp, emptyPlaceholder)}
 		if crumb.level != "" {

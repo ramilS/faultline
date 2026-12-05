@@ -20,6 +20,7 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/durable"
+	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
@@ -456,6 +457,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		digestLinkService = digestlink.NewService(database.DigestLinks, digestlink.Options{})
 	}
 
+	var fixPromptService api.FixPromptService
+	if database.FixPrompts != nil {
+		fixPromptService = fixprompt.NewService(database.FixPrompts)
+	}
+
 	handler := app.New(app.Dependencies{
 		Database:                   database.Pool,
 		AuthService:                authService,
@@ -480,6 +486,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		DataScrubbingService:       scrubService,
 		GlobalDataScrubbingService: scrubService,
 		InboundFilterService:       inboundFilterService,
+		FixPromptService:           fixPromptService,
 		NotificationService:        notificationService,
 		TelegramLinkService:        telegram.linker,
 		GroupService:               groupService,

@@ -60,7 +60,8 @@ into the binary; there is no separate service, queue, or worker to run.
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user,
   and resolve, ignore or assign them when you give the connection write access
-  (see [MCP](#mcp)).
+  (see [MCP](#mcp)). Copyable prompts set up the SDK and fix an issue with a
+  coding assistant (see [AI assistant prompts](#ai-assistant-prompts)).
 - **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
   accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
 - **Two-factor authentication** — authenticator-app codes and recovery codes for
@@ -548,6 +549,35 @@ is made on the address a hostname resolves to when each request is sent, so a
 name that later re-resolves inside is caught too; a refused delivery is not
 retried, and the reason is shown on the channel. These requests ignore
 `HTTPS_PROXY`, since through a proxy only the proxy's address could be checked.
+
+## AI assistant prompts
+
+**Set up with AI.** The project's *Ingest keys* screen has a *Set up with AI*
+button. It opens a prompt for Claude Code, Cursor or another coding assistant,
+for a platform you pick (browser JavaScript, Node.js, React Native, Android, iOS,
+Python, Go, Java/Kotlin, .NET, PHP). The prompt has the assistant install the
+official Sentry SDK, configure this project's DSN, release and environment, set up
+source map, ProGuard/R8 or dSYM uploads with `sentry-cli` against this Faultline
+through an [artifact token](#android-readable-stack-traces) read from
+`SENTRY_AUTH_TOKEN`, and send a test error. Owners get their DSN in the prompt;
+for members the assistant asks for it. The prompt is built in the browser and is
+sent nowhere.
+
+**Fix with AI.** The issue page's *Fix with AI* button copies a prompt for the
+event on screen, filled in from the project's template. Owners edit the template
+under the project's *Fix with AI* settings, preview it against the project's most
+recently seen issue, and can restore the default. Variables are written as
+`{{name}}`: `title`, `culprit`, `level`, `message`, `stack_trace` (in-app frames,
+symbolicated, error site first), `tags`, `release`, `environment`, `request`
+(method and URL without the query string), `breadcrumbs`, `issue_url`, and
+`digest_link`. A template that uses `digest_link` creates a new 24-hour digest
+link on every copy, the same kind the issue page's *Temporary link* creates,
+readable without signing in; the default template does not use it. Like the digest, the prompt leaves out user
+identities, request headers, cookies and frame variables. A template holds at most
+8,000 characters, and a filled prompt is cut at 32,000. The same is available over
+the API: `GET`/`PUT /api/v1/projects/<slug>/fix-prompt` (a `null` template
+restores the default), `POST /api/v1/projects/<slug>/fix-prompt/preview`, and
+`GET /api/v1/issues/<id>/fix-prompt?event=<event id>`, which returns Markdown.
 
 ## MCP
 
