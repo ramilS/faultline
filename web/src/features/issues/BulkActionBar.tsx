@@ -1,4 +1,4 @@
-import { CircleCheck, X } from "lucide-react";
+import { CircleCheck, Trash2, X } from "lucide-react";
 
 import type { IgnoreCondition } from "@/api";
 import { IgnoreMenu } from "@/components/IgnoreMenu";
@@ -11,9 +11,10 @@ export interface BulkActionBarProps {
   onResolve: () => void;
   onIgnore: (condition: IgnoreCondition | null) => void;
   onClear: () => void;
+  onDelete?: () => void;
 }
 
-export function BulkActionBar({ selectedCount, busy, error, onResolve, onIgnore, onClear }: BulkActionBarProps) {
+export function BulkActionBar({ selectedCount, busy, error, onResolve, onIgnore, onClear, onDelete }: BulkActionBarProps) {
   return (
     <>
       {/* Always mounted. A live region inserted at the same moment as its text
@@ -36,6 +37,12 @@ export function BulkActionBar({ selectedCount, busy, error, onResolve, onIgnore,
             Resolve
           </Button>
           <IgnoreMenu disabled={busy} onIgnore={onIgnore} />
+          {onDelete !== undefined && (
+            <Button variant="outline" size="sm" onClick={onDelete} disabled={busy}>
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              Delete
+            </Button>
+          )}
           <Button variant="ghost" size="icon-sm" onClick={onClear} disabled={busy} aria-label="Clear selection">
             <X className="size-4" aria-hidden="true" />
           </Button>

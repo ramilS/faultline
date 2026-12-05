@@ -335,6 +335,27 @@ export interface IssueFilters {
   unseen?: boolean;
 }
 
+export interface DeletedMatchingIssues {
+  deleted: number;
+  has_more: boolean;
+}
+
+function issueFilterQuery(filters: IssueFilters): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const status of filters.statuses ?? []) query.append("status", status);
+  for (const level of filters.levels ?? []) query.append("level", level);
+  if (filters.assigned) query.set("assigned", filters.assigned);
+  for (const environment of filters.environments ?? []) query.append("environment", environment);
+  for (const release of filters.releases ?? []) query.append("release", release);
+  for (const tag of filters.tags ?? []) query.append("tag", tag);
+  if (filters.statsPeriod) query.set("statsPeriod", filters.statsPeriod);
+  if (filters.start) query.set("start", filters.start);
+  if (filters.end) query.set("end", filters.end);
+  if (filters.query) query.set("query", filters.query);
+  if (filters.unseen) query.set("unseen", "true");
+  return query;
+}
+
 export interface IssuePage {
   issues: ListedIssue[];
   next_cursor: string | null;
@@ -674,6 +695,11 @@ export interface FaultlineApi {
   moveGroupingRule(slug: string, ruleId: number, direction: GroupingRuleMoveDirection): Promise<GroupingRule>;
   deleteGroupingRule(slug: string, ruleId: number): Promise<void>;
   mergeIssue(id: number, targetId: number): Promise<IssueDetail>;
+  deleteIssue(id: number): Promise<void>;
+  /** Resolves to how many of `ids` were deleted; at most 100 ids per call. */
+  deleteIssues(ids: readonly number[]): Promise<number>;
+  /** Deletes up to 1000 issues matching `filters` per call; `has_more` asks for another. */
+  deleteMatchingIssues(slug: string, filters: IssueFilters): Promise<DeletedMatchingIssues>;
   listUsers(): Promise<ManagedUser[]>;
   /**
    * `GET /api/v1/users/assignable?project=`, the list behind the issue's
@@ -782,24 +808,29 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       return request<ArtifactPage>(fetchImpl, `/api/v1/projects/${encodeURIComponent(slug)}/artifacts${suffix}`, { method: "GET" });
     },
     listIssues: async (slug, filters = {}) => {
-      const query = new URLSearchParams();
-      for (const status of filters.statuses ?? []) query.append("status", status);
-      for (const level of filters.levels ?? []) query.append("level", level);
-      if (filters.assigned) query.set("assigned", filters.assigned);
-      for (const environment of filters.environments ?? []) query.append("environment", environment);
-      for (const release of filters.releases ?? []) query.append("release", release);
-      for (const tag of filters.tags ?? []) query.append("tag", tag);
-      if (filters.statsPeriod) query.set("statsPeriod", filters.statsPeriod);
-      if (filters.start) query.set("start", filters.start);
-      if (filters.end) query.set("end", filters.end);
-      if (filters.query) query.set("query", filters.query);
+      const query = issueFilterQuery(filters);
       if (filters.sort) query.set("sort", filters.sort);
       if (filters.limit) query.set("limit", String(filters.limit));
       if (filters.cursor) query.set("cursor", filters.cursor);
-      if (filters.unseen) query.set("unseen", "true");
       const suffix = query.toString() ? `?${query.toString()}` : "";
       const path = slug === null ? "/api/v1/issues" : `/api/v1/projects/${encodeURIComponent(slug)}/issues`;
       return request<IssuePage>(fetchImpl, `${path}${suffix}`, { method: "GET" });
+    },
+    deleteIssue: async (id) => {
+      await request<void>(fetchImpl, `/api/v1/issues/${id}`, { method: "DELETE", expectNoContent: true });
+    },
+    deleteIssues: async (ids) => {
+      const query = new URLSearchParams();
+      for (const id of ids) query.append("id", String(id));
+      const body = await request<{ deleted: number }>(fetchImpl, `/api/v1/issues?${query.toString()}`, { method: "DELETE" });
+      return body.deleted;
+    },
+    deleteMatchingIssues: async (slug, filters) => {
+      const query = issueFilterQuery(filters);
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      return request<DeletedMatchingIssues>(fetchImpl, `/api/v1/projects/${encodeURIComponent(slug)}/issues${suffix}`, {
+        method: "DELETE"
+      });
     },
     listTagKeys: async (slug) => {
       const body = await request<{ tags: TagKeyFacet[] }>(fetchImpl, tagsPath(slug), { method: "GET" });

@@ -46,4 +46,27 @@ describe("BulkActionBar", () => {
 
     expect(onIgnore).toHaveBeenCalledWith(null);
   });
+
+  it("offers Delete only when the page passes a delete action", () => {
+    const onDelete = vi.fn();
+    const { rerender } = render(
+      <BulkActionBar selectedCount={2} busy={false} error={null} onResolve={() => {}} onIgnore={() => {}} onClear={() => {}} />
+    );
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+
+    rerender(
+      <BulkActionBar
+        selectedCount={2}
+        busy={false}
+        error={null}
+        onResolve={() => {}}
+        onIgnore={() => {}}
+        onClear={() => {}}
+        onDelete={onDelete}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
 });

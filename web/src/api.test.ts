@@ -1034,3 +1034,38 @@ test("revokeApiToken posts to the token's revoke path", async () => {
   assert.equal(calls[0].url, "/api/v1/auth/tokens/9/revoke");
   assert.equal(calls[0].init.method, "POST");
 });
+
+test("deleteIssue sends DELETE for the one issue and expects no content", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(fetch).deleteIssue(5);
+
+  assert.equal(calls[0].url, "/api/v1/issues/5");
+  assert.equal(calls[0].init.method, "DELETE");
+});
+
+test("deleteIssues sends every id and returns the server's deleted count", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { deleted: 1 }));
+
+  const deleted = await createApi(fetch).deleteIssues([5, 9]);
+
+  assert.equal(calls[0].url, "/api/v1/issues?id=5&id=9");
+  assert.equal(calls[0].init.method, "DELETE");
+  assert.equal(deleted, 1);
+});
+
+test("deleteMatchingIssues sends the list filters without paging and returns has_more", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { deleted: 1000, has_more: true }));
+
+  const result = await createApi(fetch).deleteMatchingIssues("web app", {
+    statuses: ["unresolved"],
+    query: "Boom",
+    sort: "times_seen",
+    limit: 25,
+    cursor: "abc"
+  });
+
+  assert.equal(calls[0].url, "/api/v1/projects/web%20app/issues?status=unresolved&query=Boom");
+  assert.equal(calls[0].init.method, "DELETE");
+  assert.deepEqual(result, { deleted: 1000, has_more: true });
+});
