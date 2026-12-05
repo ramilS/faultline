@@ -97,6 +97,7 @@ export function InvitePage() {
   };
 
   const sso = providers?.sso;
+  const passwordOffered = sso?.required_for_members !== true;
 
   return (
     <main className="relative flex min-h-dvh items-center justify-center p-6">
@@ -123,47 +124,49 @@ export function InvitePage() {
 
         {lookup.status === "ready" && (
           <>
-            <form className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
-              {error !== null && (
-                <Alert variant="destructive" role="alert">
-                  <AlertCircle className="size-4" aria-hidden="true" />
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-              <div className="space-y-2">
-                <Label htmlFor="invite-name">Name</Label>
-                <Input
-                  id="invite-name"
-                  autoComplete="name"
-                  autoFocus
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="invite-password">Password</Label>
-                <Input
-                  id="invite-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  aria-describedby="invite-password-help"
-                />
-                <p id="invite-password-help" className="text-muted-foreground text-xs">
-                  At least {MINIMUM_PASSWORD_LENGTH} characters.
-                </p>
-              </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                {submitting ? "Creating account…" : "Create account"}
-              </Button>
-            </form>
+            {passwordOffered && (
+              <form className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
+                {error !== null && (
+                  <Alert variant="destructive" role="alert">
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+                <div className="space-y-2">
+                  <Label htmlFor="invite-name">Name</Label>
+                  <Input
+                    id="invite-name"
+                    autoComplete="name"
+                    autoFocus
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="invite-password">Password</Label>
+                  <Input
+                    id="invite-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    aria-describedby="invite-password-help"
+                  />
+                  <p id="invite-password-help" className="text-muted-foreground text-xs">
+                    At least {MINIMUM_PASSWORD_LENGTH} characters.
+                  </p>
+                </div>
+                <Button type="submit" className="w-full" disabled={submitting}>
+                  {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                  {submitting ? "Creating account…" : "Create account"}
+                </Button>
+              </form>
+            )}
 
             {sso?.enabled === true && (
               <>
-                <div className="text-muted-foreground my-6 text-center text-xs">or</div>
-                <Button asChild variant="outline" className="w-full">
+                {passwordOffered && <div className="text-muted-foreground my-6 text-center text-xs">or</div>}
+                <Button asChild variant={passwordOffered ? "outline" : "default"} className="w-full">
                   <a href={`/api/v1/auth/sso/start?invite=${encodeURIComponent(token)}`}>
                     Continue with {ssoProviderName(sso.provider)}
                   </a>

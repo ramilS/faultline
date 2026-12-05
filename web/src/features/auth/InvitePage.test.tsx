@@ -84,4 +84,13 @@ describe("InvitePage", () => {
     const link = await screen.findByRole("link", { name: "Continue with Google" });
     expect(link.getAttribute("href")).toBe("/api/v1/auth/sso/start?invite=token-1");
   });
+
+  it("offers only SSO when members cannot have a password", async () => {
+    vi.mocked(fetchAuthProviders).mockResolvedValue({ sso: { enabled: true, provider: "google", required_for_members: true } });
+    renderInvitePage();
+
+    expect(await screen.findByRole("link", { name: "Continue with Google" })).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create account" })).toBeNull();
+  });
 });

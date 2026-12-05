@@ -228,6 +228,42 @@ func TestLoadSSONormalizesDomains(t *testing.T) {
 	}
 }
 
+func TestLoadSSOOnlyMembersTakesEffectOnlyWithSSO(t *testing.T) {
+	cases := map[string]struct {
+		clientID string
+		value    string
+		want     bool
+		wantErr  bool
+	}{
+		"on with sso":     {clientID: "client", value: "true", want: true},
+		"off by default":  {clientID: "client"},
+		"ignored without": {value: "true"},
+		"not a boolean":   {clientID: "client", value: "members", wantErr: true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_SSO_ONLY_MEMBERS", testCase.value)
+			if testCase.clientID != "" {
+				t.Setenv("FAULTLINE_OIDC_CLIENT_ID", testCase.clientID)
+				t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
+				t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
+				t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
+				t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "example.com")
+			}
+
+			cfg, err := Load()
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if cfg.SSO.OnlyMembers != testCase.want {
+				t.Fatalf("OnlyMembers = %v, want %v", cfg.SSO.OnlyMembers, testCase.want)
+			}
+		})
+	}
+}
+
 func TestLoadSSORequiresEverySetting(t *testing.T) {
 	for _, missing := range []string{
 		"FAULTLINE_OIDC_CLIENT_SECRET",
@@ -338,6 +374,7 @@ func clearEnvironment(t *testing.T) {
 	for _, key := range []string{
 		"FAULTLINE_ADDR",
 		"FAULTLINE_COOKIE_SECURE",
+		"FAULTLINE_SSO_ONLY_MEMBERS",
 		"FAULTLINE_TELEGRAM_BOT_TOKEN",
 		"FAULTLINE_TELEGRAM_PROXY",
 		"DATABASE_URL",

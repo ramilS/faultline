@@ -10,19 +10,22 @@ import (
 
 func TestProvidersReportsTheConfiguredProvider(t *testing.T) {
 	cases := map[string]struct {
-		provider string
-		oauth    bool
-		want     string
+		provider    string
+		onlyMembers bool
+		oauth       bool
+		want        string
 	}{
-		"off":        {"", false, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":false}}`},
-		"google":     {"google", false, `{"sso":{"enabled":true,"provider":"google"},"mcp_oauth":{"enabled":false}}`},
-		"zitadel":    {"zitadel", false, `{"sso":{"enabled":true,"provider":"zitadel"},"mcp_oauth":{"enabled":false}}`},
-		"oauth only": {"", true, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":true}}`},
+		"off":                        {"", false, false, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":false}}`},
+		"google":                     {"google", false, false, `{"sso":{"enabled":true,"provider":"google"},"mcp_oauth":{"enabled":false}}`},
+		"zitadel":                    {"zitadel", false, false, `{"sso":{"enabled":true,"provider":"zitadel"},"mcp_oauth":{"enabled":false}}`},
+		"oauth only":                 {"", false, true, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":true}}`},
+		"members sso only":           {"google", true, false, `{"sso":{"enabled":true,"provider":"google","required_for_members":true},"mcp_oauth":{"enabled":false}}`},
+		"members switch without sso": {"", true, false, `{"sso":{"enabled":false},"mcp_oauth":{"enabled":false}}`},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			api.NewProvidersHandler(testCase.provider, testCase.oauth).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", http.NoBody))
+			api.NewProvidersHandler(testCase.provider, testCase.onlyMembers, testCase.oauth).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", http.NoBody))
 
 			if recorder.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", recorder.Code)

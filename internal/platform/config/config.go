@@ -109,6 +109,9 @@ type SSOConfig struct {
 	RedirectURL          string
 	AllowedDomains       []string
 	AllowedOrganizations []string
+	// OnlyMembers turns off password sign-in for members; owners keep it as
+	// the way in when the identity provider is unreachable.
+	OnlyMembers bool
 }
 
 const (
@@ -471,6 +474,11 @@ func loadSSO() (SSOConfig, error) {
 	if sso.Provider == "" {
 		sso.Provider = SSOProviderGoogle
 	}
+	onlyMembers, err := boolValue("FAULTLINE_SSO_ONLY_MEMBERS", false)
+	if err != nil {
+		return SSOConfig{}, err
+	}
+	sso.OnlyMembers = onlyMembers
 	for domain := range strings.SplitSeq(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD"), ",") {
 		domain = strings.ToLower(strings.TrimSpace(domain))
 		if domain != "" {

@@ -726,6 +726,7 @@ takes effect at startup — there is no UI for it.
 | `FAULTLINE_OIDC_REDIRECT_URL` | Where the provider sends the caller back: faultline serves the callback at `/api/v1/auth/sso/callback`, and this value must be the redirect URI registered with the provider. |
 | `FAULTLINE_OIDC_ALLOWED_HD` | Google only. Comma-separated Workspace domains permitted to sign in. |
 | `FAULTLINE_OIDC_ALLOWED_ORGS` | Zitadel only. Comma-separated organization ids permitted to sign in. |
+| `FAULTLINE_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Ignored while SSO is off. |
 
 Once `FAULTLINE_OIDC_CLIENT_ID` is set, **every other variable is required**,
 except `FAULTLINE_OIDC_PROVIDER` and the allowlist of the provider you did not
@@ -783,6 +784,31 @@ everyone, so the limit becomes deployment-wide: five sign-ins burst, then one
 every twelve seconds. A team arriving together drains that in about two
 minutes — a refused caller re-clicks the sign-in button — but it is worth
 knowing before you conclude SSO is broken.
+
+### Password sign-in only for the owner
+
+With `FAULTLINE_SSO_ONLY_MEMBERS=true` members sign in only through the
+identity provider:
+
+- A member's password sign-in fails with the same *invalid credentials* as a
+  wrong password or an unknown address, so it reveals nothing about which
+  accounts exist. Passwords members set earlier stay stored but stop working.
+- A member cannot set or change a password: the owner's *Set password*, *New
+  user* and the member's own *Change password* are refused (and hidden in the
+  dashboard), an [invite](#inviting-users-by-link) offers only the identity
+  provider, and two-factor authentication, which guards the password step, is
+  not offered to members.
+- **The owner keeps password sign-in** (with two-factor authentication if it is
+  on), so the deployment stays reachable when the identity provider is down.
+  The login page leads with the SSO button and keeps the password form behind
+  *Owner? Sign in with a password*.
+
+- Sessions members opened with a password before the switch keep working
+  until they expire (up to 7 days): a session does not record how it was
+  signed in. To end them at once, have members use *Sign out of all other sessions*
+  or deactivate and reactivate the account.
+
+`GET /api/v1/auth/providers` reports the switch as `sso.required_for_members`.
 
 > **Before enabling this in production, complete one manual sign-in against
 > the real provider.** The automated tests verify faultline's own OIDC handling

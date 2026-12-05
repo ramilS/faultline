@@ -205,6 +205,8 @@ func (h *InviteHandler) applyInviteError(w http.ResponseWriter, operation string
 		return true
 	case errors.Is(err, auth.ErrInviteInvalid):
 		writeError(w, http.StatusGone, "this invite is invalid or has expired")
+	case errors.Is(err, auth.ErrPasswordSignInDisabled):
+		writeError(w, http.StatusForbidden, "members sign in with single sign-on")
 	case errors.Is(err, auth.ErrInviteGroupNotFound):
 		writeError(w, http.StatusBadRequest, "group not found")
 	case errors.Is(err, auth.ErrInviteLifetime):

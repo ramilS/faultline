@@ -16,14 +16,14 @@ const OWNER: ListedUser = {
   mfa_enabled: false
 };
 
-function renderRow(isSelf: boolean, user: ListedUser = OWNER) {
+function renderRow(isSelf: boolean, user: ListedUser = OWNER, passwords = true) {
   render(
     <Table>
       <TableBody>
         <UserRow
           user={user}
           isSelf={isSelf}
-          onSetPasswordRequested={vi.fn()}
+          onSetPasswordRequested={passwords ? vi.fn() : undefined}
           onDeactivateRequested={vi.fn()}
           onReactivateRequested={vi.fn()}
           onResetMfaRequested={vi.fn()}
@@ -53,5 +53,14 @@ describe("UserRow", () => {
 
     const reset = screen.queryByRole("button", { name: "Reset two-factor authentication for ada@example.com" });
     expect(reset !== null).toBe(offered);
+  });
+
+  it.each([
+    { members: "may have a password", passwords: true, offered: true },
+    { members: "sign in only with SSO", passwords: false, offered: false }
+  ])("offers Set password when members $members", ({ passwords, offered }) => {
+    renderRow(false, { ...OWNER, id: 2, role: "member", email: "bob@example.com" }, passwords);
+
+    expect(screen.queryByRole("button", { name: "Set password for bob@example.com" }) !== null).toBe(offered);
   });
 });

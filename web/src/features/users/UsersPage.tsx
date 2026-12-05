@@ -1,6 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import type { Group, Invite, ListedUser, ManagedUser } from "@/api";
+import { fetchAuthProviders, type Group, type Invite, type ListedUser, type ManagedUser } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -43,13 +43,24 @@ export function UsersPage() {
   const [reactivateTarget, setReactivateTarget] = useState<ManagedUser | null>(null);
   const [resetMfaTarget, setResetMfaTarget] = useState<ManagedUser | null>(null);
 
+  const [membersUseSSOOnly, setMembersUseSSOOnly] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchAuthProviders()
+      .then((providers) => active && setMembersUseSSOOnly(providers.sso?.required_for_members === true))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const selfId = session.state === "authenticated" ? session.user.id : null;
 
   return (
     <>
       <PageHeader title="Users" description="Manage who can sign in and what they can do.">
         <CreateInviteDialog onCreated={() => void invites.reload({ silent: true })} />
-        <CreateUserDialog onCreated={() => void reload({ silent: true })} />
+        {!membersUseSSOOnly && <CreateUserDialog onCreated={() => void reload({ silent: true })} />}
       </PageHeader>
 
       <div className="space-y-4 p-4 sm:p-6">
@@ -82,7 +93,7 @@ export function UsersPage() {
                   key={user.id}
                   user={user}
                   isSelf={user.id === selfId}
-                  onSetPasswordRequested={setPasswordTarget}
+                  onSetPasswordRequested={membersUseSSOOnly ? undefined : setPasswordTarget}
                   onDeactivateRequested={setDeactivateTarget}
                   onReactivateRequested={setReactivateTarget}
                   onResetMfaRequested={setResetMfaTarget}

@@ -103,6 +103,7 @@ type MFA struct {
 	clock            Clock
 	entropy          io.Reader
 	audit            func(string)
+	membersSSOOnly   bool
 	verifyPassword   func(string, string) (bool, error)
 	verificationGate *passwordVerificationGate
 }
@@ -127,9 +128,14 @@ func NewMFA(users UserRepository, sessions SessionRepository, factors MFAReposit
 		clock:            clock,
 		entropy:          entropy,
 		audit:            audit,
+		membersSSOOnly:   options.MembersUseSSOOnly,
 		verifyPassword:   VerifyPassword,
 		verificationGate: resolveVerificationGate(options),
 	}
+}
+
+func (m *MFA) passwordUsable(user User) bool {
+	return user.PasswordHash != "" && passwordAllowed(user.Role, m.membersSSOOnly)
 }
 
 func (m *MFA) Status(ctx context.Context, userID int64) (MFAStatus, error) {
@@ -137,7 +143,7 @@ func (m *MFA) Status(ctx context.Context, userID int64) (MFAStatus, error) {
 	if err != nil {
 		return MFAStatus{}, fmt.Errorf("find user: %w", err)
 	}
-	status := MFAStatus{Available: user.PasswordHash != ""}
+	status := MFAStatus{Available: m.passwordUsable(user)}
 	state, err := m.factors.Find(ctx, userID)
 	if errors.Is(err, ErrNotFound) || (err == nil && !state.Enabled) {
 		return status, nil
@@ -281,7 +287,7 @@ func (m *MFA) verifiedPasswordUser(ctx context.Context, userID int64, password s
 	if err != nil {
 		return User{}, fmt.Errorf("find user: %w", err)
 	}
-	if user.PasswordHash == "" {
+	if !m.passwordUsable(user) {
 		return User{}, ErrMFAUnavailable
 	}
 	matches, err := m.verificationGate.verify(m.verifyPassword, user.PasswordHash, password)

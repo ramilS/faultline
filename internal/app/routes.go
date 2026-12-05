@@ -104,7 +104,7 @@ func ssoRoutes(dependencies Dependencies) []route {
 	routes := []route{{
 		pattern: "GET /api/v1/auth/providers",
 		gate:    gatePublic,
-		handler: api.NewProvidersHandler(ssoProvider, dependencies.OAuthService != nil),
+		handler: api.NewProvidersHandler(ssoProvider, dependencies.MembersUseSSOOnly, dependencies.OAuthService != nil),
 	}}
 	if dependencies.SSOHandler == nil {
 		return routes

@@ -735,7 +735,8 @@ export interface Credentials {
 // and which provider it signs in with, which is what the login page uses to
 // decide whether to render the button and how to label it.
 export interface AuthProviders {
-  sso: { enabled: boolean; provider?: string };
+  /** `required_for_members`: members cannot sign in with a password; owners still can. */
+  sso: { enabled: boolean; provider?: string; required_for_members?: boolean };
   mcp_oauth?: { enabled: boolean };
 }
 

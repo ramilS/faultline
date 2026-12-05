@@ -181,6 +181,9 @@ func (s *Service) pendingInvite(ctx context.Context, token string) (Invite, [32]
 // AcceptInvite creates a password account from a pending invite and signs it
 // in. A new account has no second factor, so no challenge is issued.
 func (s *Service) AcceptInvite(ctx context.Context, token, name, password string, client SessionClient) (User, string, error) {
+	if !passwordAllowed(RoleMember, s.membersSSOOnly) {
+		return User{}, "", ErrPasswordSignInDisabled
+	}
 	invite, hash, err := s.pendingInvite(ctx, token)
 	if err != nil {
 		return User{}, "", err

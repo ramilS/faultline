@@ -207,19 +207,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: audit: %s\n", event)
 	}
 
+	membersUseSSOOnly := configuration.SSO.OnlyMembers
 	authService := auth.NewService(database.Users, database.Sessions, auth.ServiceOptions{
-		Identities:  database.Identities,
-		ReportError: reportAuthError,
-		MFA:         database.MFA,
-		MFALimiter:  loginLimiter,
-		Invites:     database.Invites,
-		Audit:       reportAudit,
+		Identities:        database.Identities,
+		ReportError:       reportAuthError,
+		MFA:               database.MFA,
+		MFALimiter:        loginLimiter,
+		Invites:           database.Invites,
+		Audit:             reportAudit,
+		MembersUseSSOOnly: membersUseSSOOnly,
 	})
 	var mfaService api.MFAService
 	if database.MFA != nil {
-		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit})
+		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit, MembersUseSSOOnly: membersUseSSOOnly})
 	}
-	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{Invites: database.Invites})
+	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{Invites: database.Invites, MembersUseSSOOnly: membersUseSSOOnly})
 	scopeResolver := access.NewResolver(database.Access)
 	projectService := project.NewService(database.Projects, database.Keys)
 	artifactService := artifactauth.NewService(database.ArtifactTokens, artifactauth.Options{})
@@ -491,6 +493,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		LoginLimiter:               loginLimiter,
 		ScopeResolver:              scopeResolver,
 		SSOHandler:                 ssoHandler,
+		MembersUseSSOOnly:          membersUseSSOOnly,
 		CookieSecure:               configuration.CookieSecure,
 		ReportError:                reportAuthError,
 	})

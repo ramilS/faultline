@@ -57,6 +57,7 @@ type Dependencies struct {
 	LoginLimiter               *auth.LoginLimiter
 	ScopeResolver              api.ScopeResolver
 	SSOHandler                 *api.SSOHandler
+	MembersUseSSOOnly          bool
 	CookieSecure               bool
 	ReportError                func(error)
 }
