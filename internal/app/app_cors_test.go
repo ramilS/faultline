@@ -170,3 +170,24 @@ func TestEnvelopePreflightIsRefusedWhenTheOriginGateRefusesIt(t *testing.T) {
 		}
 	}
 }
+
+func TestStoreRouteIsPublicWithAndWithoutTheTrailingSlash(t *testing.T) {
+	for _, path := range []string{"/api/1/store/", "/api/1/store"} {
+		reached := ""
+		dependencies := authDependencies(&authServiceStub{authErr: auth.ErrInvalidSession})
+		dependencies.StoreHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reached = r.PathValue("project_id")
+			w.WriteHeader(http.StatusOK)
+		})
+
+		recorder := httptest.NewRecorder()
+		New(dependencies).ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, path, http.NoBody))
+
+		if reached != "1" || recorder.Code != http.StatusOK {
+			t.Fatalf("%s: reached project %q, status %d", path, reached, recorder.Code)
+		}
+		if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+			t.Fatalf("%s: Access-Control-Allow-Origin = %q, want *", path, got)
+		}
+	}
+}

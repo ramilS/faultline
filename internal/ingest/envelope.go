@@ -53,6 +53,9 @@ var (
 // RequestOptions carries per-request decoding hints from the HTTP boundary.
 type RequestOptions struct {
 	Gzip bool
+	// Deflate reads a zlib stream: Sentry's Content-Encoding: deflate is the
+	// zlib format, not raw DEFLATE.
+	Deflate bool
 }
 
 // DefaultEnvironment labels events that omit an explicit environment.

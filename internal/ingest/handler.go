@@ -21,7 +21,8 @@ type SpanDispatcher func(projectID int64, spans []storage.SpanRow)
 type FeedbackDispatcher func(shardHint string, projectID int64, feedback []storage.FeedbackRow)
 
 // Handler admits Sentry ingestion envelopes over POST
-// /api/{project_id}/envelope/ (ServeSentry, in sentry_handler.go). It
+// /api/{project_id}/envelope/ (ServeSentry, in sentry_handler.go) and single
+// events over the legacy POST /api/{project_id}/store/ (ServeStore). It
 // authenticates with the project id path segment plus a Sentry public key —
 // from X-Sentry-Auth or the sentry_key query parameter — and no session; the
 // project's allowed domains then gate a browser's Origin. Order is lookup → decode → charge → deduplicate, so an

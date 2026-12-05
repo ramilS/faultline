@@ -423,18 +423,25 @@ func groupRoutes(dependencies Dependencies) []route {
 // below like any other numeric-looking segment; ProjectIDFromPath rejecting
 // "v1" as non-numeric is what fails it closed (see
 // TestRetiredEnvelopePathFailsClosedThroughTheRealHandler). The no-slash
-// variants spare clients a redirect on a POST body. It registers nothing when
-// no envelope handler is wired.
+// variants spare clients a redirect on a POST body. The legacy store endpoint
+// follows the same shape. Each registers nothing when its handler is not wired.
 func ingestRoutes(dependencies Dependencies) []route {
-	if dependencies.EnvelopeHandler == nil {
-		return nil
+	var routes []route
+	if dependencies.EnvelopeHandler != nil {
+		routes = append(routes, publicIngestRoutes("envelope", ingest.WithCORS(dependencies.EnvelopeHandler, dependencies.IngestOriginGate))...)
 	}
-	envelopeHandler := ingest.WithCORS(dependencies.EnvelopeHandler, dependencies.IngestOriginGate)
+	if dependencies.StoreHandler != nil {
+		routes = append(routes, publicIngestRoutes("store", ingest.WithCORS(dependencies.StoreHandler, dependencies.IngestOriginGate))...)
+	}
+	return routes
+}
+
+func publicIngestRoutes(endpoint string, handler http.Handler) []route {
 	return []route{
-		{pattern: "POST /api/{project_id}/envelope/{$}", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "POST /api/{project_id}/envelope", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "OPTIONS /api/{project_id}/envelope/{$}", gate: gatePublic, handler: envelopeHandler},
-		{pattern: "OPTIONS /api/{project_id}/envelope", gate: gatePublic, handler: envelopeHandler},
+		{pattern: "POST /api/{project_id}/" + endpoint + "/{$}", gate: gatePublic, handler: handler},
+		{pattern: "POST /api/{project_id}/" + endpoint, gate: gatePublic, handler: handler},
+		{pattern: "OPTIONS /api/{project_id}/" + endpoint + "/{$}", gate: gatePublic, handler: handler},
+		{pattern: "OPTIONS /api/{project_id}/" + endpoint, gate: gatePublic, handler: handler},
 	}
 }
 

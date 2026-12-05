@@ -63,6 +63,13 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 		}
 	}
 
+	return h.acceptSentryEnvelope(w, r, info, envelope, captured)
+}
+
+// acceptSentryEnvelope maps, charges and dispatches a decoded envelope from an
+// authorized key, then answers with its event id. captured is what the durable
+// path spills; the feeder decodes it as an envelope.
+func (h *Handler) acceptSentryEnvelope(w http.ResponseWriter, r *http.Request, info KeyInfo, envelope SentryEnvelope, captured []byte) EnvelopeOutcome {
 	parsed, err := EnvelopeFromSentryItems(envelope, h.now())
 	if err != nil {
 		writeSentryDecodeError(w, err)

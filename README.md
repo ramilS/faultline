@@ -20,9 +20,10 @@ into the binary; there is no separate service, queue, or worker to run.
 
 ## What you get
 
-- **Sentry-protocol-compatible ingestion** — one gzip-capable envelope endpoint
-  reachable from any browser origin, per-key rate limits, and optional durable
-  ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
+- **Sentry-protocol-compatible ingestion** — a gzip-capable envelope endpoint
+  plus the legacy `store` endpoint for SDKs older than envelopes, reachable from
+  any browser origin or only from a project's allowed domains, per-key and
+  per-project rate limits, and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
   maps directly, authenticated with a per-project artifact token; Faultline's own
   upload endpoint keeps working alongside them. `sentry-cli upload-proguard` and
   the Sentry Android Gradle plugin upload ProGuard/R8 mappings the same way (see
@@ -157,6 +158,16 @@ envelope unchanged to `/api/<project id>/envelope/`, is authenticated by the
 `dsn` in the envelope header: its public key is used, and its project id must
 match the one in the path, otherwise the request is rejected with `401`. The
 DSN's host is not compared, so the tunnel may forward through any proxy.
+
+SDKs released before envelopes post one JSON event to the legacy
+`POST /api/<project id>/store/` instead. Faultline accepts it as a one-event
+envelope: the same key authentication (`X-Sentry-Auth` or `sentry_key`; a store
+body has no `dsn`, so a request with neither gets `401`), allowed domains, rate
+limits, inbound filters, durable ingestion and metrics, and the same `200`
+`{"id":"…"}`. The body may be sent plain or with `Content-Encoding: gzip` or
+`deflate` (zlib); any other encoding gets `415`, and the base64-wrapped bodies of
+very old raven clients are not read. An event without an `event_id` is given
+one, and an event with `"type":"transaction"` is stored as a transaction.
 
 ## SDK setup
 

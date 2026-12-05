@@ -53,6 +53,7 @@ type Dependencies struct {
 	TelegramLinkService        api.TelegramLinkService
 	GroupService               api.GroupService
 	EnvelopeHandler            http.Handler
+	StoreHandler               http.Handler
 	IngestOriginGate           ingest.OriginGate
 	LoginLimiter               *auth.LoginLimiter
 	ScopeResolver              api.ScopeResolver
