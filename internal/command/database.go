@@ -86,6 +86,7 @@ type runtimeDatabase struct {
 	// — not a second one — wherever ingest is wired to resolve grouping rules,
 	// or invalidation silently invalidates a cache nothing reads from.
 	GroupingRuleCache *grouping.RuleCache
+	Retention         retentionChecker
 }
 
 func (database *runtimeDatabase) Close() {
@@ -160,5 +161,6 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Scrubbing:            projectSettings,
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),
+		Retention:            storagepostgres.NewRetentionStore(pool),
 	}, nil
 }

@@ -163,6 +163,28 @@ envelope stays in the spill log until it is persisted. A stored rule that no
 longer validates (for example a hand-edited row) makes ingest fall back to the
 built-in scrubbing and report an error for each envelope until the rule is fixed.
 
+## Data retention
+
+Events are kept for 30 days and request spans for 7, then TimescaleDB drops them
+a whole chunk at a time. Set `FAULTLINE_EVENT_RETENTION_DAYS` and
+`FAULTLINE_SPAN_RETENTION_DAYS` (1 to 3650) to change that, and apply the change
+explicitly, like a schema change:
+
+```sh
+docker compose exec faultline faultline migrate up
+```
+
+`migrate up` replaces only a policy whose interval differs from the setting and
+prints each one it changed (`events retention: 30 days -> 14 days`). Restarting
+the server does not touch the policies; while one differs from the setting, the
+server says so at startup. Shortening retention drops the older events on the
+policy's next run.
+
+An issue outlives its events. Its status, assignee, tag counts and event total
+stay, and the occurrence charts keep their hourly counts for the full 90 days
+even when events expire sooner. Once every event of an issue has expired, its
+page says it has no stored events.
+
 ## Android: readable stack traces
 
 R8 and ProGuard rename classes and methods, so an Android crash arrives as
