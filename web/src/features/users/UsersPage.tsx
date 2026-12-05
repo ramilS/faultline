@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import type { ManagedUser } from "@/api";
+import type { ListedUser, ManagedUser } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -11,6 +11,7 @@ import { useSession } from "@/features/auth/SessionProvider";
 import { CreateUserDialog } from "@/features/users/CreateUserDialog";
 import { DeactivateUserDialog } from "@/features/users/DeactivateUserDialog";
 import { ReactivateUserDialog } from "@/features/users/ReactivateUserDialog";
+import { ResetMfaDialog } from "@/features/users/ResetMfaDialog";
 import { SetPasswordDialog } from "@/features/users/SetPasswordDialog";
 import { UserRow } from "@/features/users/UserRow";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
@@ -28,10 +29,11 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 export function UsersPage() {
   const { session } = useSession();
   useDocumentTitle("Users");
-  const { state, reload } = useAsyncResource<ManagedUser[]>(useCallback(() => api.listUsers(), []));
+  const { state, reload } = useAsyncResource<ListedUser[]>(useCallback(() => api.listUsers(), []));
   const [passwordTarget, setPasswordTarget] = useState<ManagedUser | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<ManagedUser | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<ManagedUser | null>(null);
+  const [resetMfaTarget, setResetMfaTarget] = useState<ManagedUser | null>(null);
 
   const selfId = session.state === "authenticated" ? session.user.id : null;
 
@@ -74,6 +76,7 @@ export function UsersPage() {
                   onSetPasswordRequested={setPasswordTarget}
                   onDeactivateRequested={setDeactivateTarget}
                   onReactivateRequested={setReactivateTarget}
+                  onResetMfaRequested={setResetMfaTarget}
                 />
               ))}
             </TableBody>
@@ -91,6 +94,11 @@ export function UsersPage() {
         target={reactivateTarget}
         onClose={() => setReactivateTarget(null)}
         onReactivated={() => void reload({ silent: true })}
+      />
+      <ResetMfaDialog
+        target={resetMfaTarget}
+        onClose={() => setResetMfaTarget(null)}
+        onReset={() => void reload({ silent: true })}
       />
     </>
   );

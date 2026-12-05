@@ -174,6 +174,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		return runUserDeactivate(ctx, userOptions, stdout, stderr, database, dependencies)
 	case "user-password":
 		return runUserPassword(ctx, userOptions, stdout, stderr, database, dependencies)
+	case "user-mfa-reset":
+		return runUserMFAReset(ctx, userOptions, stdout, stderr, database)
 	case "group-list":
 		return runGroupList(ctx, stdout, stderr, database)
 	case "group-create":
@@ -197,10 +199,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: authentication: %v\n", err)
 	}
 
+	// One limiter instance for both sign-in paths: the SSO callback and the
+	// password login share the leaky bucket rather than each getting its own
+	// allowance per address.
+	loginLimiter := auth.NewLoginLimiter(nil)
+	reportAudit := func(event string) {
+		fmt.Fprintf(stderr, "faultline: audit: %s\n", event)
+	}
+
 	authService := auth.NewService(database.Users, database.Sessions, auth.ServiceOptions{
 		Identities:  database.Identities,
 		ReportError: reportAuthError,
+		MFA:         database.MFA,
+		MFALimiter:  loginLimiter,
 	})
+	var mfaService api.MFAService
+	if database.MFA != nil {
+		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit})
+	}
 	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{})
 	scopeResolver := access.NewResolver(database.Access)
 	projectService := project.NewService(database.Projects, database.Keys)
@@ -364,11 +380,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		})
 	}
 
-	// One limiter instance for both sign-in paths: the SSO callback and the
-	// password login share the leaky bucket rather than each getting its own
-	// allowance per address.
-	loginLimiter := auth.NewLoginLimiter(nil)
-
 	var ssoHandler *api.SSOHandler
 	if configuration.SSO.Enabled() {
 		provider, err := auth.NewOIDCProvider(ctx, auth.OIDCOptions{
@@ -442,6 +453,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		AuthService:                authService,
 		UserAdminService:           userAdminService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
+		MFAService:                 mfaService,
 		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),
 		OAuthService:               oauthService,
 		ProjectService:             projectService,
@@ -566,6 +578,7 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "       faultline user list")
 	fmt.Fprintln(output, "       faultline user deactivate --email <email>")
 	fmt.Fprintln(output, "       faultline user password --email <email>")
+	fmt.Fprintln(output, "       faultline user mfa-reset --email <email>")
 	fmt.Fprintln(output, "       faultline group create --name <name>")
 	fmt.Fprintln(output, "       faultline group list")
 	fmt.Fprintln(output, "       faultline group delete --name <name>")

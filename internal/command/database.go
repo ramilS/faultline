@@ -42,6 +42,7 @@ type runtimeDatabase struct {
 	Sessions         auth.SessionRepository
 	SessionDirectory auth.SessionDirectory
 	Identities       auth.IdentityRepository
+	MFA              auth.MFARepository
 	Projects         project.ProjectRepository
 	Keys             project.KeyRepository
 	Issues           issue.Repository
@@ -152,6 +153,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Sessions:             authRepositories.Sessions,
 		SessionDirectory:     authRepositories.SessionDirectory,
 		Identities:           authRepositories.Identities,
+		MFA:                  storagepostgres.NewMFARepository(pool),
 		Projects:             projectRepositories.Projects,
 		Keys:                 projectRepositories.Keys,
 		Issues:               issues,

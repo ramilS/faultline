@@ -133,3 +133,21 @@ func reportUserLookupFailure(stderr io.Writer, err error) int {
 	fmt.Fprintln(stderr, "faultline: could not look up user")
 	return 1
 }
+
+func runUserMFAReset(ctx context.Context, options userOptions, stdout, stderr io.Writer, database *runtimeDatabase) int {
+	user, err := database.Users.FindByEmail(ctx, auth.NormalizeEmail(options.Email))
+	if err != nil {
+		return reportUserLookupFailure(stderr, err)
+	}
+	reset := auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{})
+	if err := reset.Reset(ctx, cliActorID, user.ID); err != nil {
+		if errors.Is(err, auth.ErrMFANotEnabled) {
+			fmt.Fprintf(stderr, "faultline: %s has no two-factor authentication to reset\n", user.Email)
+			return 1
+		}
+		fmt.Fprintln(stderr, "faultline: could not reset two-factor authentication")
+		return 1
+	}
+	fmt.Fprintf(stdout, "reset two-factor authentication for %s\n", user.Email)
+	return 0
+}

@@ -48,8 +48,11 @@ type authServiceStub struct {
 	authErr  error
 }
 
-func (*authServiceStub) Login(context.Context, string, string, auth.SessionClient) (auth.User, string, error) {
-	return auth.User{}, "", auth.ErrInvalidCredentials
+func (*authServiceStub) Login(context.Context, string, string, auth.SessionClient) (auth.LoginOutcome, error) {
+	return auth.LoginOutcome{}, auth.ErrInvalidCredentials
+}
+func (*authServiceStub) CompleteMFALogin(context.Context, string, string, auth.SessionClient) (auth.User, string, error) {
+	return auth.User{}, "", auth.ErrMFAChallengeExpired
 }
 func (s *authServiceStub) Authenticate(context.Context, string) (auth.Session, auth.User, error) {
 	return auth.Session{}, s.authUser, s.authErr

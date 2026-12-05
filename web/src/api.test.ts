@@ -1099,3 +1099,50 @@ test("updateInboundFilters PUTs presets and rules as JSON", async () => {
     rules: [{ kind: "message", mode: "glob", pattern: "*ResizeObserver*" }]
   });
 });
+
+test("login reports the two-factor step when the server asks for it", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { mfa_required: true }));
+
+  const result = await createApi(fetch).login({ email: "ann@example.com", password: "correct horse" });
+
+  assert.equal(calls[0].url, "/api/v1/auth/login");
+  assert.deepEqual(result, { kind: "mfa_required" });
+});
+
+test("login returns the user when no second step is needed", async () => {
+  const user = { id: 1, name: "Ann", email: "ann@example.com", role: "member" };
+  const { fetch } = recordingFetch(jsonResponse(200, { user }));
+
+  const result = await createApi(fetch).login({ email: "ann@example.com", password: "correct horse" });
+
+  assert.deepEqual(result, { kind: "authenticated", user });
+});
+
+test("completeMfaLogin posts the code to the second login step", async () => {
+  const user = { id: 1, name: "Ann", email: "ann@example.com", role: "member" };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { user }));
+
+  const signedIn = await createApi(fetch).completeMfaLogin("123456");
+
+  assert.equal(calls[0].url, "/api/v1/auth/login/mfa");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { code: "123456" });
+  assert.deepEqual(signedIn, user);
+});
+
+test("enableMfa returns the recovery codes from the response", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { recovery_codes: ["aaaaa-bbbbb"] }));
+
+  const codes = await createApi(fetch).enableMfa("123456");
+
+  assert.equal(calls[0].url, "/api/v1/auth/mfa/enable");
+  assert.deepEqual(codes, ["aaaaa-bbbbb"]);
+});
+
+test("resetUserMfa deletes the user's factor", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(fetch).resetUserMfa(7);
+
+  assert.equal(calls[0].url, "/api/v1/users/7/mfa");
+  assert.equal(calls[0].init.method, "DELETE");
+});

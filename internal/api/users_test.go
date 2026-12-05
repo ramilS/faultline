@@ -243,7 +243,7 @@ func TestListUsersReturnsManagedShapeForOwner(t *testing.T) {
 	handler, _ := newTestApp(t, testApp{
 		authenticatedUser: auth.User{ID: 1, Role: auth.RoleOwner},
 		users: []auth.User{
-			{ID: 1, Email: "owner@example.com", Name: "Owner", Role: auth.RoleOwner},
+			{ID: 1, Email: "owner@example.com", Name: "Owner", Role: auth.RoleOwner, MFAEnabled: true},
 		},
 	})
 
@@ -261,9 +261,12 @@ func TestListUsersReturnsManagedShapeForOwner(t *testing.T) {
 	if len(body.Users) != 1 {
 		t.Fatalf("users = %v, want 1", body.Users)
 	}
-	assertExactKeys(t, body.Users[0], "id", "email", "name", "role", "deactivated_at", "created_at")
+	assertExactKeys(t, body.Users[0], "id", "email", "name", "role", "deactivated_at", "created_at", "mfa_enabled")
 	if body.Users[0]["role"] != "owner" {
 		t.Fatalf("role = %v, want owner", body.Users[0]["role"])
+	}
+	if body.Users[0]["mfa_enabled"] != true {
+		t.Fatalf("mfa_enabled = %v, want true", body.Users[0]["mfa_enabled"])
 	}
 }
 

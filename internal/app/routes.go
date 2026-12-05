@@ -83,6 +83,7 @@ func sentryCLIRoutes(dependencies Dependencies) []route {
 func authRoutes(authHandler *api.AuthHandler) []route {
 	return []route{
 		{pattern: "POST /api/v1/auth/login", gate: gatePublic, handler: http.HandlerFunc(authHandler.Login)},
+		{pattern: "POST /api/v1/auth/login/mfa", gate: gatePublic, handler: http.HandlerFunc(authHandler.LoginMFA)},
 		{pattern: "POST /api/v1/auth/logout", gate: gatePublic, handler: http.HandlerFunc(authHandler.Logout)},
 		{pattern: "GET /api/v1/auth/me", gate: gateSession, handler: http.HandlerFunc(authHandler.Me)},
 	}
@@ -134,6 +135,21 @@ func userRoutes(dependencies Dependencies) []route {
 		{pattern: "PATCH /api/v1/users/{id}", gate: gateOwner, handler: http.HandlerFunc(userHandler.PatchUser)},
 		{pattern: "POST /api/v1/users/{id}/password", gate: gateOwner, handler: http.HandlerFunc(userHandler.SetPassword)},
 		{pattern: "GET /api/v1/users/assignable", gate: gateMember, handler: http.HandlerFunc(userHandler.ListAssignable)},
+	}
+}
+
+func mfaRoutes(dependencies Dependencies) []route {
+	if dependencies.MFAService == nil {
+		return nil
+	}
+	handler := api.NewMFAHandler(dependencies.MFAService, dependencies.LoginLimiter, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/auth/mfa", gate: gateSession, handler: http.HandlerFunc(handler.Status)},
+		{pattern: "POST /api/v1/auth/mfa/setup", gate: gateSession, handler: http.HandlerFunc(handler.BeginEnrollment)},
+		{pattern: "POST /api/v1/auth/mfa/enable", gate: gateSession, handler: http.HandlerFunc(handler.ConfirmEnrollment)},
+		{pattern: "POST /api/v1/auth/mfa/recovery-codes", gate: gateSession, handler: http.HandlerFunc(handler.RegenerateRecoveryCodes)},
+		{pattern: "POST /api/v1/auth/mfa/disable", gate: gateSession, handler: http.HandlerFunc(handler.Disable)},
+		{pattern: "DELETE /api/v1/users/{id}/mfa", gate: gateOwner, handler: http.HandlerFunc(handler.Reset)},
 	}
 }
 
