@@ -1,5 +1,5 @@
 import type { EventDetail } from "../../api.ts";
-import type { EventPayloadFields, HttpRequest } from "./payloadReaders.ts";
+import type { CspViolation, EventPayloadFields, HttpRequest } from "./payloadReaders.ts";
 
 export interface EventSection {
   readonly id: string;
@@ -13,6 +13,10 @@ export interface EventSection {
  */
 export function isRequestEmpty(request: HttpRequest): boolean {
   return request.method === "" && request.url === "" && request.query === "" && request.headers.length === 0;
+}
+
+export function cspViolationCard(event: EventDetail, fields: EventPayloadFields): CspViolation | null {
+  return event.symbolicated_exception === null ? fields.csp : null;
 }
 
 /**
@@ -30,7 +34,8 @@ export function isRequestEmpty(request: HttpRequest): boolean {
  * render nothing at all when their data is absent (User, Request, Tags,
  * Contexts, SDK, Additional data, Dependencies, Request timeline). Stack
  * trace, Breadcrumbs and Raw payload always render — the first two as
- * empty-state cards, the last unconditionally. A section belongs here
+ * empty-state cards, the last unconditionally — except that a CSP violation
+ * with no exception renders its own card in the stack trace's place. A section belongs here
  * exactly when its card is in the DOM, so each condition below must mirror
  * the panel's own render guard rather than approximate it.
  */
@@ -41,7 +46,9 @@ export function buildEventSections(
   const { user, request, contexts, sdk, tags, extra, modules } = fields;
 
   return [
-    { id: "section-stack-trace", label: "Stack trace" },
+    cspViolationCard(event, fields) !== null
+      ? { id: "section-csp", label: "CSP violation" }
+      : { id: "section-stack-trace", label: "Stack trace" },
     { id: "section-breadcrumbs", label: "Breadcrumbs" },
     ...(user !== null && !user.isEmpty ? [{ id: "section-user", label: "User" }] : []),
     ...(request !== null && !isRequestEmpty(request) ? [{ id: "section-request", label: "Request" }] : []),

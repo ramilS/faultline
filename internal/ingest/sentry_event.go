@@ -33,6 +33,7 @@ type sentryEvent struct {
 	Exception   *sentryExceptionContainer                 `json:"exception"`
 	Threads     *sourcemap.ThreadValues[sentryStacktrace] `json:"threads"`
 	DebugMeta   json.RawMessage                           `json:"debug_meta"`
+	CSP         *sentryCSP                                `json:"csp"`
 	Request     struct {
 		Headers json.RawMessage `json:"headers"`
 	} `json:"request"`
@@ -129,6 +130,7 @@ func mapSentryEventInEnvelope(payload []byte, envelopeEventID string, receivedAt
 		Tags:        withContextTags(coerceSentryTags(raw.Tags), raw.Contexts.Device, raw.Contexts.OS),
 		User:        identity,
 		Exception:   exception,
+		Violation:   raw.CSP.violation(),
 		DebugMeta:   raw.DebugMeta,
 		filterFacts: sentryFilterFacts(raw, exception),
 		// bytes.Clone, not the parameter directly: payload aliases the envelope's

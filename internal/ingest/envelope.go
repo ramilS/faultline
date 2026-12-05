@@ -74,6 +74,7 @@ type Event struct {
 	RequestID   *string
 	Logger      string
 	Exception   *grouping.Exception
+	Violation   *grouping.Violation
 	Tags        map[string]string
 	User        *EventUser
 	Payload     json.RawMessage
@@ -119,7 +120,7 @@ type EventUser struct {
 
 // groupingInput adapts a decoded event to the input grouping.Fingerprint needs.
 func (e Event) groupingInput() grouping.GroupingInput {
-	return grouping.GroupingInput{Logger: e.Logger, Message: e.Message, Exception: e.Exception}
+	return grouping.GroupingInput{Logger: e.Logger, Message: e.Message, Exception: e.Exception, Violation: e.Violation}
 }
 
 // groupingRuleInput adapts a decoded event to the input grouping.EvaluateRules

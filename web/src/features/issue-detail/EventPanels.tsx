@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { Breadcrumbs } from "./Breadcrumbs";
+import { CspViolationPanel } from "./CspViolationPanel";
 import { DetailSection } from "./DetailSection";
 import { EventContextPanels } from "./EventContextPanels";
 import { EventSectionNav } from "./EventSectionNav";
@@ -16,6 +17,7 @@ import { parseEvent } from "./parsedEvent";
 import { RawPayload } from "./RawPayload";
 import { RequestTimeline } from "./RequestTimeline";
 import { StackTrace } from "./StackTrace";
+import { cspViolationCard } from "./eventSections";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 
 interface EventPanelsProps {
@@ -82,6 +84,7 @@ interface EventPanelStackProps {
  */
 function EventPanelStack({ event, sourceLinks }: EventPanelStackProps) {
   const parsed = useMemo(() => parseEvent(event), [event]);
+  const cspViolation = cspViolationCard(event, parsed.fields);
 
   return (
     <>
@@ -89,7 +92,9 @@ function EventPanelStack({ event, sourceLinks }: EventPanelStackProps) {
 
       <HighlightsPanel highlights={parsed.highlights} />
 
-      {event.symbolicated_exception === null ? (
+      {cspViolation !== null ? (
+        <CspViolationPanel violation={cspViolation} />
+      ) : event.symbolicated_exception === null ? (
         <DetailSection id="section-stack-trace" title="Stack trace">
           <EmptyState
             className="py-8"
