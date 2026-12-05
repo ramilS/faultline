@@ -35,11 +35,13 @@ func NewProjectSettingsStore(pool *pgxpool.Pool) *ProjectSettingsStore {
 
 func (store *ProjectSettingsStore) Settings(ctx context.Context, projectID int64) (ingest.ProjectSettings, error) {
 	var settings ingest.ProjectSettings
+	var filterPresets []string
 	err := store.pool.QueryRow(ctx,
-		`SELECT p.store_user_ip, p.scrub_data, p.scrub_extra_fields, p.scrub_safe_fields, p.scrub_rules, g.rules
+		`SELECT p.store_user_ip, p.scrub_data, p.scrub_extra_fields, p.scrub_safe_fields, p.scrub_rules, g.rules,
+		        p.inbound_filter_presets, p.inbound_filter_rules
 		 FROM projects p CROSS JOIN instance_scrubbing g WHERE p.id = $1`, projectID,
 	).Scan(&settings.StoreUserIP, &settings.Scrub.Enabled, &settings.Scrub.ExtraFields, &settings.Scrub.SafeFields,
-		&settings.Scrub.Rules, &settings.GlobalRules)
+		&settings.Scrub.Rules, &settings.GlobalRules, &filterPresets, &settings.Filters.Rules)
 	if err != nil {
 		return ingest.ProjectSettings{}, fmt.Errorf("find project settings: %w", err)
 	}
@@ -52,6 +54,7 @@ func (store *ProjectSettingsStore) Settings(ctx context.Context, projectID int64
 	if settings.GlobalRules, err = scrub.NormalizeRules(settings.GlobalRules); err != nil {
 		return ingest.ProjectSettings{}, fmt.Errorf("global scrubbing rules: %w", err)
 	}
+	settings.Filters.Presets = presetIDs(filterPresets)
 	return settings, nil
 }
 

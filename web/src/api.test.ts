@@ -1034,3 +1034,33 @@ test("revokeApiToken posts to the token's revoke path", async () => {
   assert.equal(calls[0].url, "/api/v1/auth/tokens/9/revoke");
   assert.equal(calls[0].init.method, "POST");
 });
+
+test("getInboundFilters GETs the project's inbound filters", async () => {
+  const filters = { presets: [], rules: [] };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, filters));
+  const api = createApi(fetch);
+
+  const result = await api.getInboundFilters("my app");
+
+  assert.equal(calls[0].url, "/api/v1/projects/my%20app/inbound-filters");
+  assert.equal(calls[0].init.method, "GET");
+  assert.deepEqual(result, filters);
+});
+
+test("updateInboundFilters PUTs presets and rules as JSON", async () => {
+  const input = {
+    presets: ["crawlers" as const],
+    rules: [{ kind: "message" as const, mode: "glob" as const, pattern: "*ResizeObserver*" }]
+  };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { presets: [], rules: [] }));
+  const api = createApi(fetch);
+
+  await api.updateInboundFilters("web", input);
+
+  assert.equal(calls[0].url, "/api/v1/projects/web/inbound-filters");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), {
+    presets: ["crawlers"],
+    rules: [{ kind: "message", mode: "glob", pattern: "*ResizeObserver*" }]
+  });
+});

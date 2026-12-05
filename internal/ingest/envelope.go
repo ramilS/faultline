@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/sourcemap"
 )
 
@@ -74,6 +75,35 @@ type Event struct {
 	User        *EventUser
 	Payload     json.RawMessage
 	DebugMeta   json.RawMessage
+
+	filterFacts eventFilterFacts
+}
+
+// eventFilterFacts are the fields inbound filters read that grouping does not
+// keep: every exception in the chain, not only the outermost one.
+type eventFilterFacts struct {
+	userAgent         string
+	exceptionTypes    []string
+	exceptionValues   []string
+	hasStacktrace     bool
+	throwingFrameURLs []string
+}
+
+func (e Event) inboundFilterEvent() inboundfilter.Event {
+	release := ""
+	if e.Release != nil {
+		release = *e.Release
+	}
+	return inboundfilter.Event{
+		Message:           e.Message,
+		ExceptionTypes:    e.filterFacts.exceptionTypes,
+		ExceptionValues:   e.filterFacts.exceptionValues,
+		Release:           release,
+		Environment:       e.Environment,
+		UserAgent:         e.filterFacts.userAgent,
+		HasStacktrace:     e.filterFacts.hasStacktrace,
+		ThrowingFrameURLs: e.filterFacts.throwingFrameURLs,
+	}
 }
 
 // EventUser is the single identity an event contributes to its issue's

@@ -12,6 +12,7 @@ import (
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/issue"
 	nativedebug "github.com/ramilS/faultline/internal/native"
@@ -66,6 +67,10 @@ type runtimeDatabase struct {
 	ProjectSettings *ingest.ProjectSettingsCache
 	// Scrubbing reads and writes a project's data-scrubbing configuration.
 	Scrubbing scrub.Repository
+	// InboundFilters backs the filter editor and InboundFilterDrops stores
+	// drop counts. Either may be nil in tests, which then run without them.
+	InboundFilters     inboundfilter.Repository
+	InboundFilterDrops inboundfilter.DropStore
 	// NotificationChannels and NotificationQueue back issue notifications:
 	// the dashboard's channel editor and the background delivery worker.
 	// Either may be nil in tests, which then run without notifications.
@@ -125,6 +130,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		ReportError: reportError,
 	})
 	projectSettings := storagepostgres.NewProjectSettingsStore(pool)
+	inboundFilters := storagepostgres.NewInboundFilterStore(pool)
 	labeller := issue.NewLabeller(storagepostgres.NewIssueLabelStore(pool), issue.LabellerOptions{ReportError: reportError})
 	artifactLimits := []storagepostgres.ArtifactStoreOption{
 		storagepostgres.WithArtifactQuota(configuration.ArtifactQuotaBytes),
@@ -158,6 +164,8 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		GroupingRuleCache:    ruleCache,
 		ProjectSettings:      ingest.NewProjectSettingsCache(projectSettings, time.Now),
 		Scrubbing:            projectSettings,
+		InboundFilters:       inboundFilters,
+		InboundFilterDrops:   inboundFilters,
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),
 	}, nil

@@ -88,6 +88,14 @@ func ParseMatcher(raw string) (ParsedMatcher, error) {
 	return ParsedMatcher{Field: field, Pattern: pattern, Kind: kind}, nil
 }
 
+func ParsePattern(value string) (ParsedMatcher, error) {
+	pattern, kind, err := parseGlob(value)
+	if err != nil {
+		return ParsedMatcher{}, err
+	}
+	return ParsedMatcher{Pattern: pattern, Kind: kind}, nil
+}
+
 func unquotePattern(rawPattern string) (string, error) {
 	if rawPattern == "" {
 		return "", ErrInvalidMatcher

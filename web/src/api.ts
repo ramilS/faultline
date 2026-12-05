@@ -366,6 +366,44 @@ export interface DataScrubbingView extends DataScrubbing {
   has_events: boolean;
 }
 
+export type InboundFilterPresetId = "script_error" | "browser_extensions" | "crawlers";
+export type InboundFilterKind = "error_type" | "message" | "release" | "user_agent" | "environment";
+export type InboundFilterMode = "glob" | "regex";
+
+export interface InboundFilterDrops {
+  dropped: number;
+  last_dropped_at: string | null;
+}
+
+export interface InboundFilterPreset extends InboundFilterDrops {
+  id: InboundFilterPresetId;
+  name: string;
+  description: string;
+  enabled: boolean;
+}
+
+/** An id is assigned by the server on save; a new rule is sent without one. */
+export interface InboundFilterRuleInput {
+  id?: string;
+  kind: InboundFilterKind;
+  mode: InboundFilterMode;
+  pattern: string;
+}
+
+export interface InboundFilterRule extends InboundFilterRuleInput, InboundFilterDrops {
+  id: string;
+}
+
+export interface InboundFilters {
+  presets: InboundFilterPreset[];
+  rules: InboundFilterRule[];
+}
+
+export interface InboundFiltersInput {
+  presets: InboundFilterPresetId[];
+  rules: InboundFilterRuleInput[];
+}
+
 export interface GlobalScrubbing {
   rules: ScrubRule[];
 }
@@ -660,6 +698,8 @@ export interface FaultlineApi {
   updateDataScrubbing(slug: string, input: DataScrubbing): Promise<DataScrubbing>;
   previewDataScrubbing(slug: string, config: DataScrubbing, source: ScrubPreviewSource): Promise<ScrubPreview>;
   getGlobalScrubbing(): Promise<GlobalScrubbingView>;
+  getInboundFilters(slug: string): Promise<InboundFilters>;
+  updateInboundFilters(slug: string, input: InboundFiltersInput): Promise<InboundFilters>;
   updateGlobalScrubbing(input: GlobalScrubbing): Promise<GlobalScrubbing>;
   previewGlobalScrubbing(rules: ScrubRule[], sample: string): Promise<ScrubPreview>;
   listNotificationChannels(slug: string): Promise<NotificationChannel[]>;
@@ -884,6 +924,12 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     updateDataScrubbing: async (slug, input) => {
       return request<DataScrubbing>(fetchImpl, dataScrubbingPath(slug), { method: "PUT", json: input });
     },
+    getInboundFilters: async (slug) => {
+      return request<InboundFilters>(fetchImpl, inboundFiltersPath(slug), { method: "GET" });
+    },
+    updateInboundFilters: async (slug, input) => {
+      return request<InboundFilters>(fetchImpl, inboundFiltersPath(slug), { method: "PUT", json: input });
+    },
     previewDataScrubbing: async (slug, config, source) => {
       return request<ScrubPreview>(fetchImpl, `${dataScrubbingPath(slug)}/preview`, {
         method: "POST",
@@ -1104,6 +1150,10 @@ function keysPath(slug: string): string {
 
 function dataScrubbingPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/data-scrubbing`;
+}
+
+function inboundFiltersPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/inbound-filters`;
 }
 
 function notificationChannelsPath(slug: string): string {

@@ -32,7 +32,10 @@ type sentryEvent struct {
 	Exception   *sentryExceptionContainer                 `json:"exception"`
 	Threads     *sourcemap.ThreadValues[sentryStacktrace] `json:"threads"`
 	DebugMeta   json.RawMessage                           `json:"debug_meta"`
-	Contexts    struct {
+	Request     struct {
+		Headers json.RawMessage `json:"headers"`
+	} `json:"request"`
+	Contexts struct {
 		Trace *struct {
 			TraceID string `json:"trace_id"`
 		} `json:"trace"`
@@ -126,6 +129,7 @@ func mapSentryEventInEnvelope(payload []byte, envelopeEventID string, receivedAt
 		User:        identity,
 		Exception:   exception,
 		DebugMeta:   raw.DebugMeta,
+		filterFacts: sentryFilterFacts(raw, exception),
 		// bytes.Clone, not the parameter directly: payload aliases the envelope's
 		// whole decompressed buffer (see sentry_envelope.go's readItemPayload), and
 		// this field is retained on pipeline.Item past the request — an uncloned
@@ -248,6 +252,7 @@ type sentryStacktrace struct {
 type sentryFrame struct {
 	Module   string `json:"module"`
 	Filename string `json:"filename"`
+	AbsPath  string `json:"abs_path"`
 	Function string `json:"function"`
 	InApp    bool   `json:"in_app"`
 	Package  string `json:"package"`

@@ -22,6 +22,7 @@ import (
 	"github.com/ramilS/faultline/internal/durable"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/issue"
 	nativedebug "github.com/ramilS/faultline/internal/native"
@@ -64,6 +65,8 @@ func (r reportingResolver) Resolve(ctx context.Context, input sourcemap.EventInp
 	}
 	return exception, nil
 }
+
+const inboundFilterDropFlushInterval = 10 * time.Second
 
 // feederDrainGrace bounds how long shutdown waits for the feeder to exit on
 // its own (DB healthy) before cancelling durable retries to unwedge it.
@@ -214,6 +217,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: ingestion: %v\n", err)
 	}
 
+	// Started before the persistence pipeline so its deferred stop runs after
+	// the pipeline's: the feeder's drain at shutdown can still drop events.
+	recordDrop := startInboundFilterDropCounter(database.InboundFilterDrops, stderr)
+	if recordDrop.stop != nil {
+		defer recordDrop.stop()
+	}
+
 	var persistence *pipeline.Pipeline
 	var envelopeHandler *ingest.Handler
 
@@ -245,6 +255,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			Rules:         database.GroupingRuleCache.Get,
 			Settings:      database.settingsLookup(),
 			Symbols:       nativeResolver.FunctionNames,
+			Drops:         recordDrop.record,
 		})
 		feederCtx, stopFeeder := context.WithCancel(context.Background())
 		feederDone := make(chan struct{})
@@ -313,6 +324,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			Rules:         database.GroupingRuleCache.Get,
 			Settings:      database.settingsLookup(),
 			Symbols:       nativeResolver.FunctionNames,
+			Drops:         recordDrop.record,
 		})
 	}
 
@@ -341,6 +353,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	}
 
 	scrubService := scrub.NewService(database.Scrubbing)
+	var inboundFilterService api.InboundFilterService
+	if database.InboundFilters != nil {
+		inboundFilterService = inboundfilter.NewService(database.InboundFilters)
+	}
 
 	notificationSender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: configuration.NotifyAllowPrivate})
 	var notificationService api.NotificationService
@@ -405,6 +421,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		GroupingRuleService:        groupingRuleService,
 		DataScrubbingService:       scrubService,
 		GlobalDataScrubbingService: scrubService,
+		InboundFilterService:       inboundFilterService,
 		NotificationService:        notificationService,
 		GroupService:               groupService,
 		EnvelopeHandler:            http.HandlerFunc(envelopeHandler.ServeSentry),
@@ -471,4 +488,28 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "       faultline group delete --name <name>")
 	fmt.Fprintln(output, "       faultline group members --name <name> (--add|--remove) <email>")
 	fmt.Fprintln(output, "       faultline group projects --name <name> (--add|--remove) <project slug>")
+}
+
+type inboundFilterDropCounter struct {
+	record ingest.DropRecorder
+	stop   func()
+}
+
+func startInboundFilterDropCounter(store inboundfilter.DropStore, stderr io.Writer) inboundFilterDropCounter {
+	if store == nil {
+		return inboundFilterDropCounter{}
+	}
+	counter := inboundfilter.NewDropCounter(time.Now)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		counter.Run(ctx, store, inboundFilterDropFlushInterval, persistenceShutdownTimeout, func(err error) {
+			fmt.Fprintf(stderr, "faultline: inbound filters: %v\n", err)
+		})
+	}()
+	return inboundFilterDropCounter{record: counter.Record, stop: func() {
+		cancel()
+		<-done
+	}}
 }
