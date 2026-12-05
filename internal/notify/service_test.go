@@ -11,13 +11,14 @@ import (
 type memoryChannels struct {
 	channels    map[int64]Channel
 	secrets     map[int64]string
+	headers     map[int64][]Header
 	lastCreate  *ChannelInput
 	lastUpdate  *ChannelInput
 	createCalls int
 }
 
 func newMemoryChannels(existing ...Channel) *memoryChannels {
-	repository := &memoryChannels{channels: map[int64]Channel{}, secrets: map[int64]string{}}
+	repository := &memoryChannels{channels: map[int64]Channel{}, secrets: map[int64]string{}, headers: map[int64][]Header{}}
 	for _, channel := range existing {
 		repository.channels[channel.ID] = channel
 	}
@@ -31,7 +32,7 @@ func (m *memoryChannels) Get(_ context.Context, _, channelID int64) (Channel, De
 	if !ok {
 		return Channel{}, Destination{}, ErrChannelNotFound
 	}
-	return channel, Destination{Kind: channel.Kind, Target: channel.Target, Secret: m.secrets[channelID]}, nil
+	return channel, Destination{Kind: channel.Kind, Target: channel.Target, Secret: m.secrets[channelID], Headers: m.headers[channelID]}, nil
 }
 
 func (m *memoryChannels) Create(_ context.Context, projectID int64, input ChannelInput) (Channel, error) {
@@ -69,7 +70,7 @@ func TestCreateRejectsInvalidInput(t *testing.T) {
 		"blank name":            {func(i *ChannelInput) { i.Name = "   " }, "name must be"},
 		"no trigger selected":   {func(i *ChannelInput) { i.NotifyNew, i.NotifyRegression = false, false }, "choose at least one"},
 		"unknown level":         {func(i *ChannelInput) { i.MinLevel = "critical" }, "min_level must be"},
-		"unknown kind":          {func(i *ChannelInput) { i.Kind = "slack" }, "kind must be"},
+		"unknown kind":          {func(i *ChannelInput) { i.Kind = "pagerduty" }, "kind must be"},
 		"blank environment":     {func(i *ChannelInput) { i.Environments = []string{"prod", " "} }, "each environment"},
 		"telegram chat by name": {func(i *ChannelInput) { i.Target = "ops chat" }, "chat id must be"},
 		"telegram no token":     {func(i *ChannelInput) { i.Secret = nil }, "bot token is required"},
@@ -174,7 +175,7 @@ func TestSendTestUsesTheStoredDestination(t *testing.T) {
 		t.Fatalf("SendTest = %v", err)
 	}
 	want := Destination{Kind: KindTelegram, Target: "-100", Secret: "123456789:token"}
-	if transport.destination != want || transport.notification.ProjectEmoji != "🛒" || transport.notification.Trigger != TriggerTest || transport.notification.IssueURL != "https://faultline.example/shop/issues" {
+	if !reflect.DeepEqual(transport.destination, want) || transport.notification.ProjectEmoji != "🛒" || transport.notification.Trigger != TriggerTest || transport.notification.IssueURL != "https://faultline.example/shop/issues" {
 		t.Fatalf("sent %+v to %+v", transport.notification, transport.destination)
 	}
 }

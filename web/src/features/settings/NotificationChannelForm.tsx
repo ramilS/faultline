@@ -10,16 +10,18 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { messageFor } from "@/errors";
 import {
+  CHANNEL_KIND_ORDER,
+  CHANNEL_KINDS,
   channelFormErrors,
   hasChannelFormError,
   initialChannelFormValues,
   NO_CHANNEL_FORM_ERRORS,
   NOTIFICATION_LEVELS,
+  TEMPLATE_VARIABLES,
   toChannelInput,
-  type ChannelFormValues
+  type ChannelFormValues,
+  type HeaderRow
 } from "@/features/settings/notificationChannelFormModel";
-
-const KIND_LABELS: Record<NotificationChannelKind, string> = { telegram: "Telegram", webhook: "Webhook" };
 
 interface NotificationChannelFormProps {
   slug: string;
@@ -67,6 +69,7 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
   };
 
   const isTelegram = values.kind === "telegram";
+  const spec = CHANNEL_KINDS[values.kind];
   const keepSecretHint = isEditing && channel.has_secret ? "Leave blank to keep the current one." : undefined;
   const storedProxy = isEditing ? channel.proxy : null;
 
@@ -86,16 +89,24 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
               value={values.kind}
               disabled={isEditing}
               onValueChange={(value) =>
-                update({ kind: value as NotificationChannelKind, target: "", secret: "", proxy: "", removeProxy: false })
+                update({
+                  kind: value as NotificationChannelKind,
+                  target: "",
+                  secret: "",
+                  proxy: "",
+                  removeProxy: false,
+                  bodyTemplate: "",
+                  headers: []
+                })
               }
             >
               <SelectTrigger id="channel-kind" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(KIND_LABELS) as NotificationChannelKind[]).map((kind) => (
+                {CHANNEL_KIND_ORDER.map((kind) => (
                   <SelectItem key={kind} value={kind}>
-                    {KIND_LABELS[kind]}
+                    {CHANNEL_KINDS[kind].label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -114,50 +125,60 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
           </Field>
         </div>
 
-        <Field
-          id="channel-target"
-          label={isTelegram ? "Chat ID" : "URL"}
-          error={errors.target}
-          hint={
-            isTelegram
-              ? "A numeric id such as -1001234567890, or @username for a public channel. Add the bot to the chat first."
-              : undefined
-          }
-        >
+        <Field id="channel-target" label={spec.targetLabel} error={errors.target} hint={spec.targetHint}>
           <Input
             id="channel-target"
             value={values.target}
             onChange={(event) => update({ target: event.target.value })}
-            placeholder={isTelegram ? "-1001234567890" : "https://hooks.example.com/faultline"}
+            placeholder={spec.targetPlaceholder}
             className="font-mono"
+            autoComplete="off"
+            spellCheck={false}
             aria-invalid={errors.target !== null}
-            aria-describedby={describedBy("channel-target", errors.target, isTelegram)}
+            aria-describedby={describedBy("channel-target", errors.target, spec.targetHint !== undefined)}
           />
         </Field>
 
-        <Field
-          id="channel-secret"
-          label={isTelegram ? "Bot token" : "Signing secret (optional)"}
-          error={errors.secret}
-          hint={
-            keepSecretHint ??
-            (isTelegram
-              ? "Issued by @BotFather. Stored on the server and never shown again."
-              : "Signs each request: X-Faultline-Signature is sha256= followed by the hex HMAC-SHA256 of the X-Faultline-Timestamp value, a dot, and the body.")
-          }
-        >
-          <Input
-            id="channel-secret"
-            type="password"
-            autoComplete="off"
-            value={values.secret}
-            onChange={(event) => update({ secret: event.target.value })}
-            placeholder={keepSecretHint === undefined ? undefined : "••••••••"}
-            className="font-mono"
-            aria-invalid={errors.secret !== null}
-            aria-describedby={describedBy("channel-secret", errors.secret, true)}
-          />
-        </Field>
+        {values.kind === "zulip" && <ZulipFields values={values} error={errors.zulip} onChange={update} />}
+
+        {spec.secret !== null && (
+          <Field id="channel-secret" label={spec.secret.label} error={errors.secret} hint={keepSecretHint ?? spec.secret.hint}>
+            <Input
+              id="channel-secret"
+              type="password"
+              autoComplete="off"
+              value={values.secret}
+              onChange={(event) => update({ secret: event.target.value })}
+              placeholder={keepSecretHint === undefined ? undefined : "••••••••"}
+              className="font-mono"
+              aria-invalid={errors.secret !== null}
+              aria-describedby={describedBy("channel-secret", errors.secret, true)}
+            />
+          </Field>
+        )}
+
+        {values.kind === "webhook" && (
+          <>
+            <HeaderRows rows={values.headers} error={errors.headers} onChange={(headers) => update({ headers })} />
+            <Field
+              id="channel-body-template"
+              label="Body template (optional)"
+              error={null}
+              hint={`Go text/template. Blank sends Faultline's JSON payload. Variables: ${TEMPLATE_VARIABLES}. {{json .Issue.Title}} writes a quoted JSON string; {{truncate 100 .Issue.Title}} shortens.`}
+            >
+              <textarea
+                id="channel-body-template"
+                value={values.bodyTemplate}
+                onChange={(event) => update({ bodyTemplate: event.target.value })}
+                rows={5}
+                spellCheck={false}
+                placeholder={'{"text": {{json .Text}}}'}
+                className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring/50 w-full rounded-md border px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+                aria-describedby="channel-body-template-hint"
+              />
+            </Field>
+          </>
+        )}
 
         {isTelegram && (
           <div className="space-y-2">
@@ -262,6 +283,96 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+interface ZulipFieldsProps {
+  values: ChannelFormValues;
+  error: string | null;
+  onChange: (changes: Partial<ChannelFormValues>) => void;
+}
+
+function ZulipFields({ values, error, onChange }: ZulipFieldsProps) {
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="space-y-2">
+          <Label htmlFor="channel-bot-email">Bot email</Label>
+          <Input
+            id="channel-bot-email"
+            value={values.botEmail}
+            onChange={(event) => onChange({ botEmail: event.target.value })}
+            placeholder="alerts-bot@example.zulipchat.com"
+            autoComplete="off"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="channel-stream">Stream</Label>
+          <Input id="channel-stream" value={values.stream} onChange={(event) => onChange({ stream: event.target.value })} placeholder="ops" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="channel-topic">Topic</Label>
+          <Input id="channel-topic" value={values.topic} onChange={(event) => onChange({ topic: event.target.value })} />
+        </div>
+      </div>
+      {error !== null && (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface HeaderRowsProps {
+  rows: HeaderRow[];
+  error: string | null;
+  onChange: (rows: HeaderRow[]) => void;
+}
+
+function HeaderRows({ rows, error, onChange }: HeaderRowsProps) {
+  const change = (index: number, changes: Partial<HeaderRow>) =>
+    onChange(rows.map((row, at) => (at === index ? { ...row, ...changes } : row)));
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">Headers (optional)</legend>
+      <p className="text-muted-foreground text-xs">
+        Sent with every request, for example Authorization. Values are stored like the secret and never shown again; leave a
+        saved one blank to keep it.
+      </p>
+      {rows.map((row, index) => (
+        <div key={index} className="flex gap-2">
+          <Input
+            aria-label={`Header ${index + 1} name`}
+            value={row.name}
+            onChange={(event) => change(index, { name: event.target.value, stored: false })}
+            placeholder="Authorization"
+            className="font-mono"
+            spellCheck={false}
+          />
+          <Input
+            aria-label={`Header ${index + 1} value`}
+            type="password"
+            autoComplete="off"
+            value={row.value}
+            onChange={(event) => change(index, { value: event.target.value })}
+            placeholder={row.stored ? "••••••••" : "Bearer …"}
+            className="font-mono"
+          />
+          <Button type="button" variant="outline" onClick={() => onChange(rows.filter((_, at) => at !== index))}>
+            Remove
+          </Button>
+        </div>
+      ))}
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { name: "", value: "", stored: false }])}>
+        Add header
+      </Button>
+      {error !== null && (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
+    </fieldset>
   );
 }
 

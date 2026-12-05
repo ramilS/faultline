@@ -2,6 +2,106 @@ import type { NotificationChannel, NotificationChannelInput, NotificationChannel
 
 export const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ["debug", "info", "warning", "error", "fatal"];
 
+export interface ChannelSecretSpec {
+  label: string;
+  hint: string;
+  /** The error shown when a required secret is missing on create; null when it is optional. */
+  missing: string | null;
+}
+
+export interface ChannelKindSpec {
+  label: string;
+  targetLabel: string;
+  targetPlaceholder: string;
+  targetHint: string | undefined;
+  /** null when the kind takes no secret: its URL is the credential. */
+  secret: ChannelSecretSpec | null;
+}
+
+const WEBHOOK_URL_HINT = "Treat this URL as a password: anyone who has it can post to the channel.";
+
+export const CHANNEL_KINDS: Record<NotificationChannelKind, ChannelKindSpec> = {
+  telegram: {
+    label: "Telegram",
+    targetLabel: "Chat ID",
+    targetPlaceholder: "-1001234567890",
+    targetHint: "A numeric id such as -1001234567890, or @username for a public channel. Add the bot to the chat first.",
+    secret: { label: "Bot token", hint: "Issued by @BotFather. Stored on the server and never shown again.", missing: "Enter the bot token from @BotFather." }
+  },
+  webhook: {
+    label: "Webhook",
+    targetLabel: "URL",
+    targetPlaceholder: "https://hooks.example.com/faultline",
+    targetHint: undefined,
+    secret: {
+      label: "Signing secret (optional)",
+      hint: "Signs each request: X-Faultline-Signature is sha256= followed by the hex HMAC-SHA256 of the X-Faultline-Timestamp value, a dot, and the body.",
+      missing: null
+    }
+  },
+  slack: {
+    label: "Slack",
+    targetLabel: "Incoming webhook URL",
+    targetPlaceholder: "https://hooks.slack.com/services/T000/B000/XXXX",
+    targetHint: `From a Slack app's Incoming Webhooks page. Mattermost and Rocket.Chat accept the same format. ${WEBHOOK_URL_HINT}`,
+    secret: null
+  },
+  discord: {
+    label: "Discord",
+    targetLabel: "Webhook URL",
+    targetPlaceholder: "https://discord.com/api/webhooks/123/abc",
+    targetHint: `Channel settings → Integrations → Webhooks. ${WEBHOOK_URL_HINT}`,
+    secret: null
+  },
+  teams: {
+    label: "Microsoft Teams",
+    targetLabel: "Workflow URL",
+    targetPlaceholder: "https://prod-00.westeurope.logic.azure.com/workflows/…",
+    targetHint: `From the Teams workflow "Post to a channel when a webhook request is received". ${WEBHOOK_URL_HINT}`,
+    secret: null
+  },
+  googlechat: {
+    label: "Google Chat",
+    targetLabel: "Webhook URL",
+    targetPlaceholder: "https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…",
+    targetHint: `Space → Apps & integrations → Webhooks. ${WEBHOOK_URL_HINT}`,
+    secret: null
+  },
+  ntfy: {
+    label: "ntfy",
+    targetLabel: "Topic URL",
+    targetPlaceholder: "https://ntfy.sh/my-faultline-alerts",
+    targetHint: "The server and topic, as you would subscribe to it.",
+    secret: { label: "Access token (optional)", hint: "For a protected topic: a tk_… token sent as a Bearer token.", missing: null }
+  },
+  gotify: {
+    label: "Gotify",
+    targetLabel: "Server URL",
+    targetPlaceholder: "https://gotify.example.com",
+    targetHint: undefined,
+    secret: { label: "Application token", hint: "Apps → create an application → its token.", missing: "Enter the application token." }
+  },
+  zulip: {
+    label: "Zulip",
+    targetLabel: "Server URL",
+    targetPlaceholder: "https://example.zulipchat.com",
+    targetHint: undefined,
+    secret: { label: "Bot API key", hint: "Personal settings → Bots → the bot's API key. An incoming webhook bot is enough.", missing: "Enter the bot's API key." }
+  }
+};
+
+export const CHANNEL_KIND_ORDER = Object.keys(CHANNEL_KINDS) as NotificationChannelKind[];
+
+/** A header row. A stored row left with a blank value keeps the value on the server. */
+export interface HeaderRow {
+  name: string;
+  value: string;
+  stored: boolean;
+}
+
+export const TEMPLATE_VARIABLES =
+  ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Text";
+
 export interface ChannelFormValues {
   name: string;
   kind: NotificationChannelKind;
@@ -17,6 +117,14 @@ export interface ChannelFormValues {
   /** Comma- or newline-separated; blank means every environment. */
   environments: string;
   minLevel: NotificationLevel;
+  /** Webhook only. Blank sends the fixed JSON payload. */
+  bodyTemplate: string;
+  /** Webhook only. */
+  headers: HeaderRow[];
+  /** Zulip only. */
+  botEmail: string;
+  stream: string;
+  topic: string;
 }
 
 export interface ChannelFormErrors {
@@ -25,9 +133,19 @@ export interface ChannelFormErrors {
   secret: string | null;
   proxy: string | null;
   triggers: string | null;
+  headers: string | null;
+  zulip: string | null;
 }
 
-export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = { name: null, target: null, secret: null, proxy: null, triggers: null };
+export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
+  name: null,
+  target: null,
+  secret: null,
+  proxy: null,
+  triggers: null,
+  headers: null,
+  zulip: null
+};
 
 const PROXY_URL = /^(https?|socks5h?):\/\/[^/\s?#]+\/?$/i;
 
@@ -44,7 +162,12 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       notifyNew: true,
       notifyRegression: true,
       environments: "",
-      minLevel: "error"
+      minLevel: "error",
+      bodyTemplate: "",
+      headers: [],
+      botEmail: "",
+      stream: "",
+      topic: "Faultline"
     };
   }
   return {
@@ -58,7 +181,12 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     notifyNew: channel.notify_new,
     notifyRegression: channel.notify_regression,
     environments: channel.environments.join(", "),
-    minLevel: channel.min_level
+    minLevel: channel.min_level,
+    bodyTemplate: channel.body_template,
+    headers: channel.header_names.map((name) => ({ name, value: "", stored: true })),
+    botEmail: channel.settings.bot_email ?? "",
+    stream: channel.settings.stream ?? "",
+    topic: channel.settings.topic ?? ""
   };
 }
 
@@ -87,28 +215,67 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean)
     errors.triggers = "Choose at least one of new issues and regressions.";
   }
   const target = values.target.trim();
+  const spec = CHANNEL_KINDS[values.kind];
   if (values.kind === "telegram") {
     if (target === "") {
       errors.target = "Enter the chat id or @channel username.";
-    }
-    if (!isEditing && values.secret.trim() === "") {
-      errors.secret = "Enter the bot token from @BotFather.";
     }
     const proxy = values.proxy.trim();
     if (!values.removeProxy && proxy !== "" && !PROXY_URL.test(proxy)) {
       errors.proxy = "Enter a URL such as socks5://user:password@host:1080 (http, https, socks5 or socks5h).";
     }
-  } else if (!/^https?:\/\/[^/\s]+/i.test(target)) {
+  } else if (!HTTP_URL.test(target)) {
     errors.target = "Enter an http:// or https:// URL.";
+  } else if (values.kind === "ntfy" && !NTFY_TOPIC_URL.test(target)) {
+    errors.target = "Enter the topic URL, such as https://ntfy.sh/my-alerts.";
+  }
+  const missingSecret = spec.secret?.missing ?? null;
+  if (missingSecret !== null && !isEditing && values.secret.trim() === "") {
+    errors.secret = missingSecret;
+  }
+  if (values.kind === "webhook") {
+    errors.headers = headerRowsError(values.headers);
+  }
+  if (values.kind === "zulip") {
+    errors.zulip = zulipError(values);
   }
   return errors;
+}
+
+const HTTP_URL = /^https?:\/\/[^/\s]+/i;
+const NTFY_TOPIC_URL = /^https?:\/\/[^/\s]+(\/[^/\s?#]+)*\/[-\w]+\/?$/i;
+
+function headerRowsError(rows: readonly HeaderRow[]): string | null {
+  for (const row of rows) {
+    const name = row.name.trim();
+    if (name === "" && row.value.trim() !== "") {
+      return "Name every header that has a value.";
+    }
+    if (name !== "" && !row.stored && row.value.trim() === "") {
+      return `Enter a value for ${name}.`;
+    }
+  }
+  return null;
+}
+
+function zulipError(values: ChannelFormValues): string | null {
+  if (!values.botEmail.includes("@")) {
+    return "Enter the bot's email address.";
+  }
+  if (values.stream.trim() === "" || values.topic.trim() === "") {
+    return "Enter the stream and the topic to post to.";
+  }
+  return null;
 }
 
 export function hasChannelFormError(errors: ChannelFormErrors): boolean {
   return Object.values(errors).some((error) => error !== null);
 }
 
-/** Leaves `secret` and `proxy` out when blank, so on edit the server keeps the stored ones. */
+/**
+ * Leaves `secret` and `proxy` out when blank, so on edit the server keeps the
+ * stored ones, and sends a stored header left blank as null for the same reason.
+ */
 export function toChannelInput(values: ChannelFormValues, isEditing: boolean): NotificationChannelInput {
   const input: NotificationChannelInput = {
     name: values.name.trim(),
@@ -121,7 +288,7 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     min_level: values.minLevel
   };
   const secret = values.secret.trim();
-  if (secret !== "" || !isEditing) {
+  if (CHANNEL_KINDS[values.kind].secret !== null && (secret !== "" || !isEditing)) {
     input.secret = secret;
   }
   const proxy = values.proxy.trim();
@@ -129,6 +296,18 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     input.proxy = "";
   } else if (values.kind === "telegram" && proxy !== "") {
     input.proxy = proxy;
+  }
+  if (values.kind === "webhook") {
+    input.body_template = values.bodyTemplate.trim();
+    input.headers = values.headers
+      .filter((row) => row.name.trim() !== "")
+      .map((row) => {
+        const value = row.value.trim();
+        return { name: row.name.trim(), value: row.stored && value === "" ? null : value };
+      });
+  }
+  if (values.kind === "zulip") {
+    input.settings = { bot_email: values.botEmail.trim(), stream: values.stream.trim(), topic: values.topic.trim() };
   }
   return input;
 }

@@ -83,7 +83,7 @@ func (s *Service) List(ctx context.Context, projectID int64) ([]Channel, error) 
 }
 
 func (s *Service) Create(ctx context.Context, projectID int64, input ChannelInput) (Channel, error) {
-	normalized, err := s.normalizeInput(input, true)
+	normalized, err := s.normalizeInput(input, nil)
 	if err != nil {
 		return Channel{}, err
 	}
@@ -98,7 +98,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, input ChannelInpu
 // change: a Telegram token and a webhook signing key are different secrets,
 // and switching kind while keeping the stored one would misuse it.
 func (s *Service) Update(ctx context.Context, projectID, channelID int64, input ChannelInput) (Channel, error) {
-	existing, _, err := s.repository.Get(ctx, projectID, channelID)
+	existing, stored, err := s.repository.Get(ctx, projectID, channelID)
 	if err != nil {
 		return Channel{}, fmt.Errorf("update notification channel: %w", err)
 	}
@@ -106,7 +106,7 @@ func (s *Service) Update(ctx context.Context, projectID, channelID int64, input 
 		return Channel{}, invalid("kind cannot be changed")
 	}
 	input.Kind = existing.Kind
-	normalized, err := s.normalizeInput(input, false)
+	normalized, err := s.normalizeInput(input, &stored)
 	if err != nil {
 		return Channel{}, err
 	}
@@ -151,11 +151,18 @@ func (s *Service) projectURL(slug string) string {
 	return strings.TrimRight(s.publicURL, "/") + "/" + url.PathEscape(slug) + "/issues"
 }
 
-// normalizeInput trims and validates input. creating requires a secret for
-// Telegram; on update a nil secret means "keep the stored one".
-func (s *Service) normalizeInput(input ChannelInput, creating bool) (ChannelInput, error) {
+// normalizeInput trims and validates input. stored is nil on create; on
+// update it is the channel as saved, whose secret and header values a nil
+// input keeps.
+func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (ChannelInput, error) {
 	input.Name = strings.TrimSpace(input.Name)
 	input.Target = strings.TrimSpace(input.Target)
+	input.BodyTemplate = strings.TrimSpace(input.BodyTemplate)
+	input.Settings = Settings{
+		BotEmail: strings.TrimSpace(input.Settings.BotEmail),
+		Stream:   strings.TrimSpace(input.Settings.Stream),
+		Topic:    strings.TrimSpace(input.Settings.Topic),
+	}
 	if input.Name == "" || utf8.RuneCountInString(input.Name) > maxNameRunes {
 		return ChannelInput{}, invalid(fmt.Sprintf("name must be 1 to %d characters", maxNameRunes))
 	}
@@ -181,18 +188,53 @@ func (s *Service) normalizeInput(input ChannelInput, creating bool) (ChannelInpu
 		trimmed := strings.TrimSpace(*input.Proxy)
 		input.Proxy = &trimmed
 	}
+	if err := refuseFieldsOfOtherKinds(input); err != nil {
+		return ChannelInput{}, err
+	}
 	switch input.Kind {
 	case KindTelegram:
-		err = validateTelegram(input, creating, s.allowPrivate)
+		err = validateTelegram(input, stored == nil, s.allowPrivate)
 	case KindWebhook:
-		err = validateWebhook(input, s.allowPrivate)
+		input, err = s.normalizeWebhook(input, stored)
+	case KindSlack, KindDiscord, KindTeams, KindGoogleChat:
+		err = validateChatWebhook(input, s.allowPrivate)
+	case KindNtfy:
+		err = s.validateNtfy(input, stored)
+	case KindGotify:
+		err = s.validateGotify(input, stored)
+	case KindZulip:
+		err = s.validateZulip(input, stored)
 	default:
-		err = invalid("kind must be telegram or webhook")
+		err = invalid("kind must be one of " + kindList())
 	}
 	if err != nil {
 		return ChannelInput{}, err
 	}
 	return input, nil
+}
+
+func kindList() string {
+	names := make([]string, len(Kinds))
+	for index, kind := range Kinds {
+		names[index] = string(kind)
+	}
+	return strings.Join(names, ", ")
+}
+
+func refuseFieldsOfOtherKinds(input ChannelInput) error {
+	if input.Kind != KindTelegram && input.Proxy != nil && *input.Proxy != "" {
+		return invalid("a proxy can only be set on a Telegram channel")
+	}
+	if input.Kind != KindWebhook && input.BodyTemplate != "" {
+		return invalid("a body template can only be set on a webhook channel")
+	}
+	if input.Kind != KindWebhook && len(input.Headers) > 0 {
+		return invalid("custom headers can only be set on a webhook channel")
+	}
+	if input.Kind != KindZulip && input.Settings != (Settings{}) {
+		return invalid("bot email, stream and topic can only be set on a Zulip channel")
+	}
+	return nil
 }
 
 func validateTelegram(input ChannelInput, creating, allowPrivate bool) error {
@@ -216,21 +258,29 @@ func validateTelegram(input ChannelInput, creating, allowPrivate bool) error {
 	return nil
 }
 
-// validateWebhook refuses, up front, a URL whose host is plainly an address
-// the sender's dial guard would refuse. It is early feedback only: a hostname
-// is checked against what it resolves to at send time, not here.
-func validateWebhook(input ChannelInput, allowPrivate bool) error {
-	if input.Proxy != nil && *input.Proxy != "" {
-		return invalid("a proxy can only be set on a Telegram channel")
+// validateURL refuses, up front, a URL whose host is plainly an address the
+// sender's dial guard would refuse. It is early feedback only: a hostname is
+// checked against what it resolves to at send time, not here.
+func validateURL(field, raw string, allowPrivate bool) (*url.URL, error) {
+	if len(raw) > maxTargetLength {
+		return nil, invalid(fmt.Sprintf("%s must be at most %d characters", field, maxTargetLength))
 	}
-	if len(input.Target) > maxTargetLength {
-		return invalid(fmt.Sprintf("url must be at most %d characters", maxTargetLength))
-	}
-	parsed, err := url.Parse(input.Target)
+	parsed, err := url.Parse(raw)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-		return invalid("url must be an absolute http or https URL")
+		return nil, invalid(field + " must be an absolute http or https URL")
 	}
-	return refuseInsideHost("url", parsed.Hostname(), allowPrivate)
+	if err := refuseInsideHost(field, parsed.Hostname(), allowPrivate); err != nil {
+		return nil, err
+	}
+	return parsed, nil
+}
+
+func validateChatWebhook(input ChannelInput, allowPrivate bool) error {
+	if input.Secret != nil && *input.Secret != "" {
+		return invalid("this channel type takes no secret; the webhook URL is the credential")
+	}
+	_, err := validateURL("url", input.Target, allowPrivate)
+	return err
 }
 
 // refuseInsideHost refuses, up front, a host that is plainly an address the

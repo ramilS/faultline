@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -14,7 +15,9 @@ import (
 )
 
 const notificationChannelColumns = `
-	id, project_id, name, kind, target, secret <> '', proxy_url, enabled, notify_new, notify_regression,
+	id, project_id, name, kind, target, secret <> '', proxy_url, body_template,
+	ARRAY(SELECT header->>'name' FROM jsonb_array_elements(headers) WITH ORDINALITY AS listed(header, position) ORDER BY position),
+	settings, enabled, notify_new, notify_regression,
 	environments, min_level, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
 
 type notificationChannelRepository struct {
@@ -52,15 +55,19 @@ func (repository *notificationChannelRepository) Get(ctx context.Context, projec
 		channel notify.Channel
 		secret  string
 	)
-	row := repository.pool.QueryRow(ctx, `SELECT `+notificationChannelColumns+`, secret FROM notification_channels WHERE project_id = $1 AND id = $2`, projectID, channelID)
-	err := row.Scan(append(notificationChannelTargets(&channel), &secret)...)
+	var headers []notify.Header
+	row := repository.pool.QueryRow(ctx, `SELECT `+notificationChannelColumns+`, secret, headers FROM notification_channels WHERE project_id = $1 AND id = $2`, projectID, channelID)
+	err := row.Scan(append(notificationChannelTargets(&channel), &secret, &headers)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.Destination{}, notify.ErrChannelNotFound
 	}
 	if err != nil {
 		return notify.Channel{}, notify.Destination{}, fmt.Errorf("get notification channel: %w", err)
 	}
-	destination := notify.Destination{Kind: channel.Kind, Target: channel.Target, Secret: secret, Proxy: channel.Proxy}
+	destination := notify.Destination{
+		Kind: channel.Kind, Target: channel.Target, Secret: secret, Proxy: channel.Proxy,
+		BodyTemplate: channel.BodyTemplate, Headers: headers, Settings: channel.Settings,
+	}
 	return redactChannel(channel), destination, nil
 }
 
@@ -89,12 +96,22 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 		return notify.Channel{}, notify.ErrTooManyChannels
 	}
 
+	headers, err := encodeHeaders(input.Headers)
+	if err != nil {
+		return notify.Channel{}, err
+	}
+	if headers == nil {
+		empty := "[]"
+		headers = &empty
+	}
 	var channel notify.Channel
 	err = tx.QueryRow(ctx, `
-		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, enabled, notify_new, notify_regression, environments, min_level)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, body_template, headers, settings,
+			enabled, notify_new, notify_regression, environments, min_level)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING `+notificationChannelColumns,
 		projectID, input.Name, string(input.Kind), input.Target, valueOrEmpty(input.Secret), valueOrEmpty(input.Proxy),
+		input.BodyTemplate, *headers, input.Settings,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 	).Scan(notificationChannelTargets(&channel)...)
 	if err != nil {
@@ -109,16 +126,22 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 // Update also clears the channel's last error: it described the previous
 // configuration, and leaving it up would read as a verdict on the new one.
 func (repository *notificationChannelRepository) Update(ctx context.Context, projectID, channelID int64, input notify.ChannelInput) (notify.Channel, error) {
+	headers, err := encodeHeaders(input.Headers)
+	if err != nil {
+		return notify.Channel{}, err
+	}
 	var channel notify.Channel
-	err := repository.pool.QueryRow(ctx, `
+	err = repository.pool.QueryRow(ctx, `
 		UPDATE notification_channels SET
 			name = $3, target = $4, secret = COALESCE($5, secret), proxy_url = COALESCE($6, proxy_url), enabled = $7,
 			notify_new = $8, notify_regression = $9, environments = $10, min_level = $11,
+			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14,
 			last_error = NULL, last_error_at = NULL
 		WHERE project_id = $1 AND id = $2
 		RETURNING `+notificationChannelColumns,
 		projectID, channelID, input.Name, input.Target, input.Secret, input.Proxy,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
+		input.BodyTemplate, headers, input.Settings,
 	).Scan(notificationChannelTargets(&channel)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.ErrChannelNotFound
@@ -143,7 +166,7 @@ func (repository *notificationChannelRepository) Delete(ctx context.Context, pro
 func notificationChannelTargets(channel *notify.Channel) []any {
 	return []any{
 		&channel.ID, &channel.ProjectID, &channel.Name, &channel.Kind, &channel.Target, &channel.HasSecret, &channel.Proxy,
-		&channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression, &channel.Environments, &channel.MinLevel,
+		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression, &channel.Environments, &channel.MinLevel,
 		&channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
 	}
 }
@@ -161,6 +184,24 @@ func scanNotificationChannel(rows pgx.Rows) (notify.Channel, error) {
 func redactChannel(channel notify.Channel) notify.Channel {
 	channel.Proxy = notify.RedactedProxy(channel.Proxy)
 	return channel
+}
+
+// encodeHeaders returns the headers as JSON for the headers column, or nil
+// to keep the stored ones. The Service has set every value by now.
+func encodeHeaders(headers []notify.HeaderInput) (*string, error) {
+	if headers == nil {
+		return nil, nil
+	}
+	stored := make([]notify.Header, 0, len(headers))
+	for _, header := range headers {
+		stored = append(stored, notify.Header{Name: header.Name, Value: valueOrEmpty(header.Value)})
+	}
+	encoded, err := json.Marshal(stored)
+	if err != nil {
+		return nil, fmt.Errorf("encode notification channel headers: %w", err)
+	}
+	text := string(encoded)
+	return &text, nil
 }
 
 func valueOrEmpty(value *string) string {
@@ -209,7 +250,7 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 			RETURNING d.id, d.channel_id, d.issue_id, d.trigger, d.environment, d.event_id, d.attempts
 		)
 		SELECT claimed.id, claimed.channel_id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''),
-		       c.kind, c.target, c.secret, c.proxy_url, p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
+		       c.kind, c.target, c.secret, c.proxy_url, c.body_template, c.headers, c.settings, p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
 		FROM claimed
 		JOIN notification_channels c ON c.id = claimed.channel_id
 		JOIN projects p ON p.id = c.project_id
@@ -227,7 +268,7 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		n := &delivery.Notification
 		d := &delivery.Destination
 		if err := rows.Scan(&delivery.ID, &delivery.ChannelID, &delivery.Attempts, &n.Trigger, &n.Environment, &n.EventID,
-			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level); err != nil {
+			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &d.BodyTemplate, &d.Headers, &d.Settings, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level); err != nil {
 			return nil, fmt.Errorf("scan notification delivery: %w", err)
 		}
 		deliveries = append(deliveries, delivery)

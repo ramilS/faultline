@@ -37,3 +37,25 @@ func TestTelegramIsNotSubjectToTheWebhookGuard(t *testing.T) {
 		t.Fatalf("Send = %v, path = %q; the Telegram client must not apply the webhook guard", err, captured.path)
 	}
 }
+
+func TestEveryHTTPKindIsSubjectToTheWebhookGuard(t *testing.T) {
+	for _, kind := range Kinds {
+		if kind == KindTelegram {
+			continue
+		}
+		t.Run(string(kind), func(t *testing.T) {
+			server, captured := recordingServer(t, http.StatusOK, "ok", nil)
+			target := strings.Replace(server.URL, "127.0.0.1", "localhost", 1) + "/topic"
+
+			err := NewSender(SenderOptions{AllowPrivateNetworks: true}).Send(t.Context(), Destination{Kind: kind, Target: target, Secret: "s"}, sampleNotification, 1)
+
+			failure, ok := errors.AsType[*SendError](err)
+			if !ok || !failure.Permanent || !strings.HasPrefix(failure.Message, string(kind)+": destination address is not allowed: ") {
+				t.Fatalf("Send = %#v, want a permanent refusal", err)
+			}
+			if captured.path != "" {
+				t.Fatalf("the refused destination still received %s", captured.path)
+			}
+		})
+	}
+}

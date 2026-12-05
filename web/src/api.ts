@@ -445,24 +445,52 @@ export interface ScrubPreview {
 
 export type ScrubPreviewSource = { sample: string } | { latest_event: true };
 
-export type NotificationChannelKind = "telegram" | "webhook";
+export type NotificationChannelKind =
+  | "telegram"
+  | "webhook"
+  | "slack"
+  | "discord"
+  | "teams"
+  | "googlechat"
+  | "ntfy"
+  | "gotify"
+  | "zulip";
+
+/** Zulip only: the bot and where it posts. Empty for every other kind. */
+export interface NotificationChannelSettings {
+  bot_email?: string;
+  stream?: string;
+  topic?: string;
+}
+
+/** A webhook header to save; a null value keeps the value stored under the same name. */
+export interface NotificationHeaderInput {
+  name: string;
+  value: string | null;
+}
 
 export type NotificationLevel = "debug" | "info" | "warning" | "error" | "fatal";
 
 /**
  * A destination for a project's new-issue and regression alerts. The secret
- * (bot token or webhook signing key) is write-only: the server only ever says
- * whether one is set.
+ * (bot token, signing key, access token or API key) and webhook header values
+ * are write-only: the server only says whether a secret is set and names the
+ * headers.
  */
 export interface NotificationChannel {
   id: number;
   name: string;
   kind: NotificationChannelKind;
-  /** A Telegram chat id or @username, or a webhook URL. */
+  /** A Telegram chat id or @username, or the URL the kind posts to. */
   target: string;
   has_secret: boolean;
   /** Telegram only: the proxy URL with its password masked, or null for a direct connection. */
   proxy: string | null;
+  /** Webhook only: the Go text/template the body is rendered from, or "" for the fixed JSON payload. */
+  body_template: string;
+  /** Webhook only: the custom headers' names; their values are never returned. */
+  header_names: string[];
+  settings: NotificationChannelSettings;
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
@@ -476,9 +504,9 @@ export interface NotificationChannel {
 }
 
 /**
- * Create or full update. Omitting `secret` or `proxy` on update keeps the
- * stored one, and an empty `proxy` removes it; `kind` cannot change after
- * creation.
+ * Create or full update. Omitting `secret`, `proxy` or `headers` on update
+ * keeps the stored one, and an empty `proxy` removes it; `kind` cannot change
+ * after creation.
  */
 export interface NotificationChannelInput {
   name: string;
@@ -486,6 +514,9 @@ export interface NotificationChannelInput {
   target: string;
   secret?: string;
   proxy?: string;
+  body_template?: string;
+  headers?: NotificationHeaderInput[];
+  settings?: NotificationChannelSettings;
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;

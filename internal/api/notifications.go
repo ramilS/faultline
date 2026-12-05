@@ -13,7 +13,7 @@ import (
 	"github.com/ramilS/faultline/internal/project"
 )
 
-const notificationChannelBodyLimit = 16 << 10
+const notificationChannelBodyLimit = 32 << 10
 
 // NotificationService is the channel behavior required by the HTTP layer;
 // *notify.Service satisfies it.
@@ -43,21 +43,37 @@ func NewNotificationHandler(service NotificationService, projects ProjectResolve
 }
 
 type notificationChannelResponse struct {
-	ID               int64      `json:"id"`
-	Name             string     `json:"name"`
-	Kind             string     `json:"kind"`
-	Target           string     `json:"target"`
-	HasSecret        bool       `json:"has_secret"`
-	Proxy            *string    `json:"proxy"`
-	Enabled          bool       `json:"enabled"`
-	NotifyNew        bool       `json:"notify_new"`
-	NotifyRegression bool       `json:"notify_regression"`
-	Environments     []string   `json:"environments"`
-	MinLevel         string     `json:"min_level"`
-	LastSuccessAt    *time.Time `json:"last_success_at"`
-	LastError        *string    `json:"last_error"`
-	LastErrorAt      *time.Time `json:"last_error_at"`
-	CreatedAt        time.Time  `json:"created_at"`
+	ID               int64                       `json:"id"`
+	Name             string                      `json:"name"`
+	Kind             string                      `json:"kind"`
+	Target           string                      `json:"target"`
+	HasSecret        bool                        `json:"has_secret"`
+	Proxy            *string                     `json:"proxy"`
+	BodyTemplate     string                      `json:"body_template"`
+	Headers          []string                    `json:"header_names"`
+	Settings         notificationChannelSettings `json:"settings"`
+	Enabled          bool                        `json:"enabled"`
+	NotifyNew        bool                        `json:"notify_new"`
+	NotifyRegression bool                        `json:"notify_regression"`
+	Environments     []string                    `json:"environments"`
+	MinLevel         string                      `json:"min_level"`
+	LastSuccessAt    *time.Time                  `json:"last_success_at"`
+	LastError        *string                     `json:"last_error"`
+	LastErrorAt      *time.Time                  `json:"last_error_at"`
+	CreatedAt        time.Time                   `json:"created_at"`
+}
+
+type notificationChannelSettings struct {
+	BotEmail string `json:"bot_email,omitempty"`
+	Stream   string `json:"stream,omitempty"`
+	Topic    string `json:"topic,omitempty"`
+}
+
+// notificationHeaderRequest is a webhook header; a null value keeps the value
+// stored under the same name.
+type notificationHeaderRequest struct {
+	Name  string  `json:"name"`
+	Value *string `json:"value"`
 }
 
 type notificationChannelsResponse struct {
@@ -66,20 +82,23 @@ type notificationChannelsResponse struct {
 
 // notificationChannelRequest serves create and update. Pointers and a
 // nil-able slice make an omitted field distinguishable from false or empty,
-// so a partial body is refused instead of switching a filter off. Secret and
-// Proxy stay optional: on update, omitting one keeps the stored value, and an
-// empty proxy removes it.
+// so a partial body is refused instead of switching a filter off. Secret,
+// Proxy and Headers stay optional: on update, omitting one keeps the stored
+// value, and an empty proxy removes it.
 type notificationChannelRequest struct {
-	Name             string   `json:"name"`
-	Kind             string   `json:"kind"`
-	Target           string   `json:"target"`
-	Secret           *string  `json:"secret"`
-	Proxy            *string  `json:"proxy"`
-	Enabled          *bool    `json:"enabled"`
-	NotifyNew        *bool    `json:"notify_new"`
-	NotifyRegression *bool    `json:"notify_regression"`
-	Environments     []string `json:"environments"`
-	MinLevel         string   `json:"min_level"`
+	Name             string                      `json:"name"`
+	Kind             string                      `json:"kind"`
+	Target           string                      `json:"target"`
+	Secret           *string                     `json:"secret"`
+	Proxy            *string                     `json:"proxy"`
+	BodyTemplate     string                      `json:"body_template"`
+	Headers          []notificationHeaderRequest `json:"headers"`
+	Settings         notificationChannelSettings `json:"settings"`
+	Enabled          *bool                       `json:"enabled"`
+	NotifyNew        *bool                       `json:"notify_new"`
+	NotifyRegression *bool                       `json:"notify_regression"`
+	Environments     []string                    `json:"environments"`
+	MinLevel         string                      `json:"min_level"`
 }
 
 func (r notificationChannelRequest) complete() bool {
@@ -87,12 +106,22 @@ func (r notificationChannelRequest) complete() bool {
 }
 
 func (r notificationChannelRequest) input() notify.ChannelInput {
+	var headers []notify.HeaderInput
+	if r.Headers != nil {
+		headers = make([]notify.HeaderInput, 0, len(r.Headers))
+		for _, header := range r.Headers {
+			headers = append(headers, notify.HeaderInput{Name: header.Name, Value: header.Value})
+		}
+	}
 	return notify.ChannelInput{
 		Name:             r.Name,
 		Kind:             notify.Kind(r.Kind),
 		Target:           r.Target,
 		Secret:           r.Secret,
 		Proxy:            r.Proxy,
+		BodyTemplate:     r.BodyTemplate,
+		Headers:          headers,
+		Settings:         notify.Settings(r.Settings),
 		Enabled:          *r.Enabled,
 		NotifyNew:        *r.NotifyNew,
 		NotifyRegression: *r.NotifyRegression,
@@ -252,6 +281,9 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 		Kind:             string(channel.Kind),
 		Target:           channel.Target,
 		HasSecret:        channel.HasSecret,
+		BodyTemplate:     channel.BodyTemplate,
+		Headers:          channel.HeaderNames,
+		Settings:         notificationChannelSettings(channel.Settings),
 		Enabled:          channel.Enabled,
 		NotifyNew:        channel.NotifyNew,
 		NotifyRegression: channel.NotifyRegression,
@@ -269,6 +301,9 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 	}
 	if response.Environments == nil {
 		response.Environments = []string{}
+	}
+	if response.Headers == nil {
+		response.Headers = []string{}
 	}
 	return response
 }
