@@ -130,6 +130,30 @@ func TestUnpackJoinsMapToItsMinifiedSourceWithoutDebugIDs(t *testing.T) {
 	}
 }
 
+func TestUnpackReadsManifestHeadersRegardlessOfCase(t *testing.T) {
+	zipped := buildBundle(t, `{"files":{
+		"_/_/app.js.map":{"type":"source_map","url":"~/app.js.map","headers":{"Debug-Id":"11111111-1111-1111-1111-111111111111"}},
+		"_/_/app.js":{"type":"minified_source","url":"~/app.js","headers":{"Debug-Id":"11111111-1111-1111-1111-111111111111","Sourcemap":"app.js.map"}}
+	}}`, map[string]string{
+		"_/_/app.js.map": `{"version":3,"sources":["a.ts"],"names":[],"mappings":"AAAA"}`,
+		"_/_/app.js":     "console.log(1)",
+	})
+
+	files, err := sentrycli.Unpack(bytes.NewReader(zipped), int64(len(zipped)))
+	if err != nil {
+		t.Fatalf("unpack: %v", err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("extracted %d entries, want 1", len(files))
+	}
+	if files[0].DebugID != "11111111-1111-1111-1111-111111111111" {
+		t.Fatalf("debug id = %q, want the Debug-Id header", files[0].DebugID)
+	}
+	if files[0].GeneratedURL != "~/app.js" {
+		t.Fatalf("generated url = %q, want ~/app.js from the Sourcemap header", files[0].GeneratedURL)
+	}
+}
+
 // A map no minified entry names has no generated address at all. Inventing
 // one from the map's own url is precisely the defect this join replaced, so
 // the field must stay empty and let the caller fall back to the debug id.

@@ -75,6 +75,16 @@ type manifestEntry struct {
 	Headers map[string]string `json:"headers"`
 }
 
+// sentry-cli 2.x writes "sourcemap", sentry 4.x writes "Sourcemap".
+func (entry manifestEntry) header(name string) string {
+	for key, value := range entry.Headers {
+		if strings.EqualFold(key, name) {
+			return value
+		}
+	}
+	return ""
+}
+
 type bundleManifest struct {
 	Files map[string]manifestEntry `json:"files"`
 }
@@ -132,7 +142,7 @@ func Unpack(zipped io.ReaderAt, size int64) ([]BundleFile, error) {
 		// anyway; rejecting it here, while the entry name is still in hand,
 		// beats silently dropping the entry, which would look like a
 		// successful upload that quietly lost a file.
-		debugID := entry.Headers["debug-id"]
+		debugID := entry.header("debug-id")
 		if debugID == "" && entry.URL == "" {
 			return nil, fmt.Errorf("%w: entry %q supplies neither a debug id nor a url", ErrInvalidBundle, name)
 		}
@@ -188,7 +198,7 @@ func Unpack(zipped io.ReaderAt, size int64) ([]BundleFile, error) {
 func generatedURLIndex(files map[string]manifestEntry) map[string]string {
 	index := make(map[string]string, len(files))
 	for _, entry := range files {
-		reference := entry.Headers["sourcemap"]
+		reference := entry.header("sourcemap")
 		if reference == "" || entry.URL == "" {
 			continue
 		}
