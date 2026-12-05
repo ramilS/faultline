@@ -44,6 +44,16 @@ function renderMenu(slug: string | null, search = "") {
   );
 }
 
+function pointerClick(element: Element) {
+  const pointer = { button: 0, ctrlKey: false, pointerType: "mouse", pointerId: 1 };
+  fireEvent.pointerMove(element, pointer);
+  fireEvent.pointerDown(element, pointer);
+  fireEvent.mouseDown(element, { button: 0 });
+  fireEvent.pointerUp(element, pointer);
+  fireEvent.mouseUp(element, { button: 0 });
+  fireEvent.click(element, { button: 0 });
+}
+
 function openMenu() {
   fireEvent.pointerDown(screen.getByRole("button", { name: /Saved filters/ }), { button: 0, ctrlKey: false, pointerType: "mouse" });
 }
@@ -76,8 +86,22 @@ describe("SavedFiltersMenu", () => {
     openMenu();
 
     await screen.findByRole("menuitem", { name: /Team/ });
-    expect(screen.queryByRole("button", { name: "Delete Team" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Delete Mine" }));
+    expect(screen.queryByRole("menuitem", { name: "Delete Team" })).toBeNull();
+    pointerClick(screen.getByRole("menuitem", { name: "Delete Mine" }));
+
+    await waitFor(() => expect(deleteSavedFilter).toHaveBeenCalledWith(1));
+    expect(screen.getByTestId("search").textContent).toBe("");
+  });
+
+  it("deletes with the keyboard", async () => {
+    listSavedFilters.mockResolvedValue([saved({ id: 1, name: "Mine" })]);
+    deleteSavedFilter.mockResolvedValue();
+    renderMenu("web");
+    openMenu();
+
+    const remove = await screen.findByRole("menuitem", { name: "Delete Mine" });
+    remove.focus();
+    fireEvent.keyDown(remove, { key: "Enter" });
 
     await waitFor(() => expect(deleteSavedFilter).toHaveBeenCalledWith(1));
     expect(screen.getByTestId("search").textContent).toBe("");

@@ -78,40 +78,36 @@ export function SavedFiltersMenu({ slug, filters }: SavedFiltersMenuProps) {
           )}
           {saved.state.status === "ready" &&
             saved.state.value.map((filter) => (
-              <DropdownMenuItem
-                key={filter.id}
-                onSelect={() => setSearchParams(new URLSearchParams(filter.query))}
-                className="group"
-              >
-                <Check
-                  aria-hidden="true"
-                  className={filter.query === current ? "size-4 shrink-0" : "size-4 shrink-0 opacity-0"}
-                />
-                <span className="min-w-0 flex-1 truncate" title={filter.name}>
-                  {filter.name}
-                </span>
-                {filter.shared && (
-                  <Users
-                    aria-label={filter.mine ? "Shared with the project" : `Shared by ${filter.author.name}`}
-                    className="text-muted-foreground size-3.5 shrink-0"
+              <div key={filter.id} className="flex items-center">
+                <DropdownMenuItem
+                  onSelect={() => setSearchParams(new URLSearchParams(filter.query))}
+                  className="min-w-0 flex-1"
+                >
+                  <Check
+                    aria-hidden="true"
+                    className={filter.query === current ? "size-4 shrink-0" : "size-4 shrink-0 opacity-0"}
                   />
-                )}
+                  <span className="min-w-0 flex-1 truncate" title={filter.name}>
+                    {filter.name}
+                  </span>
+                  {filter.shared && (
+                    <Users
+                      aria-label={filter.mine ? "Shared with the project" : `Shared by ${filter.author.name}`}
+                      className="text-muted-foreground size-3.5 shrink-0"
+                    />
+                  )}
+                </DropdownMenuItem>
                 {filter.mine && (
-                  <button
-                    type="button"
+                  <DropdownMenuItem
                     aria-label={`Delete ${filter.name}`}
-                    className="text-muted-foreground hover:text-foreground -my-1 rounded p-1"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      void remove(filter);
-                    }}
-                    onPointerDown={(event) => event.stopPropagation()}
+                    title={`Delete ${filter.name}`}
+                    onSelect={() => void remove(filter)}
+                    className="text-muted-foreground shrink-0"
                   >
                     <Trash2 className="size-3.5" aria-hidden="true" />
-                  </button>
+                  </DropdownMenuItem>
                 )}
-              </DropdownMenuItem>
+              </div>
             ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setSaveOpen(true)}>Save current filters…</DropdownMenuItem>
