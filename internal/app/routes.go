@@ -264,6 +264,17 @@ func dataScrubbingRoutes(dependencies Dependencies) []route {
 	}
 }
 
+func inboundFilterRoutes(dependencies Dependencies) []route {
+	if dependencies.InboundFilterService == nil {
+		return nil
+	}
+	handler := api.NewInboundFilterHandler(dependencies.InboundFilterService, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/projects/{slug}/inbound-filters", gate: gateOwner, handler: http.HandlerFunc(handler.Get)},
+		{pattern: "PUT /api/v1/projects/{slug}/inbound-filters", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
+	}
+}
+
 // notificationRoutes covers a project's notification channels. Every route
 // is owner-only, reads included: a webhook URL can itself be a credential.
 // It registers nothing when no service is wired.

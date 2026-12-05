@@ -28,6 +28,10 @@ type RuleLookup func(ctx context.Context, projectID int64) ([]grouping.Rule, err
 // durably-spilled envelopes, which is why it now lives here instead.)
 type SettingsLookup func(ctx context.Context, projectID int64) (ProjectSettings, error)
 
+// DropRecorder counts an event an inbound filter dropped under the filter's
+// key. *inboundfilter.DropCounter.Record satisfies this signature.
+type DropRecorder func(projectID int64, filterKey string)
+
 // NativeSymbolLookup is (*native.Resolver).FunctionNames; nil keys native
 // frames on their offsets.
 type NativeSymbolLookup func(ctx context.Context, projectID int64, images []native.Image, addresses []uint64) ([]string, error)
@@ -44,12 +48,18 @@ type NativeSymbolLookup func(ctx context.Context, projectID int64, images []nati
 // failure is also reported once, and fails closed (see resolveSettings). A
 // native symbol lookup failure is reported per event and leaves the frames it
 // could not name keyed on their offsets.
-func DispatchEnvelope(ctx context.Context, env Envelope, projectID int64, receivedAt time.Time, dedup *Deduplicator, rules RuleLookup, settings SettingsLookup, symbols NativeSymbolLookup, dispatch Dispatcher, dispatchSpans SpanDispatcher, reportError func(error)) {
+func DispatchEnvelope(ctx context.Context, env Envelope, projectID int64, receivedAt time.Time, dedup *Deduplicator, rules RuleLookup, settings SettingsLookup, symbols NativeSymbolLookup, drops DropRecorder, dispatch Dispatcher, dispatchSpans SpanDispatcher, reportError func(error)) {
 	resolvedRules, applyRules := resolveEnvelopeRules(ctx, projectID, rules, reportError)
 	resolvedSettings := resolveSettings(ctx, projectID, settings, reportError)
 	gateIPIdentity(env.Events, resolvedSettings.StoreUserIP)
 	for _, event := range env.Events {
 		if dedup.Seen(projectID, event.EventID) {
+			continue
+		}
+		if filterKey, dropped := resolvedSettings.filter.Match(event.inboundFilterEvent()); dropped {
+			if drops != nil {
+				drops(projectID, filterKey)
+			}
 			continue
 		}
 		input := groupingInputWithSymbols(ctx, projectID, event, symbols, reportError)
@@ -92,7 +102,7 @@ func resolveSettings(ctx context.Context, projectID int64, lookup SettingsLookup
 	}
 	settings, err := lookup(ctx, projectID)
 	if err == nil {
-		settings, err = settings.withScrubber()
+		settings, err = settings.compiled()
 	}
 	if err != nil {
 		reportError(fmt.Errorf("project settings lookup: %w", err))

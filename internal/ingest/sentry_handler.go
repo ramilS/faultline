@@ -93,7 +93,7 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 				return EnvelopeOutcome{Rejection: h.writeSpillFailure(w, err)}
 			}
 		} else {
-			DispatchEnvelope(r.Context(), parsed, info.ProjectID, receivedAt, h.dedup, h.rules, h.settings, h.symbols, h.dispatch, h.dispatchSpans, h.reportError)
+			DispatchEnvelope(r.Context(), parsed, info.ProjectID, receivedAt, h.dedup, h.rules, h.settings, h.symbols, h.drops, h.dispatch, h.dispatchSpans, h.reportError)
 		}
 	}
 

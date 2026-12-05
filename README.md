@@ -35,6 +35,10 @@ into the binary; there is no separate service, queue, or worker to run.
 - **Data scrubbing** — on by default: passwords, tokens, card numbers and user IPs
   are replaced with `[Filtered]` before an event is stored, plus per-project and
   instance-wide regex rules (see [Data scrubbing](#data-scrubbing)).
+- **Inbound filters** — drop browser noise (cross-origin `Script error.`,
+  extension frames, crawlers and headless browsers) and events matching your own
+  rules before they are stored, with a drop count per filter (see
+  [Inbound filters](#inbound-filters)).
 - **Triage** — resolve, ignore, reopen, assign, and merge, with automatic reopen when
   a resolved issue recurs. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
@@ -197,6 +201,42 @@ An issue outlives its events. Its status, assignee, tag counts and event total
 stay, and the occurrence charts keep their hourly counts for the full 90 days
 even when events expire sooner. Once every event of an issue has expired, its
 page says it has no stored events.
+## Inbound filters
+
+Owners drop events before they are grouped or stored under *Inbound filters* in
+a project's settings. The SDK still gets the same `200` and event id as for a
+stored event, so it does not retry. Three built-in filters are off until an owner
+turns them on:
+
+- **Cross-origin script errors** — `Script error.` (or `Script error`) with no
+  stack trace, which the browser sends in place of an error from a script on
+  another origin.
+- **Browser extensions** — the frame an exception was thrown from is in
+  `chrome-extension://`, `moz-extension://`, `safari-extension://`,
+  `safari-web-extension://`, `ms-browser-extension://`, `edge-extension://`,
+  `chrome://` or `resource://` code.
+- **Bots, crawlers and headless browsers** — the event's `request.headers`
+  `User-Agent` names a known search, AI or social crawler, an uptime or
+  performance checker (Pingdom, Lighthouse), `HeadlessChrome` or PhantomJS, or
+  reads `(compatible; …bot…)`. HTTP libraries such as `curl` or `okhttp` are not
+  matched: a server-side event carries the user agent of the request it served.
+
+Custom rules match an exception type, a message (the event message and every
+exception value in the chain), a release, the `User-Agent` header, or the
+environment. A pattern is either a glob in the grouping-rule syntax (exact,
+`prefix*`, `*suffix` or `*contains*`, case-sensitive) or an RE2 regular expression
+that matches anywhere (`(?i)` ignores case). A glob of `*` alone and a regex that
+matches an empty string are refused, since either would drop every event; a
+project holds at most 50 rules.
+
+Each filter shows how many events it dropped and when it last did. Counts are
+kept in memory and written to the database every 10 seconds and at shutdown, so a
+crash loses at most the last interval; removing a filter clears its count.
+Changes apply within about 30 seconds. Filters run after deduplication, so an SDK
+retry of a dropped event is not counted twice, and only on error events:
+transaction spans are not filtered. A filtered event is still charged to the
+key's rate limit, and with durable ingestion, where filtering happens when the
+spill log is replayed, it is still written to the spill log.
 
 ## Android: readable stack traces
 

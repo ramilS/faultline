@@ -18,6 +18,7 @@ import { ArtifactsPage } from "@/features/artifacts/ArtifactsPage";
 import { ConsentPage } from "@/features/oauth/ConsentPage";
 import { DataScrubbingPage } from "@/features/settings/DataScrubbingPage";
 import { GlobalDataScrubbingPage } from "@/features/settings/GlobalDataScrubbingPage";
+import { InboundFiltersPage } from "@/features/settings/InboundFiltersPage";
 import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
 import { KeysPage } from "@/features/settings/KeysPage";
 import { NotificationsPage } from "@/features/settings/NotificationsPage";
@@ -92,6 +93,14 @@ export function AppRouter() {
             <Route path="artifacts" element={<ArtifactsPage />} />
             <Route path="grouping" element={<GroupingRulesPage />} />
             <Route path="data-scrubbing" element={<DataScrubbingPage />} />
+            <Route
+              path="inbound-filters"
+              element={
+                <RequireOwner subject="inbound filters">
+                  <InboundFiltersPage />
+                </RequireOwner>
+              }
+            />
             <Route
               path="notifications"
               element={

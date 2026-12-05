@@ -37,6 +37,7 @@ type Handler struct {
 	settings      SettingsLookup
 	symbols       NativeSymbolLookup
 	observer      Observer
+	drops         DropRecorder
 }
 
 // Spiller durably appends an accepted envelope before the response. spill.Store
@@ -69,6 +70,9 @@ type HandlerOptions struct {
 	Symbols NativeSymbolLookup
 	// Observer receives every request's outcome; nil observes nothing.
 	Observer Observer
+	// Drops counts events inbound filters drop; like Rules, only read on the
+	// non-durable dispatch path.
+	Drops DropRecorder
 }
 
 func NewHandler(store KeyStore, now Clock, reportError func(error), dispatch Dispatcher, dispatchSpans SpanDispatcher) *Handler {
@@ -116,5 +120,6 @@ func NewHandlerWithOptions(opts HandlerOptions) *Handler {
 		settings:      opts.Settings,
 		symbols:       opts.Symbols,
 		observer:      observer,
+		drops:         opts.Drops,
 	}
 }
