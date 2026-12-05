@@ -339,6 +339,15 @@ func (*stubIssueService) Timeline(context.Context, access.Scope, uuid.UUID) ([]i
 func (*stubIssueService) MergeIssue(context.Context, access.Scope, int64, int64) (issue.Detail, error) {
 	return issue.Detail{}, nil
 }
+func (*stubIssueService) DeleteIssue(context.Context, access.Scope, int64) error {
+	return nil
+}
+func (*stubIssueService) DeleteIssues(context.Context, access.Scope, []int64) (int, error) {
+	return 0, nil
+}
+func (*stubIssueService) DeleteMatching(context.Context, issue.ListFilters) (issue.DeleteResult, error) {
+	return issue.DeleteResult{}, nil
+}
 func (*stubIssueService) TagKeys(context.Context, access.Scope, string) ([]issue.TagKey, error) {
 	return nil, nil
 }

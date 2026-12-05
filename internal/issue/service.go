@@ -28,6 +28,13 @@ type Repository interface {
 	Stats(context.Context, access.Scope, int64, Period) ([]Bucket, error)
 	Timeline(context.Context, access.Scope, uuid.UUID) ([]Span, error)
 	MergeIssue(context.Context, access.Scope, int64, int64) (Detail, error)
+	// DeleteIssues deletes the live issues among ids that scope reaches, with
+	// the issues merged into them, and queues their events for purging. It
+	// returns how many of ids it deleted.
+	DeleteIssues(ctx context.Context, scope access.Scope, ids []int64) (int, error)
+	// DeleteMatching deletes up to limit live issues matching filters, as
+	// DeleteIssues does. Its Cursor, Sort and Limit are ignored.
+	DeleteMatching(ctx context.Context, filters ListFilters, limit int) (DeleteResult, error)
 	TagKeys(context.Context, access.Scope, string) ([]TagKey, error)
 	TagValues(context.Context, access.Scope, string, string, string, int) ([]TagValue, error)
 	IssueUsers(context.Context, access.Scope, int64, int) (UserFacet, error)

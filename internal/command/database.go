@@ -74,6 +74,9 @@ type runtimeDatabase struct {
 	// IssueLabeller fills display labels after EventSink commits a batch. It
 	// may be nil in tests, which then run without it.
 	IssueLabeller *issue.Labeller
+	// IssueEventPurges removes the events of deleted issues in the
+	// background. It may be nil in tests, which then run without it.
+	IssueEventPurges issue.EventPurgeStore
 	// GroupingRules is the full CRUD repository backing the dashboard's
 	// grouping-rule editor (grouping.NewRuleService). It is a separate handle
 	// on the same underlying storage GroupingRuleCache reads through — not a
@@ -155,6 +158,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		IngestKeys:           storagepostgres.NewIngestKeyStore(pool),
 		EventSink:            storagepostgres.NewEventSinkWithOptions(pool, storagepostgres.EventSinkOptions{AfterCommit: labeller.Offer}),
 		IssueLabeller:        labeller,
+		IssueEventPurges:     storagepostgres.NewIssueEventPurgeStore(pool),
 		GroupingRuleCache:    ruleCache,
 		ProjectSettings:      ingest.NewProjectSettingsCache(projectSettings, time.Now),
 		Scrubbing:            projectSettings,

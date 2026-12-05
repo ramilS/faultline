@@ -35,6 +35,9 @@ type IssueService interface {
 	IssueStats(context.Context, access.Scope, int64, issue.Period) ([]issue.Bucket, error)
 	Timeline(context.Context, access.Scope, uuid.UUID) ([]issue.Span, error)
 	MergeIssue(context.Context, access.Scope, int64, int64) (issue.Detail, error)
+	DeleteIssue(context.Context, access.Scope, int64) error
+	DeleteIssues(context.Context, access.Scope, []int64) (int, error)
+	DeleteMatching(context.Context, issue.ListFilters) (issue.DeleteResult, error)
 	TagKeys(context.Context, access.Scope, string) ([]issue.TagKey, error)
 	TagValues(context.Context, access.Scope, string, string, string, int) ([]issue.TagValue, error)
 	IssueUsers(context.Context, access.Scope, int64, int) (issue.UserFacet, error)

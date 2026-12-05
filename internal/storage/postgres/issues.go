@@ -147,6 +147,15 @@ func projectRestriction(slug string) (string, any) {
 // after the base WHERE (scopePredicate's own SQL fragment, not its argument
 // position, is what needs to read naturally there).
 func buildListFilterQuery(filters issue.ListFilters) (string, []any, error) {
+	return buildFilteredIssueQuery(filters, listColumns)
+}
+
+const listColumns = `i.id, i.fingerprint, i.title, i.culprit, i.display_title, i.display_culprit, i.level, i.status,
+		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, p.slug,
+		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold,
+		       ` + unseenExpression
+
+func buildFilteredIssueQuery(filters issue.ListFilters, columns string) (string, []any, error) {
 	predicates := newPredicateBuilder()
 	cte, windowPredicate := windowClause(filters.Window, filters.ProjectSlug != "", predicates)
 
@@ -173,15 +182,12 @@ func buildListFilterQuery(filters issue.ListFilters) (string, []any, error) {
 	builder := &strings.Builder{}
 	builder.WriteString(cte)
 	fmt.Fprintf(builder, `
-		SELECT i.id, i.fingerprint, i.title, i.culprit, i.display_title, i.display_culprit, i.level, i.status,
-		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, p.slug,
-		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold,
-		       %s
+		SELECT %s
 		FROM issues i
 		JOIN projects p ON p.id = i.project_id
 		LEFT JOIN users u ON u.id = i.assignee_id
 		LEFT JOIN issue_views v ON v.issue_id = i.id AND v.user_id = $%d
-		WHERE `, unseenExpression, len(args))
+		WHERE `, columns, len(args))
 	builder.WriteString(projectClause)
 	builder.WriteString(` AND i.merged_into_id IS NULL`)
 	builder.WriteString(scopeClause)
@@ -1226,7 +1232,7 @@ func (repository *issueRepository) Events(ctx context.Context, scope access.Scop
 	statement := `
 		SELECT event_id, timestamp, received_at, level, environment, release, message
 		FROM events
-		WHERE issue_id = $1` + predicate + scopeClause + `
+		WHERE issue_id = $1` + predicate + scopeClause + issueNotDeleted + `
 		ORDER BY received_at ` + keyset.direction + `, event_id ` + keyset.direction + `
 		LIMIT $` + strconv.Itoa(len(args))
 
@@ -1278,12 +1284,16 @@ func scanEventSummary(rows pgx.Rows) (issue.EventSummary, error) {
 	return summary, nil
 }
 
+// issueNotDeleted hides the events of a deleted issue until
+// issueEventPurgeStore.PurgeNextSlice removes them.
+const issueNotDeleted = ` AND EXISTS (SELECT 1 FROM issues WHERE issues.id = events.issue_id)`
+
 func (repository *issueRepository) LatestEvent(ctx context.Context, scope access.Scope, id int64) (issue.EventDetail, error) {
 	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
 	args := append([]any{id}, scopeArgs...)
 	return repository.scanEventDetail(ctx, `
 		SELECT event_id, timestamp, received_at, level, environment, release, message, request_id, payload, project_id, issue_id
-		FROM events WHERE issue_id = $1`+predicate+` ORDER BY received_at DESC, event_id DESC LIMIT 1
+		FROM events WHERE issue_id = $1`+predicate+issueNotDeleted+` ORDER BY received_at DESC, event_id DESC LIMIT 1
 	`, args...)
 }
 
@@ -1292,7 +1302,7 @@ func (repository *issueRepository) Event(ctx context.Context, scope access.Scope
 	args := append([]any{pgtype.UUID{Bytes: [16]byte(eventID), Valid: true}}, scopeArgs...)
 	return repository.scanEventDetail(ctx, `
 		SELECT event_id, timestamp, received_at, level, environment, release, message, request_id, payload, project_id, issue_id
-		FROM events WHERE event_id = $1`+predicate+` ORDER BY received_at DESC LIMIT 1
+		FROM events WHERE event_id = $1`+predicate+issueNotDeleted+` ORDER BY received_at DESC LIMIT 1
 	`, args...)
 }
 
@@ -1327,7 +1337,7 @@ func (repository *issueRepository) Timeline(ctx context.Context, scope access.Sc
 	args := append([]any{pgtype.UUID{Bytes: [16]byte(eventID), Valid: true}}, scopeArgs...)
 	err := repository.pool.QueryRow(ctx, `
 		SELECT project_id, request_id FROM events
-		WHERE event_id = $1`+predicate+` ORDER BY received_at DESC LIMIT 1
+		WHERE event_id = $1`+predicate+issueNotDeleted+` ORDER BY received_at DESC LIMIT 1
 	`, args...).Scan(&projectID, &requestID)
 	if err != nil {
 		return nil, translateIssueError("timeline event lookup", err)
