@@ -74,6 +74,7 @@ describe("ApiTokensSection", () => {
     render(<ApiTokensSection oauthEnabled={false} />);
 
     await screen.findByText("You have no API tokens.");
+    fireEvent.click(screen.getByRole("button", { name: "New token" }));
     fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "  Claude Code  " } });
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
@@ -82,10 +83,10 @@ describe("ApiTokensSection", () => {
       `claude mcp add --transport http faultline ${window.location.origin}/mcp --header "Authorization: Bearer fl_pat_secret_value"`
     );
     expect(createApiToken).toHaveBeenCalledWith("Claude Code", 90);
-    await screen.findByRole("list", { name: "API tokens" });
 
     fireEvent.click(screen.getByRole("button", { name: "I have stored it" }));
     expect(screen.queryByLabelText("API token")).toBeNull();
+    await screen.findByRole("list", { name: "API tokens" });
   });
 
   it("asks for a name instead of creating an unnamed token", async () => {
@@ -93,6 +94,7 @@ describe("ApiTokensSection", () => {
     render(<ApiTokensSection oauthEnabled={false} />);
 
     await screen.findByText("You have no API tokens.");
+    fireEvent.click(screen.getByRole("button", { name: "New token" }));
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(

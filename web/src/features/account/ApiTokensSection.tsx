@@ -1,4 +1,4 @@
-import { Check, Copy, TriangleAlert } from "lucide-react";
+import { Check, Copy, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -58,8 +58,7 @@ function RevealedApiToken({ rawToken, onDismiss }: { rawToken: string; onDismiss
       <AlertTitle>New API token created</AlertTitle>
       <AlertDescription>
         <p>
-          Copy it now: it is shown once and cannot be retrieved later. Anyone holding it can read every project you can
-          read until it is revoked.
+          It cannot be retrieved later. Anyone holding it can read every project you can read until it is revoked.
         </p>
         <div className="mt-3 flex w-full items-center gap-2">
           <code
@@ -143,6 +142,19 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
   const [pending, setPending] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ApiToken | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  const openCreate = () => {
+    setName("");
+    setLifetime(DEFAULT_LIFETIME);
+    setNameError(null);
+    setRevealed(null);
+    setCreating(true);
+  };
+  const closeCreate = () => {
+    setCreating(false);
+    setRevealed(null);
+  };
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -160,7 +172,6 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
     try {
       const created = await api.createApiToken(trimmed, expiresInDays(lifetime));
       setRevealed(created.raw_token);
-      setName("");
       await reload({ silent: true });
     } catch (caught) {
       setNameError(messageFor(caught));
@@ -187,52 +198,90 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
 
   return (
     <div className="space-y-3">
-      {oauthEnabled && (
-        <p className="text-muted-foreground text-sm">
-          Clients that support MCP sign-in, such as Claude.ai connectors and Claude Code, need no token: give them{" "}
-          <code className="font-mono break-all">{mcpEndpoint(window.location.origin)}</code> and approve them in the
-          browser. See Connect an AI assistant below.
-        </p>
-      )}
-
-      {revealed !== null && <RevealedApiToken rawToken={revealed} onDismiss={() => setRevealed(null)} />}
-
-      <form onSubmit={(event) => void create(event)} noValidate className="space-y-2">
-        <Label htmlFor="api-token-name">Token name</Label>
-        <div className="flex gap-2">
-          <Input
-            id="api-token-name"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setNameError(null);
-            }}
-            placeholder="Claude Code"
-            aria-invalid={nameError !== null}
-            aria-describedby={nameError === null ? undefined : "api-token-name-error"}
-          />
-          <Select value={lifetime} onValueChange={setLifetime}>
-            <SelectTrigger aria-label="Token lifetime" className="w-32 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {LIFETIMES.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button type="submit" size="sm" disabled={pending}>
-            Create token
-          </Button>
-        </div>
-        {nameError !== null && (
-          <p id="api-token-name-error" role="alert" className="text-destructive text-sm">
-            {nameError}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        {oauthEnabled ? (
+          <p className="text-muted-foreground text-sm">
+            Clients that support MCP sign-in, such as Claude.ai connectors and Claude Code, need no token: give them{" "}
+            <code className="font-mono break-all">{mcpEndpoint(window.location.origin)}</code> and approve them in the
+            browser.
           </p>
+        ) : (
+          <span />
         )}
-      </form>
+        <Button type="button" size="sm" className="shrink-0 self-start" onClick={openCreate}>
+          <Plus aria-hidden="true" />
+          New token
+        </Button>
+      </div>
+
+      <Dialog open={creating} onOpenChange={(open) => !open && closeCreate()}>
+        {creating && (
+          <DialogContent
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+            showCloseButton={revealed === null}
+            onInteractOutside={(event) => revealed !== null && event.preventDefault()}
+            onEscapeKeyDown={(event) => revealed !== null && event.preventDefault()}
+          >
+            <DialogHeader>
+              <DialogTitle>{revealed === null ? "New API token" : "Copy your token"}</DialogTitle>
+              <DialogDescription>
+                {revealed === null
+                  ? "Name it for the client that will use it. It reads every project you can read."
+                  : "It is shown only once."}
+              </DialogDescription>
+            </DialogHeader>
+            {revealed !== null ? (
+              <RevealedApiToken rawToken={revealed} onDismiss={closeCreate} />
+            ) : (
+              <form onSubmit={(event) => void create(event)} noValidate className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="api-token-name">Token name</Label>
+                  <Input
+                    id="api-token-name"
+                    value={name}
+                    autoFocus
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      setNameError(null);
+                    }}
+                    placeholder="Claude Code"
+                    aria-invalid={nameError !== null}
+                    aria-describedby={nameError === null ? undefined : "api-token-name-error"}
+                  />
+                  {nameError !== null && (
+                    <p id="api-token-name-error" role="alert" className="text-destructive text-sm">
+                      {nameError}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="api-token-lifetime">Expires after</Label>
+                  <Select value={lifetime} onValueChange={setLifetime}>
+                    <SelectTrigger id="api-token-lifetime" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LIFETIMES.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={closeCreate}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={pending}>
+                    Create token
+                  </Button>
+                </DialogFooter>
+              </form>
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
 
       {state.status === "loading" && <Skeleton className="h-12 w-full" />}
       {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}

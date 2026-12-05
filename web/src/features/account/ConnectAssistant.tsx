@@ -12,20 +12,17 @@ interface SnippetProps {
 
 function Snippet({ label, value }: SnippetProps) {
   return (
-    <div className="space-y-1">
-      <p className="text-xs font-medium">{label}</p>
-      <div className="flex w-full items-start gap-2">
-        <pre
-          aria-label={label}
-          className="bg-muted min-w-0 flex-1 overflow-x-auto rounded-md px-3 py-2 font-mono text-xs whitespace-pre-wrap break-all"
-        >
-          {value}
-        </pre>
-        <Button type="button" variant="outline" size="sm" onClick={() => void copyToClipboard(value, label)}>
+    <div className="min-w-0 space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium">{label}</p>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void copyToClipboard(value, label)}>
           <Copy aria-hidden="true" />
           Copy
         </Button>
       </div>
+      <pre aria-label={label} className="bg-muted max-w-full overflow-x-auto rounded-md px-3 py-2 font-mono text-xs">
+        {value}
+      </pre>
     </div>
   );
 }
@@ -37,7 +34,7 @@ interface ConnectAssistantProps {
 export function ConnectAssistant({ oauthEnabled }: ConnectAssistantProps) {
   const origin = window.location.origin;
   return (
-    <div className="space-y-3 text-sm">
+    <div className="min-w-0 space-y-3 text-sm">
       {oauthEnabled && (
         <>
           <p className="text-muted-foreground">
