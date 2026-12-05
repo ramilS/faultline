@@ -54,6 +54,8 @@ func headline(trigger Trigger) string {
 		return "Ignored issue is back"
 	case TriggerTest:
 		return "Test notification"
+	case TriggerAssigned:
+		return "Assigned to you"
 	}
 	return "Issue"
 }
@@ -75,6 +77,9 @@ func TelegramText(n Notification) string {
 	fmt.Fprintf(&text, "\n<b>Level:</b> %s <code>%s</code>", levelIcon(n.Level), html.EscapeString(n.Level))
 	if n.Environment != "" {
 		fmt.Fprintf(&text, "\n<b>Environment:</b> <code>%s</code>", html.EscapeString(n.Environment))
+	}
+	if n.AssignedBy != "" {
+		fmt.Fprintf(&text, "\n<b>Assigned by:</b> %s", html.EscapeString(n.AssignedBy))
 	}
 	if n.IssueURL != "" {
 		fmt.Fprintf(&text, "\n\n<a href=\"%s\">Open in Faultline →</a>", html.EscapeString(n.IssueURL))
@@ -163,6 +168,8 @@ func triggerIcon(trigger Trigger) string {
 		return "📈"
 	case TriggerTest:
 		return "🧪"
+	case TriggerAssigned:
+		return "👤"
 	}
 	return "❔"
 }

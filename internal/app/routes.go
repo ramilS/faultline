@@ -292,6 +292,22 @@ func notificationRoutes(dependencies Dependencies) []route {
 	}
 }
 
+// telegramRoutes covers the caller's own Telegram link. Every route is
+// gateSession: it acts on the signed-in user, and the projects it accepts are
+// checked against the caller's scope in the handler.
+func telegramRoutes(dependencies Dependencies) []route {
+	if dependencies.TelegramLinkService == nil || dependencies.ProjectService == nil {
+		return nil
+	}
+	handler := api.NewTelegramHandler(dependencies.TelegramLinkService, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/auth/telegram", gate: gateSession, handler: http.HandlerFunc(handler.Status)},
+		{pattern: "DELETE /api/v1/auth/telegram", gate: gateSession, handler: http.HandlerFunc(handler.Unlink)},
+		{pattern: "POST /api/v1/auth/telegram/code", gate: gateSession, handler: http.HandlerFunc(handler.IssueCode)},
+		{pattern: "PUT /api/v1/auth/telegram/preferences", gate: gateSession, handler: http.HandlerFunc(handler.SetPreferences)},
+	}
+}
+
 // globalDataScrubbingRoutes covers the instance-wide scrubbing rules, which
 // only an owner may read or change. It registers nothing when no service is
 // wired, independently of the per-project routes.

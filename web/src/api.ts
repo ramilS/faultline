@@ -497,6 +497,8 @@ export interface NotificationChannel {
   /** Empty means every environment. */
   environments: string[];
   min_level: NotificationLevel;
+  /** Telegram only: Resolve and Ignore buttons under each message. */
+  telegram_buttons: boolean;
   last_success_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
@@ -522,6 +524,7 @@ export interface NotificationChannelInput {
   notify_regression: boolean;
   environments: string[];
   min_level: NotificationLevel;
+  telegram_buttons?: boolean;
 }
 
 export interface GroupingRule {
@@ -599,6 +602,37 @@ export interface AccountSession {
   last_seen_at: string;
   expires_at: string;
   current: boolean;
+}
+
+/** The signed-in user's linked Telegram account and what it is sent personally. */
+export interface TelegramLink {
+  telegram_user_id: number;
+  username: string;
+  name: string;
+  linked_at: string;
+  notify_assigned: boolean;
+  /** Slugs of the projects whose new issues and regressions come as a personal message. */
+  projects: string[];
+}
+
+export interface TelegramStatus {
+  /** Whether the server has an instance bot, which links accounts and sends personal messages. */
+  available: boolean;
+  bot_username: string | null;
+  link: TelegramLink | null;
+}
+
+export interface TelegramLinkCode {
+  code: string;
+  /** Opens the instance bot with the code; null while its username is unknown. */
+  deep_link: string | null;
+  bot_username: string | null;
+  expires_at: string;
+}
+
+export interface TelegramPreferences {
+  notify_assigned: boolean;
+  projects: string[];
 }
 
 // The server returns the raw token only once, in CreatedApiToken.
@@ -785,6 +819,10 @@ export interface FaultlineApi {
   listSessions(): Promise<AccountSession[]>;
   revokeSession(id: number): Promise<void>;
   revokeOtherSessions(): Promise<void>;
+  getTelegramStatus(): Promise<TelegramStatus>;
+  createTelegramLinkCode(): Promise<TelegramLinkCode>;
+  unlinkTelegram(): Promise<void>;
+  setTelegramPreferences(preferences: TelegramPreferences): Promise<TelegramStatus>;
   listApiTokens(): Promise<ApiToken[]>;
   createApiToken(name: string, expiresInDays: number | null): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
@@ -1082,6 +1120,13 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     revokeOtherSessions: async () => {
       await request<void>(fetchImpl, `${sessionsPath}/revoke-others`, { method: "POST", expectNoContent: true });
     },
+    getTelegramStatus: async () => request<TelegramStatus>(fetchImpl, telegramPath, { method: "GET" }),
+    createTelegramLinkCode: async () => request<TelegramLinkCode>(fetchImpl, `${telegramPath}/code`, { method: "POST" }),
+    unlinkTelegram: async () => {
+      await request<void>(fetchImpl, telegramPath, { method: "DELETE", expectNoContent: true });
+    },
+    setTelegramPreferences: async (preferences) =>
+      request<TelegramStatus>(fetchImpl, `${telegramPath}/preferences`, { method: "PUT", json: preferences }),
     listApiTokens: async () => {
       const body = await request<{ tokens: ApiToken[] }>(fetchImpl, apiTokensPath, { method: "GET" });
       return body.tokens;
@@ -1196,6 +1241,7 @@ async function errorMessage(response: Response): Promise<string> {
 
 const usersPath = "/api/v1/users";
 const sessionsPath = "/api/v1/auth/sessions";
+const telegramPath = "/api/v1/auth/telegram";
 const apiTokensPath = "/api/v1/auth/tokens";
 const oauthRequestsPath = "/api/v1/oauth/requests";
 const connectedAppsPath = "/api/v1/oauth/grants";

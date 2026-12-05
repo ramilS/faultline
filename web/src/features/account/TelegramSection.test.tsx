@@ -1,0 +1,113 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/apiClient", () => ({
+  api: {
+    getTelegramStatus: vi.fn(),
+    listProjects: vi.fn(),
+    createTelegramLinkCode: vi.fn(),
+    unlinkTelegram: vi.fn(),
+    setTelegramPreferences: vi.fn()
+  }
+}));
+
+import type { Project, TelegramStatus } from "@/api";
+import { api } from "@/apiClient";
+
+import { TelegramSection } from "./TelegramSection";
+
+const getTelegramStatus = vi.mocked(api.getTelegramStatus);
+const listProjects = vi.mocked(api.listProjects);
+const createTelegramLinkCode = vi.mocked(api.createTelegramLinkCode);
+const setTelegramPreferences = vi.mocked(api.setTelegramPreferences);
+
+const shop: Project = {
+  id: 10,
+  slug: "shop",
+  name: "Shop",
+  platform: "javascript",
+  source_link_template: "",
+  source_stack_root: "",
+  source_root: "",
+  created_at: "2026-12-01T00:00:00Z"
+};
+
+const unlinked: TelegramStatus = { available: true, bot_username: "fl_bot", link: null };
+const linked: TelegramStatus = {
+  ...unlinked,
+  link: {
+    telegram_user_id: 501,
+    username: "ann",
+    name: "Ann",
+    linked_at: "2026-12-01T00:00:00Z",
+    notify_assigned: true,
+    projects: []
+  }
+};
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("TelegramSection", () => {
+  it("explains that Telegram is not set up when no bot is read", async () => {
+    getTelegramStatus.mockResolvedValue({ ...unlinked, available: false, bot_username: null });
+    listProjects.mockResolvedValue([]);
+    render(<TelegramSection />);
+
+    expect(await screen.findByText(/Telegram is not set up on this server/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Link Telegram" })).toBeNull();
+  });
+
+  it("issues a code and links to the bot with it", async () => {
+    getTelegramStatus.mockResolvedValue(unlinked);
+    listProjects.mockResolvedValue([shop]);
+    createTelegramLinkCode.mockResolvedValue({
+      code: "abc",
+      deep_link: "https://t.me/fl_bot?start=abc",
+      bot_username: "fl_bot",
+      expires_at: "2099-01-01T00:00:00Z"
+    });
+    render(<TelegramSection />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Link Telegram" }));
+
+    const link = await screen.findByRole("link", { name: "Open @fl_bot in Telegram" });
+    expect(link.getAttribute("href")).toBe("https://t.me/fl_bot?start=abc");
+  });
+
+  it("shows the command to send when the bot's username is unknown", async () => {
+    getTelegramStatus.mockResolvedValue({ ...unlinked, bot_username: null });
+    listProjects.mockResolvedValue([]);
+    createTelegramLinkCode.mockResolvedValue({ code: "abc", deep_link: null, bot_username: null, expires_at: "2099-01-01T00:00:00Z" });
+    render(<TelegramSection />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Link Telegram" }));
+
+    expect(await screen.findByText("/start abc")).toBeDefined();
+  });
+
+  it("saves the projects chosen for personal messages", async () => {
+    getTelegramStatus.mockResolvedValue(linked);
+    listProjects.mockResolvedValue([shop]);
+    setTelegramPreferences.mockResolvedValue(linked);
+    render(<TelegramSection />);
+
+    expect(await screen.findByText("@ann")).toBeDefined();
+    fireEvent.click(screen.getByRole("checkbox", { name: "When an issue is assigned to me" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Shop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(setTelegramPreferences).toHaveBeenCalledWith({ notify_assigned: false, projects: ["shop"] }));
+  });
+
+  it("keeps a link but hides personal messages once the instance bot is gone", async () => {
+    getTelegramStatus.mockResolvedValue({ ...linked, available: false });
+    listProjects.mockResolvedValue([shop]);
+    render(<TelegramSection />);
+
+    expect(await screen.findByRole("button", { name: "Unlink" })).toBeDefined();
+    expect(screen.queryByText("Personal messages")).toBeNull();
+  });
+});

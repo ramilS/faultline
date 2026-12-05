@@ -155,3 +155,10 @@ func TestEveryTriggerHasItsOwnWording(t *testing.T) {
 		})
 	}
 }
+
+func TestTelegramTextNamesWhoAssignedTheIssue(t *testing.T) {
+	text := TelegramText(Notification{Trigger: TriggerAssigned, ProjectName: "Shop", Title: "boom", Level: "error", AssignedBy: "Ann <admin>"})
+	if !strings.Contains(text, "👤 Assigned to you") || !strings.Contains(text, "<b>Assigned by:</b> Ann &lt;admin&gt;") {
+		t.Fatalf("text = %q", text)
+	}
+}

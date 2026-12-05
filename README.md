@@ -47,7 +47,9 @@ into the binary; there is no separate service, queue, or worker to run.
   disappear at once and are purged from storage in the background) and cannot be
   undone. A later event with the same fingerprint opens a new issue.
 - **Notifications** — a Telegram message or a webhook call when an issue first
-  appears or a resolved one recurs (see [Notifications](#notifications)).
+  appears or a resolved one recurs (see [Notifications](#notifications)), with
+  Resolve and Ignore buttons in Telegram and personal Telegram messages when an
+  issue is assigned to you (see [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
 - **Issue detail** — occurrence charts, tag facets, event paging, request timelines,
   browser stack traces symbolicated from uploaded source maps, and Android stack
   traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
@@ -381,6 +383,51 @@ API: a channel only says whether a secret is set and names its headers. Changing
 a Gotify, ntfy or Zulip channel's URL needs the token entered again, and a
 webhook's URL its header values, so a stored credential is never sent to an
 address it was not saved for.
+
+### Telegram buttons and personal messages
+
+A Telegram channel can put **Resolve** and **Ignore** buttons under each message
+(*Resolve and Ignore buttons* on the channel). A press is honoured only from a
+Telegram account linked to a Faultline user who can see the issue's project,
+with exactly the access that user has in the dashboard; anyone else gets a
+refusal. The message is then edited to show the new status and who set it, and
+offers **Unresolve**. Each button carries the issue and the action signed with a
+key the server keeps in the database, so it cannot be edited into another issue
+or action, or replayed through another bot.
+
+Faultline reads the presses by long polling (`getUpdates`), so the server needs
+no public URL; outbound requests go through the channel's proxy. **A bot with
+buttons must be used by Faultline alone**: Telegram gives each update to one
+reader and refuses `getUpdates` while the bot has a webhook, so another program
+on the same bot either misses updates or stops Faultline from seeing them (the
+server logs `HTTP 409` then and retries every minute). Faultline never removes a
+webhook itself. With several Faultline instances, one of them polls each bot at
+a time.
+
+Accounts are linked through an instance bot, which also sends personal
+messages; without it nobody can link, so the buttons answer every press with a
+refusal:
+
+```
+FAULTLINE_TELEGRAM_BOT_TOKEN=123456789:AA...   # from @BotFather; a bot nothing else uses
+FAULTLINE_TELEGRAM_PROXY=socks5://user:password@proxy.example.com:1080   # optional
+```
+
+Each user links their account under *Account → Profile → Telegram*: *Link
+Telegram* opens `https://t.me/<bot>?start=<code>`, and pressing *Start* links
+the account. The code works once, for 10 minutes, only in a private chat with
+the instance bot, and only its SHA-256 is stored. Channel bots do not take
+codes: whoever created a channel's bot holds its token and could read a code
+sent to it. One Telegram account belongs to one Faultline user; linking it
+again moves it. *Unlink* ends it.
+
+A linked user gets a personal message when an issue is
+assigned to them by someone else (on by default), and can pick projects whose new
+issues and regressions they also get. A personal message is queued in the same
+transaction as the assignment or the new issue and retried like a channel's; one
+for a user who has since been deactivated or lost access to the project is
+dropped. A user who has never pressed *Start* in the instance bot cannot be
+messaged by it; such a message is dropped and logged.
 
 A webhook receives `POST` with a JSON body:
 

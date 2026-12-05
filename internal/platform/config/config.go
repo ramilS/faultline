@@ -6,6 +6,8 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,7 +156,20 @@ type Config struct {
 	Retention          RetentionConfig
 	SSO                SSOConfig
 	Metrics            MetricsConfig
+	Telegram           TelegramConfig
 }
+
+// TelegramConfig is the instance bot: the bot Faultline users link their
+// Telegram accounts through and receive personal messages from. Proxy, when
+// set, carries its Bot API requests like a channel's proxy.
+type TelegramConfig struct {
+	BotToken string
+	Proxy    string
+}
+
+func (c TelegramConfig) Enabled() bool { return c.BotToken != "" }
+
+var telegramBotToken = regexp.MustCompile(`^\d{6,}:[A-Za-z0-9_-]{30,}$`)
 
 // Load reads configuration from the environment and rejects invalid values.
 func Load() (Config, error) {
@@ -276,6 +291,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	telegram, err := loadTelegram()
+	if err != nil {
+		return Config{}, err
+	}
 
 	return Config{
 		Address:            address,
@@ -304,6 +323,7 @@ func Load() (Config, error) {
 		Retention: retention,
 		SSO:       sso,
 		Metrics:   metrics,
+		Telegram:  telegram,
 	}, nil
 }
 
@@ -350,6 +370,31 @@ func loadMetrics(publicAddress string) (MetricsConfig, error) {
 	return metrics, nil
 }
 
+// loadTelegram reads the optional instance bot. Whether the proxy's address
+// may be reached is decided when it is dialled, as for a channel's proxy.
+func loadTelegram() (TelegramConfig, error) {
+	telegram := TelegramConfig{
+		BotToken: strings.TrimSpace(os.Getenv("FAULTLINE_TELEGRAM_BOT_TOKEN")),
+		Proxy:    strings.TrimSpace(os.Getenv("FAULTLINE_TELEGRAM_PROXY")),
+	}
+	if telegram.BotToken == "" {
+		if telegram.Proxy != "" {
+			return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_PROXY is set but FAULTLINE_TELEGRAM_BOT_TOKEN is not")
+		}
+		return TelegramConfig{}, nil
+	}
+	if !telegramBotToken.MatchString(telegram.BotToken) {
+		return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_BOT_TOKEN must look like 123456789:AA... as issued by @BotFather")
+	}
+	if telegram.Proxy != "" {
+		parsed, err := url.Parse(telegram.Proxy)
+		if err != nil || !slices.Contains([]string{schemeHTTP, schemeHTTPS, "socks5", "socks5h"}, parsed.Scheme) || parsed.Hostname() == "" {
+			return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_PROXY must be an http://, https://, socks5:// or socks5h:// URL with a host")
+		}
+	}
+	return telegram, nil
+}
+
 // loadPublicURL reads the optional FAULTLINE_PUBLIC_URL, without a trailing
 // slash. It must be an absolute http(s) URL: it is pasted into links people
 // click from a chat, so a relative or schemeless value would produce links
@@ -360,13 +405,16 @@ func loadPublicURL() (string, error) {
 		return "", nil
 	}
 	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != schemeHTTPS && parsed.Scheme != "http") || parsed.Host == "" {
+	if err != nil || (parsed.Scheme != schemeHTTPS && parsed.Scheme != schemeHTTP) || parsed.Host == "" {
 		return "", fmt.Errorf("FAULTLINE_PUBLIC_URL must be an absolute http or https URL")
 	}
 	return raw, nil
 }
 
-const schemeHTTPS = "https"
+const (
+	schemeHTTPS = "https"
+	schemeHTTP  = "http"
+)
 
 type OAuthConfig struct {
 	Issuer         string
@@ -488,7 +536,7 @@ func requireSecureURL(name, value string) error {
 		return nil
 	}
 	host := parsed.Hostname()
-	if parsed.Scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "::1") {
+	if parsed.Scheme == schemeHTTP && (host == "localhost" || host == "127.0.0.1" || host == "::1") {
 		return nil
 	}
 	return fmt.Errorf("%s must use https (http is permitted only for localhost)", name)

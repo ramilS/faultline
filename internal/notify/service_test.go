@@ -336,3 +336,22 @@ func TestRedactedProxyMasksOnlyThePassword(t *testing.T) {
 		}
 	}
 }
+
+func TestButtonsAreOnlyForTelegram(t *testing.T) {
+	webhook := validWebhook()
+	webhook.TelegramButtons = true
+	telegram := validTelegram()
+	telegram.TelegramButtons = true
+	channels := newMemoryChannels()
+	service := NewService(channels, nil, ServiceOptions{})
+
+	_, webhookErr := service.Create(t.Context(), 1, webhook)
+	_, telegramErr := service.Create(t.Context(), 1, telegram)
+
+	if invalid, ok := errors.AsType[*ValidationError](webhookErr); !ok || invalid.Message != "buttons can only be set on a Telegram channel" {
+		t.Fatalf("webhook Create = %v, want buttons refused", webhookErr)
+	}
+	if telegramErr != nil || !channels.lastCreate.TelegramButtons {
+		t.Fatalf("telegram Create = %v, saved buttons = %v; want them kept", telegramErr, channels.lastCreate.TelegramButtons)
+	}
+}

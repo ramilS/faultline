@@ -225,6 +225,9 @@ func refuseFieldsOfOtherKinds(input ChannelInput) error {
 	if input.Kind != KindTelegram && input.Proxy != nil && *input.Proxy != "" {
 		return invalid("a proxy can only be set on a Telegram channel")
 	}
+	if input.Kind != KindTelegram && input.TelegramButtons {
+		return invalid("buttons can only be set on a Telegram channel")
+	}
 	if input.Kind != KindWebhook && input.BodyTemplate != "" {
 		return invalid("a body template can only be set on a webhook channel")
 	}

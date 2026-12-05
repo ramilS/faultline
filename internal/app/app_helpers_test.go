@@ -320,7 +320,9 @@ func (*stubIssueService) SetStatus(context.Context, access.Scope, int64, issue.S
 func (*stubIssueService) Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error {
 	return nil
 }
-func (*stubIssueService) SetAssignee(context.Context, access.Scope, int64, *int64) error { return nil }
+func (*stubIssueService) SetAssignee(context.Context, access.Scope, int64, *int64, int64) error {
+	return nil
+}
 func (*stubIssueService) IssueEvents(context.Context, access.Scope, issue.EventQuery) (issue.EventPage, error) {
 	return issue.EventPage{}, nil
 }

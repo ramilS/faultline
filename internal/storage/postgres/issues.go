@@ -451,18 +451,40 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 	return nil
 }
 
-func (repository *issueRepository) Assign(ctx context.Context, scope access.Scope, id int64, assigneeID *int64) error {
-	predicate, scopeArgs := scopePredicate(scope, "project_id", 3)
-	args := append([]any{id, assigneeID}, scopeArgs...)
-	var updated int64
-	err := repository.pool.QueryRow(ctx, `
-		UPDATE issues SET assignee_id = $2 WHERE id = $1`+predicate+` RETURNING id
-	`, args...).Scan(&updated)
+// Assign queues the personal Telegram message in the assignment's own
+// transaction, so a message is owed exactly when the assignment committed.
+// Re-assigning the same user, and assigning oneself, owes none.
+func (repository *issueRepository) Assign(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error {
+	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
+		return fmt.Errorf("begin assign issue: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
+	var previous *int64
+	err = tx.QueryRow(ctx, `SELECT assignee_id FROM issues WHERE id = $1`+predicate+` FOR NO KEY UPDATE`, append([]any{id}, scopeArgs...)...).Scan(&previous)
+	if err != nil {
+		return translateIssueError("assign issue", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE issues SET assignee_id = $2 WHERE id = $1`, id, assigneeID); err != nil {
 		if pgError, ok := errors.AsType[*pgconn.PgError](err); ok && pgError.Code == "23503" {
 			return fmt.Errorf("assign issue: %w", issue.ErrInvalidAssignee)
 		}
-		return translateIssueError("assign issue", err)
+		return fmt.Errorf("assign issue: %w", err)
+	}
+	newlyAssigned := assigneeID != nil && *assigneeID != actorID && (previous == nil || *previous != *assigneeID)
+	if newlyAssigned {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO telegram_direct_messages (user_id, issue_id, trigger, assigned_by)
+			SELECT l.user_id, $2, 'assigned', COALESCE((SELECT COALESCE(NULLIF(name, ''), email) FROM users WHERE id = $3), '')
+			FROM telegram_links l WHERE l.user_id = $1 AND l.notify_assigned
+		`, *assigneeID, id, actorID); err != nil {
+			return fmt.Errorf("queue telegram assignment message: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit assign issue: %w", err)
 	}
 	return nil
 }

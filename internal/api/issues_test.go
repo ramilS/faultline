@@ -101,7 +101,7 @@ func (s *stubIssueService) Ignore(_ context.Context, _ access.Scope, _ int64, co
 	}
 	return s.err
 }
-func (s *stubIssueService) SetAssignee(_ context.Context, scope access.Scope, _ int64, assignee *int64) error {
+func (s *stubIssueService) SetAssignee(_ context.Context, scope access.Scope, _ int64, assignee *int64, _ int64) error {
 	s.lastAssign = assignee
 	s.assignSet = true
 	s.lastSetAssigneeScope = scope

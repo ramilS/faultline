@@ -69,6 +69,9 @@ const (
 	// TriggerTest marks the message the dashboard's "send test" button sends.
 	// It is never queued.
 	TriggerTest Trigger = "test"
+	// TriggerAssigned is a personal Telegram message to the user an issue was
+	// assigned to. No channel receives it.
+	TriggerAssigned Trigger = "assigned"
 )
 
 // Channel is a configured destination as the dashboard sees it. The secret
@@ -91,6 +94,7 @@ type Channel struct {
 	NotifyRegression bool
 	Environments     []string
 	MinLevel         string
+	TelegramButtons  bool
 	LastSuccessAt    *time.Time
 	LastError        string
 	LastErrorAt      *time.Time
@@ -115,6 +119,7 @@ type ChannelInput struct {
 	NotifyRegression bool
 	Environments     []string
 	MinLevel         string
+	TelegramButtons  bool
 }
 
 // Destination is everything a Sender needs to reach a channel, including the
@@ -127,6 +132,9 @@ type Destination struct {
 	BodyTemplate string
 	Headers      []Header
 	Settings     Settings
+	// TelegramButtons puts Resolve and Ignore buttons under a Telegram
+	// message about an issue.
+	TelegramButtons bool
 }
 
 // Notification is the rendered-independent content of one message.
@@ -147,6 +155,9 @@ type Notification struct {
 	// queued before deliveries recorded it.
 	EventID  string
 	IssueURL string
+	// AssignedBy names who assigned the issue, for TriggerAssigned; empty
+	// when unknown.
+	AssignedBy string
 }
 
 // levelRanks orders the levels ingest accepts (see ingest.validLevel).

@@ -90,7 +90,7 @@ func (f *fakeRepository) Ignore(_ context.Context, scope access.Scope, _ int64, 
 	f.lastIgnoreCondition = condition
 	return f.err
 }
-func (f *fakeRepository) Assign(_ context.Context, scope access.Scope, _ int64, _ *int64) error {
+func (f *fakeRepository) Assign(_ context.Context, scope access.Scope, _ int64, _ *int64, _ int64) error {
 	f.lastAssignScope = scope
 	return f.err
 }
@@ -323,7 +323,7 @@ func TestSetAssigneeRejectsNonPositiveIDWithSentinel(t *testing.T) {
 	service := NewService(repository)
 
 	// Act - test zero ID
-	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(0))
+	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(0), 0)
 
 	// Assert
 	if err == nil {
@@ -334,7 +334,7 @@ func TestSetAssigneeRejectsNonPositiveIDWithSentinel(t *testing.T) {
 	}
 
 	// Act - test negative ID
-	err = service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(-1))
+	err = service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(-1), 0)
 
 	// Assert
 	if err == nil {
@@ -345,7 +345,7 @@ func TestSetAssigneeRejectsNonPositiveIDWithSentinel(t *testing.T) {
 	}
 
 	// Act - test unassign (nil)
-	err = service.SetAssignee(t.Context(), access.Unrestricted(), 1, nil)
+	err = service.SetAssignee(t.Context(), access.Unrestricted(), 1, nil, 0)
 
 	// Assert
 	if err != nil {
@@ -364,7 +364,7 @@ func TestSetAssigneeRejectsADeactivatedUser(t *testing.T) {
 	repository := &fakeRepository{canBeAssigned: false}
 	service := NewService(repository)
 
-	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7))
+	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7), 0)
 
 	if !errors.Is(err, ErrInvalidAssignee) {
 		t.Fatalf("SetAssignee err = %v, want wrapped %v", err, ErrInvalidAssignee)
@@ -378,7 +378,7 @@ func TestSetAssigneeAcceptsAnActiveUser(t *testing.T) {
 	repository := &fakeRepository{canBeAssigned: true}
 	service := NewService(repository)
 
-	if err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7)); err != nil {
+	if err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7), 0); err != nil {
 		t.Fatalf("SetAssignee: %v", err)
 	}
 }
@@ -390,7 +390,7 @@ func TestSetAssigneeReportsAFailedActivityCheckAsItself(t *testing.T) {
 	sentinel := errors.New("database unavailable")
 	service := NewService(&fakeRepository{canBeAssignedErr: sentinel})
 
-	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7))
+	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7), 0)
 
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("SetAssignee err = %v, want wrapped %v", err, sentinel)
@@ -776,7 +776,7 @@ func TestServiceForwardsScopeToRepository(t *testing.T) {
 		{
 			name:  "SetAssignee",
 			scope: access.Limited([]int64{3}),
-			call:  func(scope access.Scope) { _ = service.SetAssignee(ctx, scope, 5, nil) },
+			call:  func(scope access.Scope) { _ = service.SetAssignee(ctx, scope, 5, nil, 0) },
 			got:   func() access.Scope { return repository.lastAssignScope },
 		},
 		{

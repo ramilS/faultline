@@ -27,6 +27,7 @@ const stored: NotificationChannel = {
   notify_regression: false,
   environments: ["production", "staging"],
   min_level: "warning",
+  telegram_buttons: true,
   last_success_at: null,
   last_error: null,
   last_error_at: null,
@@ -45,6 +46,7 @@ test("editing starts from the stored channel with a blank secret", () => {
     secret: "",
     proxy: "",
     removeProxy: false,
+    telegramButtons: true,
     enabled: true,
     notifyNew: true,
     notifyRegression: false,
@@ -127,7 +129,8 @@ test("toChannelInput trims and maps every field to its wire name", () => {
     notify_new: true,
     notify_regression: true,
     environments: ["prod"],
-    min_level: "error"
+    min_level: "error",
+    telegram_buttons: false
   });
 });
 
@@ -220,5 +223,16 @@ test("channelHealth", () => {
   ];
   for (const [name, changes, want] of cases) {
     assert.deepEqual(channelHealth({ ...stored, ...changes }), want, name);
+  }
+});
+
+test("toChannelInput sends the buttons choice for Telegram only", () => {
+  const cases: Array<[string, Partial<ChannelFormValues>, boolean | undefined]> = [
+    ["telegram with buttons", { telegramButtons: true }, true],
+    ["telegram without buttons", { telegramButtons: false }, false],
+    ["never for a webhook", { kind: "webhook", target: "https://hooks.example/x", telegramButtons: true }, undefined]
+  ];
+  for (const [name, changes, want] of cases) {
+    assert.equal(toChannelInput(values(changes), false).telegram_buttons, want, name);
   }
 });

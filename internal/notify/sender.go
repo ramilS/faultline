@@ -55,7 +55,10 @@ type SenderOptions struct {
 	Client *http.Client
 	// TelegramAPI overrides https://api.telegram.org, for tests.
 	TelegramAPI string
-	Now         func() time.Time
+	// Buttons signs the Resolve and Ignore buttons of channels that have
+	// them; nil sends every message without buttons.
+	Buttons *CallbackSigner
+	Now     func() time.Time
 }
 
 type Sender struct {
@@ -63,6 +66,7 @@ type Sender struct {
 	webhookClient  *http.Client
 	proxyTransport func() *http.Transport
 	telegramAPI    string
+	buttons        *CallbackSigner
 	now            func() time.Time
 }
 
@@ -72,6 +76,7 @@ func NewSender(options SenderOptions) *Sender {
 		webhookClient:  options.Client,
 		proxyTransport: func() *http.Transport { return netguard.Transport(options.AllowPrivateNetworks) },
 		telegramAPI:    options.TelegramAPI,
+		buttons:        options.Buttons,
 		now:            options.Now,
 	}
 	if options.Client == nil {
@@ -139,6 +144,7 @@ type telegramRequest struct {
 	Text               string                 `json:"text"`
 	ParseMode          string                 `json:"parse_mode"`
 	LinkPreviewOptions telegramPreviewOptions `json:"link_preview_options"`
+	ReplyMarkup        *InlineKeyboard        `json:"reply_markup,omitempty"`
 }
 
 type telegramPreviewOptions struct {
@@ -154,11 +160,15 @@ type telegramResponse struct {
 }
 
 func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n Notification) error {
+	if destination.Secret == "" {
+		return &SendError{Message: "telegram: no bot token is configured", Permanent: true}
+	}
 	body, err := json.Marshal(telegramRequest{
 		ChatID:             destination.Target,
 		Text:               TelegramText(n),
 		ParseMode:          "HTML",
 		LinkPreviewOptions: telegramPreviewOptions{IsDisabled: true},
+		ReplyMarkup:        s.issueKeyboard(destination, n),
 	})
 	if err != nil {
 		return &SendError{Message: "telegram: encode message: " + err.Error(), Permanent: true}
@@ -188,6 +198,20 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 	return &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfter}
 }
 
+// issueKeyboard returns the buttons for a message about an open issue, or
+// nil when the channel has none or the message is about no issue.
+func (s *Sender) issueKeyboard(destination Destination, n Notification) *InlineKeyboard {
+	if !destination.TelegramButtons || s.buttons == nil || n.IssueID <= 0 || n.Trigger == TriggerTest {
+		return nil
+	}
+	botID, ok := BotID(destination.Secret)
+	if !ok {
+		return nil
+	}
+	keyboard := s.buttons.IssueKeyboard(botID, n.IssueID, true)
+	return &keyboard
+}
+
 func (s *Sender) telegramClientFor(proxy string) (*http.Client, error) {
 	if proxy == "" {
 		return s.telegramClient, nil
@@ -196,10 +220,31 @@ func (s *Sender) telegramClientFor(proxy string) (*http.Client, error) {
 	if err != nil {
 		return nil, &SendError{Message: "telegram: stored proxy is invalid; edit the channel to fix it", Permanent: true}
 	}
-	transport := s.proxyTransport()
+	return proxiedTelegramClient(s.proxyTransport(), proxyURL, sendTimeout), nil
+}
+
+func proxiedTelegramClient(transport *http.Transport, proxyURL *url.URL, timeout time.Duration) *http.Client {
 	transport.Proxy = http.ProxyURL(proxyURL)
 	transport.DisableKeepAlives = true
-	return netguard.NewClient(transport, sendTimeout), nil
+	return netguard.NewClient(transport, timeout)
+}
+
+// TelegramClient is an HTTP client for the Bot API that goes through proxy
+// when one is set, checking the proxy's address like a channel's.
+func TelegramClient(proxy string, allowPrivate bool, timeout time.Duration) (*http.Client, error) {
+	if proxy == "" {
+		return netguard.NewClient(http.DefaultTransport, timeout), nil
+	}
+	proxyURL, err := parseProxyURL(proxy)
+	if err != nil {
+		return nil, err
+	}
+	return proxiedTelegramClient(netguard.Transport(allowPrivate), proxyURL, timeout), nil
+}
+
+// ValidateTelegramProxy checks a proxy URL as a channel's proxy is checked.
+func ValidateTelegramProxy(raw string, allowPrivate bool) error {
+	return validateProxy(raw, allowPrivate)
 }
 
 // sendWebhook sends the fixed JSON payload, or the channel's body template
