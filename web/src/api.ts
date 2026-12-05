@@ -499,6 +499,14 @@ export interface NotificationThreshold {
   window_minutes: number;
 }
 
+export type NotificationMuteField = "title" | "culprit" | "exception_type";
+
+/** Silences notifications about issues whose field matches `pattern`, an RE2 regular expression searched anywhere in it. */
+export interface NotificationMuteRule {
+  field: NotificationMuteField;
+  pattern: string;
+}
+
 /**
  * A destination for a project's new-issue, regression and frequency alerts. The secret
  * (bot token, signing key, access token or API key) and webhook header values
@@ -528,6 +536,7 @@ export interface NotificationChannel {
   min_level: NotificationLevel;
   /** Telegram only: Resolve and Ignore buttons under each message. */
   telegram_buttons: boolean;
+  mute_rules: NotificationMuteRule[];
   last_success_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
@@ -556,6 +565,8 @@ export interface NotificationChannelInput {
   environments: string[];
   min_level: NotificationLevel;
   telegram_buttons?: boolean;
+  /** Omitted means none. */
+  mute_rules?: NotificationMuteRule[];
 }
 
 export interface GroupingRule {
@@ -855,6 +866,9 @@ export interface FaultlineApi {
   deleteNotificationChannel(slug: string, channelId: number): Promise<void>;
   /** Sends a sample message now; rejects with the destination's own error when it refuses. */
   testNotificationChannel(slug: string, channelId: number): Promise<void>;
+  /** The rules that mute every channel of the project, instance-wide ones included. */
+  getNotificationMuteRules(slug: string): Promise<NotificationMuteRule[]>;
+  updateNotificationMuteRules(slug: string, rules: NotificationMuteRule[]): Promise<NotificationMuteRule[]>;
   listGroupingRules(slug: string): Promise<GroupingRule[]>;
   createGroupingRule(slug: string, input: CreateGroupingRuleInput): Promise<GroupingRule>;
   updateGroupingRule(slug: string, ruleId: number, input: UpdateGroupingRuleInput): Promise<GroupingRule>;
@@ -1170,6 +1184,14 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     testNotificationChannel: async (slug, channelId) => {
       await request<void>(fetchImpl, `${notificationChannelsPath(slug)}/${channelId}/test`, { method: "POST", expectNoContent: true });
     },
+    getNotificationMuteRules: async (slug) => {
+      const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "GET" });
+      return body.rules;
+    },
+    updateNotificationMuteRules: async (slug, rules) => {
+      const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "PUT", json: { rules } });
+      return body.rules;
+    },
     mergeIssue: async (id, targetId) => {
       return request<IssueDetail>(fetchImpl, `/api/v1/issues/${id}/merge`, { method: "POST", json: { target_id: targetId } });
     },
@@ -1357,6 +1379,10 @@ function dataScrubbingPath(slug: string): string {
 
 function inboundFiltersPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/inbound-filters`;
+}
+
+function notificationMuteRulesPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/notification-mute-rules`;
 }
 
 function notificationChannelsPath(slug: string): string {

@@ -23,6 +23,8 @@ type NotificationService interface {
 	Update(ctx context.Context, projectID, channelID int64, input notify.ChannelInput) (notify.Channel, error)
 	Delete(ctx context.Context, projectID, channelID int64) error
 	SendTest(ctx context.Context, projectID, channelID int64, project notify.ProjectRef) error
+	ProjectMuteRules(ctx context.Context, projectID int64) ([]notify.MuteRule, error)
+	SetProjectMuteRules(ctx context.Context, projectID int64, rules []notify.MuteRule) ([]notify.MuteRule, error)
 }
 
 // NotificationHandler serves a project's notification channels. Every route
@@ -59,6 +61,7 @@ type notificationChannelResponse struct {
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
 	TelegramButtons  bool                        `json:"telegram_buttons"`
+	MuteRules        []notificationMuteRule      `json:"mute_rules"`
 	LastSuccessAt    *time.Time                  `json:"last_success_at"`
 	LastError        *string                     `json:"last_error"`
 	LastErrorAt      *time.Time                  `json:"last_error_at"`
@@ -75,6 +78,17 @@ type notificationChannelSettings struct {
 type notificationThreshold struct {
 	Count         int `json:"count"`
 	WindowMinutes int `json:"window_minutes"`
+}
+
+// notificationMuteRule silences notifications about issues whose field
+// (title, culprit or exception_type) matches the RE2 pattern.
+type notificationMuteRule struct {
+	Field   string `json:"field"`
+	Pattern string `json:"pattern"`
+}
+
+type notificationMuteRulesBody struct {
+	Rules []notificationMuteRule `json:"rules"`
 }
 
 // notificationHeaderRequest is a webhook header; a null value keeps the value
@@ -110,6 +124,7 @@ type notificationChannelRequest struct {
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
 	TelegramButtons  bool                        `json:"telegram_buttons"`
+	MuteRules        []notificationMuteRule      `json:"mute_rules"`
 }
 
 func (r notificationChannelRequest) complete() bool {
@@ -140,7 +155,24 @@ func (r notificationChannelRequest) input() notify.ChannelInput {
 		Environments:     r.Environments,
 		MinLevel:         r.MinLevel,
 		TelegramButtons:  r.TelegramButtons,
+		MuteRules:        fromMuteRules(r.MuteRules),
 	}
+}
+
+func fromMuteRules(rules []notificationMuteRule) []notify.MuteRule {
+	converted := make([]notify.MuteRule, 0, len(rules))
+	for _, rule := range rules {
+		converted = append(converted, notify.MuteRule{Field: notify.MuteField(rule.Field), Pattern: rule.Pattern})
+	}
+	return converted
+}
+
+func toMuteRules(rules []notify.MuteRule) []notificationMuteRule {
+	converted := make([]notificationMuteRule, 0, len(rules))
+	for _, rule := range rules {
+		converted = append(converted, notificationMuteRule{Field: string(rule.Field), Pattern: rule.Pattern})
+	}
+	return converted
 }
 
 func (h *NotificationHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -235,6 +267,41 @@ func (h *NotificationHandler) SendTest(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *NotificationHandler) ProjectMuteRules(w http.ResponseWriter, r *http.Request) {
+	resolved, ok := h.resolveProject(w, r)
+	if !ok {
+		return
+	}
+	rules, err := h.service.ProjectMuteRules(r.Context(), resolved.ID)
+	if !h.applyError(w, "list project mute rules", err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, notificationMuteRulesBody{Rules: toMuteRules(rules)})
+}
+
+// SetProjectMuteRules replaces the project's rules, which mute every one of
+// its channels, instance-wide channels included.
+func (h *NotificationHandler) SetProjectMuteRules(w http.ResponseWriter, r *http.Request) {
+	if !declaredJSONBody(r) {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	var request notificationMuteRulesBody
+	if err := decodeSingleJSON(w, r, notificationChannelBodyLimit, &request); err != nil || request.Rules == nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	resolved, ok := h.resolveProject(w, r)
+	if !ok {
+		return
+	}
+	rules, err := h.service.SetProjectMuteRules(r.Context(), resolved.ID, fromMuteRules(request.Rules))
+	if !h.applyError(w, "set project mute rules", err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, notificationMuteRulesBody{Rules: toMuteRules(rules)})
+}
+
 // applyError maps a service error to a response and reports whether the
 // caller may still write its success body.
 func (h *NotificationHandler) applyError(w http.ResponseWriter, operation string, err error) bool {
@@ -304,6 +371,7 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 		Environments:     channel.Environments,
 		MinLevel:         channel.MinLevel,
 		TelegramButtons:  channel.TelegramButtons,
+		MuteRules:        toMuteRules(channel.MuteRules),
 		LastSuccessAt:    channel.LastSuccessAt,
 		LastErrorAt:      channel.LastErrorAt,
 		CreatedAt:        channel.CreatedAt,

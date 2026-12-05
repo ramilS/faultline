@@ -30,6 +30,7 @@ const stored: NotificationChannel = {
   environments: ["production", "staging"],
   min_level: "warning",
   telegram_buttons: true,
+  mute_rules: [{ field: "culprit", pattern: "^vendor/" }],
   last_success_at: null,
   last_error: null,
   last_error_at: null,
@@ -61,7 +62,8 @@ test("editing starts from the stored channel with a blank secret", () => {
     headers: [],
     botEmail: "",
     stream: "",
-    topic: ""
+    topic: "",
+    muteRules: [{ field: "culprit", pattern: "^vendor/" }]
   });
 });
 
@@ -136,6 +138,7 @@ test("toChannelInput trims and maps every field to its wire name", () => {
     threshold: null,
     environments: ["prod"],
     min_level: "error",
+    mute_rules: [],
     telegram_buttons: false
   });
 });

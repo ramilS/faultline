@@ -32,12 +32,20 @@ func (*appNotificationServiceStub) SendTest(context.Context, int64, int64, notif
 	return nil
 }
 
+func (*appNotificationServiceStub) ProjectMuteRules(context.Context, int64) ([]notify.MuteRule, error) {
+	return nil, nil
+}
+
+func (*appNotificationServiceStub) SetProjectMuteRules(context.Context, int64, []notify.MuteRule) ([]notify.MuteRule, error) {
+	return nil, nil
+}
+
 // A webhook URL can itself be a credential, so every notification route —
 // listing included — is owner-only, unlike most project settings.
 func TestNotificationRoutesAreAllOwnerGated(t *testing.T) {
 	routes := notificationRoutes(testDependencies(t))
-	if len(routes) != 5 {
-		t.Fatalf("notification routes = %d, want 5", len(routes))
+	if len(routes) != 7 {
+		t.Fatalf("notification routes = %d, want 7", len(routes))
 	}
 	for _, current := range routes {
 		if current.gate != gateOwner {
@@ -53,6 +61,8 @@ func TestNotificationRoutesRejectASignedInMember(t *testing.T) {
 		{http.MethodPut, "/api/v1/projects/shop/notification-channels/1"},
 		{http.MethodDelete, "/api/v1/projects/shop/notification-channels/1"},
 		{http.MethodPost, "/api/v1/projects/shop/notification-channels/1/test"},
+		{http.MethodGet, "/api/v1/projects/shop/notification-mute-rules"},
+		{http.MethodPut, "/api/v1/projects/shop/notification-mute-rules"},
 	} {
 		dependencies := testDependencies(t)
 		dependencies.AuthService = &authServiceStub{authUser: auth.User{ID: 2, Role: auth.RoleMember}}

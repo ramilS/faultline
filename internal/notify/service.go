@@ -43,6 +43,10 @@ type ChannelRepository interface {
 	// one.
 	Update(ctx context.Context, projectID, channelID int64, input ChannelInput) (Channel, error)
 	Delete(ctx context.Context, projectID, channelID int64) error
+	// ProjectMuteRules returns the rules that apply to every channel of the
+	// project, or project.ErrNotFound.
+	ProjectMuteRules(ctx context.Context, projectID int64) ([]MuteRule, error)
+	SetProjectMuteRules(ctx context.Context, projectID int64, rules []MuteRule) error
 }
 
 // ProjectRef names the project a test message is sent for.
@@ -116,6 +120,27 @@ func (s *Service) Update(ctx context.Context, projectID, channelID int64, input 
 	return updated, nil
 }
 
+func (s *Service) ProjectMuteRules(ctx context.Context, projectID int64) ([]MuteRule, error) {
+	rules, err := s.repository.ProjectMuteRules(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list project mute rules: %w", err)
+	}
+	return rules, nil
+}
+
+// SetProjectMuteRules replaces the project's mute rules, which silence every
+// channel of the project, and returns them as stored.
+func (s *Service) SetProjectMuteRules(ctx context.Context, projectID int64, rules []MuteRule) ([]MuteRule, error) {
+	normalized, err := NormalizeMuteRules(rules)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repository.SetProjectMuteRules(ctx, projectID, normalized); err != nil {
+		return nil, fmt.Errorf("set project mute rules: %w", err)
+	}
+	return normalized, nil
+}
+
 func (s *Service) Delete(ctx context.Context, projectID, channelID int64) error {
 	if err := s.repository.Delete(ctx, projectID, channelID); err != nil {
 		return fmt.Errorf("delete notification channel: %w", err)
@@ -179,6 +204,9 @@ func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (Chann
 		return ChannelInput{}, err
 	}
 	input.Environments = environments
+	if input.MuteRules, err = NormalizeMuteRules(input.MuteRules); err != nil {
+		return ChannelInput{}, err
+	}
 	if input.Secret != nil {
 		trimmed := strings.TrimSpace(*input.Secret)
 		input.Secret = &trimmed

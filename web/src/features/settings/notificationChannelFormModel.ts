@@ -3,8 +3,10 @@ import type {
   NotificationChannelInput,
   NotificationChannelKind,
   NotificationLevel,
+  NotificationMuteRule,
   NotificationThreshold
 } from "../../api.ts";
+import { toMuteRules } from "./muteRuleModel.ts";
 
 export const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ["debug", "info", "warning", "error", "fatal"];
 
@@ -140,6 +142,8 @@ export interface ChannelFormValues {
   botEmail: string;
   stream: string;
   topic: string;
+  /** Rows left blank are dropped on submit. */
+  muteRules: NotificationMuteRule[];
 }
 
 export interface ChannelFormErrors {
@@ -190,7 +194,8 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       headers: [],
       botEmail: "",
       stream: "",
-      topic: "Faultline"
+      topic: "Faultline",
+      muteRules: []
     };
   }
   return {
@@ -213,7 +218,8 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     headers: channel.header_names.map((name) => ({ name, value: "", stored: true })),
     botEmail: channel.settings.bot_email ?? "",
     stream: channel.settings.stream ?? "",
-    topic: channel.settings.topic ?? ""
+    topic: channel.settings.topic ?? "",
+    muteRules: channel.mute_rules
   };
 }
 
@@ -335,7 +341,8 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
       ? { count: Number(values.thresholdCount.trim()), window_minutes: Number(values.thresholdWindowMinutes.trim()) }
       : null,
     environments: parseEnvironments(values.environments),
-    min_level: values.minLevel
+    min_level: values.minLevel,
+    mute_rules: toMuteRules(values.muteRules)
   };
   const secret = values.secret.trim();
   if (CHANNEL_KINDS[values.kind].secret !== null && (secret !== "" || !isEditing)) {

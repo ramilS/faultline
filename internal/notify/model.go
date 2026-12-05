@@ -112,6 +112,7 @@ type Channel struct {
 	Environments     []string
 	MinLevel         string
 	TelegramButtons  bool
+	MuteRules        []MuteRule
 	LastSuccessAt    *time.Time
 	LastError        string
 	LastErrorAt      *time.Time
@@ -138,6 +139,7 @@ type ChannelInput struct {
 	Environments     []string
 	MinLevel         string
 	TelegramButtons  bool
+	MuteRules        []MuteRule
 }
 
 // Destination is everything a Sender needs to reach a channel, including the

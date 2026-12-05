@@ -15,6 +15,7 @@ import { messageFor } from "@/errors";
 import { DeleteNotificationChannelDialog } from "@/features/settings/DeleteNotificationChannelDialog";
 import { NotificationChannelDialog } from "@/features/settings/NotificationChannelDialog";
 import { NotificationChannelList } from "@/features/settings/NotificationChannelList";
+import { ProjectMuteRulesCard } from "@/features/settings/ProjectMuteRulesCard";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useProjectName } from "@/features/projects/useProjectName";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -121,6 +122,8 @@ function NotificationsScreen({ slug }: { slug: string }) {
             onDelete={setDeleting}
           />
         )}
+
+        {state.status === "ready" && <ProjectMuteRulesCard slug={slug} />}
       </div>
 
       <NotificationChannelDialog slug={slug} open={formOpen} channel={editing} onClose={closeForm} onSaved={saveAndClose} />

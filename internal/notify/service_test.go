@@ -17,6 +17,7 @@ type memoryChannels struct {
 	lastCreate  *ChannelInput
 	lastUpdate  *ChannelInput
 	createCalls int
+	projectMute []MuteRule
 }
 
 func newMemoryChannels(existing ...Channel) *memoryChannels {
@@ -49,6 +50,15 @@ func (m *memoryChannels) Update(_ context.Context, _, channelID int64, input Cha
 }
 
 func (m *memoryChannels) Delete(context.Context, int64, int64) error { return nil }
+
+func (m *memoryChannels) ProjectMuteRules(context.Context, int64) ([]MuteRule, error) {
+	return m.projectMute, nil
+}
+
+func (m *memoryChannels) SetProjectMuteRules(_ context.Context, _ int64, rules []MuteRule) error {
+	m.projectMute = rules
+	return nil
+}
 
 func validTelegram() ChannelInput {
 	return ChannelInput{
@@ -84,6 +94,7 @@ func TestCreateRejectsInvalidInput(t *testing.T) {
 		"telegram no token":     {func(i *ChannelInput) { i.Secret = nil }, "bot token is required"},
 		"telegram bad token":    {func(i *ChannelInput) { i.Secret = new("not-a-token") }, "bot token must look like"},
 		"oversized secret":      {func(i *ChannelInput) { i.Secret = new(strings.Repeat("a", maxSecretLength+1)) }, "secret must be at most"},
+		"invalid mute pattern":  {func(i *ChannelInput) { i.MuteRules = []MuteRule{{MuteTitle, "("}} }, `mute pattern "(" is not`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -420,5 +431,23 @@ func TestCreateAcceptsAThresholdOnlyChannelAtTheBounds(t *testing.T) {
 		if err != nil || repository.lastCreate.Threshold == nil || *repository.lastCreate.Threshold != threshold {
 			t.Fatalf("Create(%+v) = %v", threshold, err)
 		}
+	}
+}
+
+func TestSetProjectMuteRulesStoresNormalizedRules(t *testing.T) {
+	repository := newMemoryChannels()
+	service := NewService(repository, nil, ServiceOptions{})
+
+	saved, err := service.SetProjectMuteRules(t.Context(), 1, []MuteRule{{MuteCulprit, " ^vendor/ "}})
+
+	want := []MuteRule{{MuteCulprit, "^vendor/"}}
+	if err != nil || !reflect.DeepEqual(saved, want) || !reflect.DeepEqual(repository.projectMute, want) {
+		t.Fatalf("SetProjectMuteRules = %v, %v; stored %v", saved, err, repository.projectMute)
+	}
+	if _, err := service.SetProjectMuteRules(t.Context(), 1, []MuteRule{{"level", "x"}}); !errors.Is(err, ErrInvalidChannel) {
+		t.Fatalf("SetProjectMuteRules(unknown field) = %v, want ErrInvalidChannel", err)
+	}
+	if !reflect.DeepEqual(repository.projectMute, want) {
+		t.Fatalf("a rejected update replaced the stored rules with %v", repository.projectMute)
 	}
 }

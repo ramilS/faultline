@@ -22,6 +22,7 @@ type stubNotificationService struct {
 	created   *notify.ChannelInput
 	updated   *notify.ChannelInput
 	testedFor notify.ProjectRef
+	muteRules []notify.MuteRule
 }
 
 func (s *stubNotificationService) List(context.Context, int64) ([]notify.Channel, error) {
@@ -46,6 +47,18 @@ func (s *stubNotificationService) Delete(context.Context, int64, int64) error { 
 func (s *stubNotificationService) SendTest(_ context.Context, _, _ int64, ref notify.ProjectRef) error {
 	s.testedFor = ref
 	return s.err
+}
+
+func (s *stubNotificationService) ProjectMuteRules(context.Context, int64) ([]notify.MuteRule, error) {
+	return s.muteRules, s.err
+}
+
+func (s *stubNotificationService) SetProjectMuteRules(_ context.Context, _ int64, rules []notify.MuteRule) ([]notify.MuteRule, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	s.muteRules = rules
+	return rules, nil
 }
 
 func notificationRequest(method, path, body string) *http.Request {
@@ -75,6 +88,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 	service := &stubNotificationService{channels: []notify.Channel{{
 		ID: 3, Name: "Ops", Kind: notify.KindTelegram, Target: "-100", HasSecret: true, Proxy: "socks5://bot:xxxxx@proxy.example.com:1080", Enabled: true,
 		NotifyNew: true, NotifyRegression: false, Threshold: &notify.Threshold{Count: 100, WindowMinutes: 10}, MinLevel: "error", TelegramButtons: true,
+		MuteRules:     []notify.MuteRule{{Field: notify.MuteCulprit, Pattern: "^vendor/"}},
 		LastSuccessAt: &successAt, LastError: "telegram: HTTP 403: Forbidden", LastErrorAt: &errorAt, CreatedAt: successAt,
 	}}}
 	recorder := httptest.NewRecorder()
@@ -85,6 +99,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 	want := `{"channels":[{"id":3,"name":"Ops","kind":"telegram","target":"-100","has_secret":true,` +
 		`"proxy":"socks5://bot:xxxxx@proxy.example.com:1080","body_template":"","header_names":[],"settings":{},"enabled":true,` +
 		`"notify_new":true,"notify_regression":false,"threshold":{"count":100,"window_minutes":10},"environments":[],"min_level":"error","telegram_buttons":true,` +
+		`"mute_rules":[{"field":"culprit","pattern":"^vendor/"}],` +
 		`"last_success_at":"2026-10-15T09:00:00Z","last_error":"telegram: HTTP 403: Forbidden","last_error_at":"2026-10-15T10:00:00Z",` +
 		`"created_at":"2026-10-15T09:00:00Z"}]}`
 	if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != want {
@@ -343,6 +358,52 @@ func TestNotificationChannelRequestThreshold(t *testing.T) {
 
 			if recorder.Code != http.StatusCreated || service.created == nil || !reflect.DeepEqual(service.created.Threshold, tc.want) {
 				t.Fatalf("status %d, service got %+v, want threshold %+v", recorder.Code, service.created, tc.want)
+			}
+		})
+	}
+}
+
+func TestProjectMuteRulesRoundTripOnTheWire(t *testing.T) {
+	service := &stubNotificationService{}
+	handler, _ := newNotificationHandler(service)
+
+	put := httptest.NewRecorder()
+	handler.SetProjectMuteRules(put, notificationRequest(http.MethodPut, "/", `{"rules":[{"field":"exception_type","pattern":"^ChunkLoadError$"}]}`))
+
+	want := `{"rules":[{"field":"exception_type","pattern":"^ChunkLoadError$"}]}`
+	if put.Code != http.StatusOK || strings.TrimSpace(put.Body.String()) != want {
+		t.Fatalf("PUT = %d %s, want %s", put.Code, put.Body.String(), want)
+	}
+	if len(service.muteRules) != 1 || service.muteRules[0] != (notify.MuteRule{Field: notify.MuteExceptionType, Pattern: "^ChunkLoadError$"}) {
+		t.Fatalf("service got %+v", service.muteRules)
+	}
+	get := httptest.NewRecorder()
+	handler.ProjectMuteRules(get, notificationRequest(http.MethodGet, "/", ""))
+	if get.Code != http.StatusOK || strings.TrimSpace(get.Body.String()) != want {
+		t.Fatalf("GET = %d %s, want %s", get.Code, get.Body.String(), want)
+	}
+}
+
+func TestSetProjectMuteRulesRejections(t *testing.T) {
+	cases := map[string]struct {
+		body   string
+		err    error
+		status int
+		reason string
+	}{
+		"rules missing":   {`{}`, nil, http.StatusBadRequest, "invalid request"},
+		"invalid pattern": {`{"rules":[]}`, &notify.ValidationError{Message: "mute pattern \"(\" is not a valid regular expression"}, http.StatusBadRequest, "mute pattern"},
+		"unknown project": {`{"rules":[]}`, project.ErrNotFound, http.StatusNotFound, "project not found"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			handler, _ := newNotificationHandler(&stubNotificationService{err: tc.err})
+
+			handler.SetProjectMuteRules(recorder, notificationRequest(http.MethodPut, "/", tc.body))
+
+			if recorder.Code != tc.status || !strings.Contains(recorder.Body.String(), tc.reason) {
+				t.Fatalf("response = %d %s, want %d containing %q", recorder.Code, recorder.Body.String(), tc.status, tc.reason)
 			}
 		})
 	}

@@ -29,6 +29,9 @@ type PendingDelivery struct {
 	Attempts     int
 	Destination  Destination
 	Notification Notification
+	// MuteRules are the channel's and its project's; a delivery about an
+	// issue one of them matches is discarded unsent.
+	MuteRules []MuteRule
 }
 
 // Queue is the delivery outbox. Rows enter it inside the transaction that
@@ -45,6 +48,8 @@ type Queue interface {
 	// Abandon removes a delivery that will not be retried and records
 	// failure on its channel.
 	Abandon(ctx context.Context, delivery PendingDelivery, message string, at time.Time) error
+	// Discard removes a muted delivery, recording nothing on its channel.
+	Discard(ctx context.Context, delivery PendingDelivery) error
 }
 
 type DeliveryOutcome string
@@ -53,6 +58,7 @@ const (
 	DeliverySent      DeliveryOutcome = "sent"
 	DeliveryRetried   DeliveryOutcome = "retried"
 	DeliveryAbandoned DeliveryOutcome = "abandoned"
+	DeliveryMuted     DeliveryOutcome = "muted"
 )
 
 // Transport sends one notification; *Sender satisfies it.
@@ -141,6 +147,13 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 func (w *Worker) deliver(ctx context.Context, delivery PendingDelivery) error {
 	notification := delivery.Notification
 	notification.IssueURL = IssueURL(w.publicURL, notification.ProjectSlug, notification.IssueID, notification.EventID, notification.Environment)
+	if Muted(delivery.MuteRules, notification) {
+		w.observe(DeliveryMuted)
+		if err := w.queue.Discard(ctx, delivery); err != nil {
+			return fmt.Errorf("discard muted notification delivery %d: %w", delivery.ID, err)
+		}
+		return nil
+	}
 	sendErr := w.transport.Send(ctx, delivery.Destination, notification, delivery.ID)
 	at := w.now()
 	if sendErr == nil {

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { messageFor } from "@/errors";
+import { MuteRuleRows } from "@/features/settings/MuteRuleRows";
 import {
   CHANNEL_KIND_ORDER,
   CHANNEL_KINDS,
@@ -324,6 +325,15 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
             />
           </Field>
         </div>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Mute rules (optional)</legend>
+          <p className="text-muted-foreground text-xs">
+            Issues whose field matches a pattern send nothing to this channel. Patterns are RE2 regular expressions searched
+            anywhere in the value; prefix (?i) to ignore case.
+          </p>
+          <MuteRuleRows idPrefix="channel-mute" rows={values.muteRules} onChange={(muteRules) => update({ muteRules })} />
+        </fieldset>
 
         <CheckboxField
           id="channel-enabled"

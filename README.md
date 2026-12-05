@@ -387,6 +387,18 @@ Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.
 
+Mute rules silence notifications about matching issues. A rule names a field
+(the issue's title, its culprit, or its exception type, the part of the title
+before the first `: `, as in `TypeError` for `TypeError: x is undefined`) and a
+Go [RE2](https://github.com/google/re2/wiki/Syntax) pattern searched anywhere in
+it, case-sensitive unless it starts with `(?i)`. Rules on a channel mute that
+channel; rules under *Notifications → Mute rules* mute every channel of the
+project. A title or culprit rule matches the raw value or the one the dashboard
+shows. A muted delivery is dropped when it is due, without being sent and without
+changing the channel's last delivery; the rules in force then decide, so a rule
+added later also silences what is still queued. Test messages are never muted.
+Up to 20 rules per channel and per project, each up to 500 characters.
+
 A channel can also send a frequency alert: when an unresolved issue receives a
 set number of events (1 to 100,000) within a window of 1 to 1,440 minutes. Only
 events in the channel's environments count, and the issue must meet its minimum
@@ -823,8 +835,9 @@ published and the number of series is fixed:
   `faultline_spill_max_bytes` — the durable spill log's replay backlog, present
   only with `FAULTLINE_SPILL_ENABLED=true`. Ingest answers `429` once
   `faultline_spill_bytes` would pass the maximum.
-- `faultline_notification_deliveries_total{outcome}` — send attempts that were
-  `sent`, `retried` or `abandoned`, and `faultline_notification_deliveries_pending`
+- `faultline_notification_deliveries_total{outcome}` — deliveries that were
+  `sent`, `retried`, `abandoned`, or `muted` by a mute rule and dropped unsent,
+  and `faultline_notification_deliveries_pending`
   — the outbox size, read from the database on each scrape.
 - `faultline_db_pool_*` — the connection pool: connections in use, idle and in
   total against the limit, and how often and how long acquires waited.

@@ -16,7 +16,9 @@ vi.mock("@/apiClient", () => ({
     createNotificationChannel: vi.fn(),
     updateNotificationChannel: vi.fn(),
     deleteNotificationChannel: vi.fn(),
-    testNotificationChannel: vi.fn()
+    testNotificationChannel: vi.fn(),
+    getNotificationMuteRules: vi.fn(),
+    updateNotificationMuteRules: vi.fn()
   }
 }));
 
@@ -30,6 +32,8 @@ const createChannel = vi.mocked(api.createNotificationChannel);
 const updateChannel = vi.mocked(api.updateNotificationChannel);
 const deleteChannel = vi.mocked(api.deleteNotificationChannel);
 const testChannel = vi.mocked(api.testNotificationChannel);
+const getMuteRules = vi.mocked(api.getNotificationMuteRules);
+const updateMuteRules = vi.mocked(api.updateNotificationMuteRules);
 
 // Radix Select opens on pointerdown and probes pointer capture and scrolling
 // APIs that jsdom does not implement.
@@ -55,6 +59,7 @@ const telegram: NotificationChannel = {
   environments: ["production"],
   min_level: "error",
   telegram_buttons: false,
+  mute_rules: [],
   last_success_at: "2026-10-15T08:00:00Z",
   last_error: "telegram: HTTP 403: Forbidden: bot was kicked from the group chat",
   last_error_at: "2026-10-15T09:00:00Z",
@@ -78,9 +83,10 @@ function chooseOption(comboboxName: string, option: string) {
 
 describe("NotificationsPage", () => {
   beforeEach(() => {
-    for (const mock of [listChannels, createChannel, updateChannel, deleteChannel, testChannel, toasts.success, toasts.error]) {
+    for (const mock of [listChannels, createChannel, updateChannel, deleteChannel, testChannel, getMuteRules, updateMuteRules, toasts.success, toasts.error]) {
       mock.mockReset();
     }
+    getMuteRules.mockResolvedValue([]);
   });
 
   it("lists channels with their filters and a failing delivery's reason", async () => {
@@ -92,6 +98,34 @@ describe("NotificationsPage", () => {
     expect(screen.getByText("New issues and regressions · error and above · production")).toBeDefined();
     expect(screen.getByText(/bot was kicked from the group chat/)).toBeDefined();
     expect(listChannels).toHaveBeenCalledWith("shop");
+  });
+
+  it("saves the project's mute rules and shows the server's refusal", async () => {
+    listChannels.mockResolvedValue([telegram]);
+    getMuteRules.mockResolvedValue([{ field: "culprit", pattern: "^vendor/" }]);
+    updateMuteRules.mockRejectedValueOnce(new ApiError(400, "mute pattern \"(\" is not a valid regular expression"));
+    updateMuteRules.mockResolvedValueOnce([{ field: "culprit", pattern: "^vendor/" }, { field: "title", pattern: "Timeout" }]);
+
+    renderPage();
+    expect(await screen.findByDisplayValue("^vendor/")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Add mute rule" }));
+    fireEvent.change(screen.getByLabelText("Mute rule 2 pattern"), { target: { value: "(" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save mute rules" }));
+
+    expect(await screen.findByText('mute pattern "(" is not a valid regular expression')).toBeDefined();
+    expect(updateMuteRules).toHaveBeenCalledWith("shop", [
+      { field: "culprit", pattern: "^vendor/" },
+      { field: "title", pattern: "(" }
+    ]);
+
+    fireEvent.change(screen.getByLabelText("Mute rule 2 pattern"), { target: { value: " Timeout " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save mute rules" }));
+
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Mute rules saved."));
+    expect(updateMuteRules).toHaveBeenLastCalledWith("shop", [
+      { field: "culprit", pattern: "^vendor/" },
+      { field: "title", pattern: "Timeout" }
+    ]);
   });
 
   it("offers to add the first channel when there are none", async () => {
@@ -114,6 +148,9 @@ describe("NotificationsPage", () => {
     fireEvent.change(screen.getByLabelText("Environments"), { target: { value: "production, staging" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Resolve and Ignore buttons under each message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add mute rule" }));
+    chooseOption("Mute rule 1 field", "Exception type");
+    fireEvent.change(screen.getByLabelText("Mute rule 1 pattern"), { target: { value: " ^ChunkLoadError$ " } });
     fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
 
     await waitFor(() =>
@@ -128,6 +165,7 @@ describe("NotificationsPage", () => {
         threshold: null,
         environments: ["production", "staging"],
         min_level: "error",
+        mute_rules: [{ field: "exception_type", pattern: "^ChunkLoadError$" }],
         telegram_buttons: true
       })
     );

@@ -928,6 +928,19 @@ test("testNotificationChannel surfaces the destination's refusal from a 502", as
   assert.equal(calls[0].init.method, "POST");
 });
 
+test("updateNotificationMuteRules puts the rules and returns them as stored", async () => {
+  const stored = [{ field: "exception_type", pattern: "^ChunkLoadError$" }];
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { rules: stored }));
+  const api = createApi(fetch);
+
+  const rules = await api.updateNotificationMuteRules("web", [{ field: "exception_type", pattern: " ^ChunkLoadError$ " }]);
+
+  assert.equal(calls[0].url, "/api/v1/projects/web/notification-mute-rules");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { rules: [{ field: "exception_type", pattern: " ^ChunkLoadError$ " }] });
+  assert.deepEqual(rules, stored);
+});
+
 test("getIssueDigest reads the selected event's digest as text", async () => {
   const { fetch, calls } = recordingFetch(
     new Response("# Issue 5 · web\n", { status: 200, headers: { "Content-Type": "text/markdown; charset=utf-8" } }),
