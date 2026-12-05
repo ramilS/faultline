@@ -2,7 +2,7 @@
 
 > Self-hosted, Sentry-compatible error tracking in one Go binary plus PostgreSQL/TimescaleDB. Any Sentry SDK reports to it unchanged: point the SDK's `dsn` at Faultline. MIT-licensed, self-hosted only.
 
-Faultline groups events into issues, symbolicates browser, Android and Apple stack traces from source maps, ProGuard/R8 mappings and dSYMs uploaded with `sentry-cli`, scrubs sensitive data by default, and alerts through Telegram or a webhook. It serves a read-only MCP endpoint at `/mcp` so AI assistants can search and read issues with the signed-in user's project access.
+Faultline groups events into issues, symbolicates browser, Android and Apple stack traces from source maps, ProGuard/R8 mappings and dSYMs uploaded with `sentry-cli`, scrubs sensitive data by default, and alerts through Telegram, Slack, Discord, Microsoft Teams, Google Chat, ntfy, Gotify, Zulip or a templated webhook. It serves a read-only MCP endpoint at `/mcp` so AI assistants can search and read issues with the signed-in user's project access.
 
 It does not provide performance dashboards, uptime or cron monitoring, session replay, profiling, release health, email notifications or a hosted plan.
 

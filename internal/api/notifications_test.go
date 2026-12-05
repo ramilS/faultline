@@ -82,7 +82,7 @@ func TestListNotificationChannelsWireShape(t *testing.T) {
 	handler.List(recorder, notificationRequest(http.MethodGet, "/", ""))
 
 	want := `{"channels":[{"id":3,"name":"Ops","kind":"telegram","target":"-100","has_secret":true,` +
-		`"proxy":"socks5://bot:xxxxx@proxy.example.com:1080","enabled":true,` +
+		`"proxy":"socks5://bot:xxxxx@proxy.example.com:1080","body_template":"","header_names":[],"settings":{},"enabled":true,` +
 		`"notify_new":true,"notify_regression":false,"environments":[],"min_level":"error",` +
 		`"last_success_at":"2026-10-15T09:00:00Z","last_error":"telegram: HTTP 403: Forbidden","last_error_at":"2026-10-15T10:00:00Z",` +
 		`"created_at":"2026-10-15T09:00:00Z"}]}`
@@ -121,6 +121,62 @@ func TestCreateNotificationChannelPassesEveryField(t *testing.T) {
 	}
 	if strings.Contains(recorder.Body.String(), "123:abc") {
 		t.Fatalf("response echoes the secret: %s", recorder.Body.String())
+	}
+}
+
+func TestCreateNotificationChannelPassesTemplateHeadersAndSettings(t *testing.T) {
+	body := `{"name":"Hook","kind":"webhook","target":"https://hooks.example/x","enabled":true,"notify_new":true,"notify_regression":true,` +
+		`"environments":[],"min_level":"error","body_template":"{\"t\":{{json .Issue.Title}}}",` +
+		`"headers":[{"name":"Authorization","value":"Bearer s3cret"},{"name":"X-Kept","value":null}],` +
+		`"settings":{"bot_email":"bot@zulip.example","stream":"ops","topic":"alerts"}}`
+	service := &stubNotificationService{}
+	recorder := httptest.NewRecorder()
+
+	handler, _ := newNotificationHandler(service)
+	handler.Create(recorder, notificationRequest(http.MethodPost, "/", body))
+
+	got := service.created
+	if got == nil || got.BodyTemplate != `{"t":{{json .Issue.Title}}}` || len(got.Headers) != 2 ||
+		got.Headers[0].Name != "Authorization" || got.Headers[0].Value == nil || *got.Headers[0].Value != "Bearer s3cret" ||
+		got.Headers[1].Value != nil || got.Settings != (notify.Settings{BotEmail: "bot@zulip.example", Stream: "ops", Topic: "alerts"}) {
+		t.Fatalf("service got %+v", got)
+	}
+}
+
+func TestNotificationChannelHeadersOmittedOrEmpty(t *testing.T) {
+	for name, tc := range map[string]struct {
+		headers string
+		keep    bool
+	}{
+		"omitted keeps the stored headers": {"", true},
+		"an empty list removes them":       {`,"headers":[]`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := strings.TrimSuffix(completeChannelBody, "}") + tc.headers + "}"
+			service := &stubNotificationService{}
+
+			handler, _ := newNotificationHandler(service)
+			handler.Update(httptest.NewRecorder(), notificationRequest(http.MethodPut, "/", body))
+
+			if service.updated == nil || (service.updated.Headers == nil) != tc.keep {
+				t.Fatalf("headers = %#v, want nil = %v", service.updated, tc.keep)
+			}
+		})
+	}
+}
+
+func TestNotificationChannelResponseNamesHeadersWithoutValues(t *testing.T) {
+	service := &stubNotificationService{channels: []notify.Channel{{
+		ID: 3, Kind: notify.KindWebhook, BodyTemplate: "{{json .Text}}", HeaderNames: []string{"Authorization"},
+	}}}
+	recorder := httptest.NewRecorder()
+
+	handler, _ := newNotificationHandler(service)
+	handler.List(recorder, notificationRequest(http.MethodGet, "/", ""))
+
+	if body := recorder.Body.String(); !strings.Contains(body, `"header_names":["Authorization"]`) || !strings.Contains(body, `"body_template":"{{json .Text}}"`) ||
+		strings.Contains(body, `"headers"`) {
+		t.Fatalf("body = %s", body)
 	}
 }
 

@@ -246,12 +246,35 @@ Apple system symbols, or the legacy `upload-dsym` endpoint.
 
 ## Notifications
 
-Owners add channels per project under *Notifications*: a Telegram chat (bot token
-from [@BotFather](https://t.me/BotFather) plus a chat id or `@channel` username;
-add the bot to the chat first) or a webhook URL. Each channel chooses new issues,
-regressions (a resolved issue seen again), or both, a minimum level, and
-optionally a list of environments. *Test* sends a sample message right away and
-shows the destination's own error if it refuses.
+Owners add channels per project under *Notifications*. Each type needs only what
+its service asks for:
+
+- **Telegram**: a bot token from [@BotFather](https://t.me/BotFather) and a chat
+  id or `@channel` username; add the bot to the chat first.
+- **Webhook**: any URL, with an optional signing secret, custom headers and body
+  template (see below).
+- **Slack**: an incoming webhook URL. Mattermost and Rocket.Chat incoming webhooks
+  take the same format.
+- **Discord**: a channel webhook URL.
+- **Microsoft Teams**: the URL of a Teams workflow built from the *Post to a
+  channel when a webhook request is received* template. The message is an
+  Adaptive Card (version 1.2).
+- **Google Chat**: a space's incoming webhook URL.
+- **ntfy**: the topic URL (`https://ntfy.sh/my-alerts`, or a topic on your own
+  server), plus an access token for a protected topic.
+- **Gotify**: the server URL and an application token.
+- **Zulip**: the server URL, a bot's email and API key, and the stream and topic
+  to post to.
+
+Every type except the webhook sends a ready-made message: the trigger, the
+project, the issue title and location, its level and environment, and a link to
+the issue. Text from the issue cannot mention everyone: Slack's `<` and `>` are
+escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
+replaced with `‹` and `›`, and Zulip shows the title in a code block.
+
+Each channel chooses new issues, regressions (a resolved issue seen again), or
+both, a minimum level, and optionally a list of environments. *Test* sends a
+sample message right away and shows the destination's own error if it refuses.
 
 The environment filter is judged on the events that created or reopened the
 issue: an issue first seen in `staging` does not notify a `production`-only
@@ -277,8 +300,12 @@ that creates or reopens the issue, then sent in the background and retried with
 backoff (30s doubling to an hour, or longer if the destination's `Retry-After`
 asks for it) for up to 8 attempts. A rejection that retrying cannot fix, such as
 a bad token or a 404, is not retried. The latest failure is shown on the
-channel. Bot tokens and signing secrets are stored in the database in plain
-text and are never returned by the API.
+channel. Bot tokens, signing secrets, access tokens, API keys and webhook header
+values are stored in the database in plain text and are never returned by the
+API: a channel only says whether a secret is set and names its headers. Changing
+a Gotify, ntfy or Zulip channel's URL needs the token entered again, and a
+webhook's URL its header values, so a stored credential is never sent to an
+address it was not saved for.
 
 A webhook receives `POST` with a JSON body:
 
@@ -304,8 +331,37 @@ With a signing secret set, `X-Faultline-Timestamp` carries Unix seconds and
 `X-Faultline-Signature` is `sha256=` followed by the hex HMAC-SHA256, under the
 secret, of the timestamp, a `.`, and the raw body. Redirects are not followed.
 
+To feed a service that expects its own format, give the webhook a body template
+and custom headers. Headers (up to 10, for example `Authorization: Bearer …`)
+are sent with every request; the `X-Faultline-*` headers, `Host`, `User-Agent`
+and the connection headers cannot be set. A `Content-Type` header replaces
+`application/json`. The template is a Go
+[`text/template`](https://pkg.go.dev/text/template) rendered for each delivery,
+and is checked when the channel is saved: it must render for a sample issue,
+and, while the body is sent as JSON, render valid JSON. It can read:
+
+- `.Event` (`issue.new`, …), `.Trigger` (`new`, `regression`, `escalation`,
+  `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt` (RFC 3339);
+- `.Project.Slug`, `.Project.Name`, `.Project.Emoji`;
+- `.Issue.ID`, `.Issue.Title`, `.Issue.Culprit`, `.Issue.Level`, `.Issue.URL`
+  (empty without a public URL);
+- `.Environment`, `.EventID` (either may be empty);
+- `.Text`, the whole message as plain text, as ntfy shows it.
+
+`{{json .Issue.Title}}` writes a value as JSON, quotes included, so issue text
+cannot break the body; `{{truncate 100 .Issue.Title}}` shortens a string. For
+example, a Rocket.Chat-style receiver:
+
+```
+{"text": {{json .Text}}, "alias": "Faultline", "level": {{json .Issue.Level}}}
+```
+
+`range`, `define` and `template` are refused, and a body over 64 KiB fails the
+delivery. With a signing secret, the signature covers the rendered body.
+
 The request leaves from the Faultline server, which can reach what an outside
-caller cannot, so a webhook URL is not allowed to point inside. Loopback
+caller cannot, so no channel URL (webhook, Slack, Discord, Teams, Google Chat,
+ntfy, Gotify or Zulip) is allowed to point inside. Loopback
 (`localhost`, `127.0.0.0/8`, `::1`), link-local (including the cloud metadata
 address `169.254.169.254`), multicast and unspecified addresses are always
 refused. Private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
@@ -314,7 +370,7 @@ refused. Private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
 (n8n, Mattermost, an internal service by its container name) needs. The check
 is made on the address a hostname resolves to when each request is sent, so a
 name that later re-resolves inside is caught too; a refused delivery is not
-retried, and the reason is shown on the channel. Webhook requests ignore
+retried, and the reason is shown on the channel. These requests ignore
 `HTTPS_PROXY`, since through a proxy only the proxy's address could be checked.
 
 ## MCP

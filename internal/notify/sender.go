@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ramilS/faultline/internal/platform/netguard"
@@ -94,8 +95,43 @@ func (s *Sender) Send(ctx context.Context, destination Destination, n Notificati
 		return s.sendTelegram(ctx, destination, n)
 	case KindWebhook:
 		return s.sendWebhook(ctx, destination, n, deliveryID)
+	case KindSlack, KindDiscord, KindTeams, KindGoogleChat, KindNtfy, KindGotify, KindZulip:
+		return s.sendPreset(ctx, destination, n, presetRequests[destination.Kind])
 	}
 	return &SendError{Message: fmt.Sprintf("unknown channel kind %q", destination.Kind), Permanent: true}
+}
+
+var presetRequests = map[Kind]func(Destination, Notification) (outgoing, error){
+	KindSlack:      slackRequest,
+	KindDiscord:    discordRequest,
+	KindTeams:      teamsRequest,
+	KindGoogleChat: googleChatRequest,
+	KindNtfy:       ntfyRequest,
+	KindGotify:     gotifyRequest,
+	KindZulip:      zulipRequest,
+}
+
+// sendPreset adds the service's own reason to a refusal: a Test that fails
+// with "zulip: HTTP 400: Stream 'x' does not exist" can be fixed without
+// guessing.
+func (s *Sender) sendPreset(ctx context.Context, destination Destination, n Notification, build func(Destination, Notification) (outgoing, error)) error {
+	prefix := string(destination.Kind)
+	request, err := build(destination, n)
+	if err != nil {
+		return &SendError{Message: prefix + ": encode message: " + err.Error(), Permanent: true}
+	}
+	status, header, reply, err := s.post(ctx, s.webhookClient, request)
+	if err != nil {
+		return transportError(prefix, err)
+	}
+	if status >= 200 && status < 300 {
+		return nil
+	}
+	message := fmt.Sprintf("%s: HTTP %d", prefix, status)
+	if reason := describeReply(reply); reason != "" {
+		message += ": " + reason
+	}
+	return &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
 }
 
 type telegramRequest struct {
@@ -132,7 +168,7 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 		return err
 	}
 	endpoint := s.telegramAPI + "/bot" + destination.Secret + "/sendMessage"
-	status, header, reply, err := s.post(ctx, client, endpoint, body, nil)
+	status, header, reply, err := s.post(ctx, client, outgoing{url: endpoint, body: body, contentType: contentTypeJSON})
 	if err != nil {
 		return transportError("telegram", err)
 	}
@@ -166,21 +202,36 @@ func (s *Sender) telegramClientFor(proxy string) (*http.Client, error) {
 	return netguard.NewClient(transport, sendTimeout), nil
 }
 
+// sendWebhook sends the fixed JSON payload, or the channel's body template
+// rendered for n. Custom headers go first, so the X-Faultline headers always
+// carry Faultline's own values.
 func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) error {
 	sentAt := s.now()
-	body, err := WebhookBody(n, deliveryID, sentAt)
-	if err != nil {
-		return &SendError{Message: "webhook: encode payload: " + err.Error(), Permanent: true}
+	request := outgoing{url: destination.Target, contentType: contentTypeJSON, headers: http.Header{}}
+	for _, header := range destination.Headers {
+		if strings.EqualFold(header.Name, "Content-Type") {
+			request.contentType = header.Value
+			continue
+		}
+		request.headers.Set(header.Name, header.Value)
 	}
-	headers := http.Header{}
-	headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
-	headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
+	var err error
+	if destination.BodyTemplate == "" {
+		request.body, err = WebhookBody(n, deliveryID, sentAt)
+	} else {
+		request.body, err = RenderBodyTemplate(destination.BodyTemplate, n, deliveryID, sentAt)
+	}
+	if err != nil {
+		return &SendError{Message: "webhook: render body: " + truncate(err.Error(), maxErrorRunes), Permanent: true}
+	}
+	request.headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
+	request.headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
 	if destination.Secret != "" {
 		timestamp := strconv.FormatInt(sentAt.Unix(), 10)
-		headers.Set("X-Faultline-Timestamp", timestamp)
-		headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, body))
+		request.headers.Set("X-Faultline-Timestamp", timestamp)
+		request.headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, request.body))
 	}
-	status, header, _, err := s.post(ctx, s.webhookClient, destination.Target, body, headers)
+	status, header, _, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
 		return transportError("webhook", err)
 	}
@@ -201,13 +252,13 @@ func WebhookSignature(secret, timestamp string, body []byte) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Sender) post(ctx context.Context, client *http.Client, endpoint string, body []byte, headers http.Header) (int, http.Header, []byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+func (s *Sender) post(ctx context.Context, client *http.Client, out outgoing) (int, http.Header, []byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, out.url, bytes.NewReader(out.body))
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	maps.Copy(request.Header, headers)
-	request.Header.Set("Content-Type", "application/json")
+	maps.Copy(request.Header, out.headers)
+	request.Header.Set("Content-Type", out.contentType)
 	request.Header.Set("User-Agent", userAgent)
 	response, err := client.Do(request)
 	if err != nil {

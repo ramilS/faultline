@@ -6,7 +6,7 @@ import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { channelHealth } from "@/features/settings/notificationChannelFormModel";
+import { CHANNEL_KINDS, channelHealth } from "@/features/settings/notificationChannelFormModel";
 
 interface NotificationChannelListProps {
   channels: readonly NotificationChannel[];
@@ -36,7 +36,7 @@ export function NotificationChannelList({ channels, testingId, onTest, onEdit, o
             <TableCell className="max-w-0">
               <div className="flex items-center gap-2">
                 <span className="truncate font-medium">{channel.name}</span>
-                <Badge variant="outline">{channel.kind === "telegram" ? "Telegram" : "Webhook"}</Badge>
+                <Badge variant="outline">{CHANNEL_KINDS[channel.kind].label}</Badge>
                 {!channel.enabled && <Badge variant="secondary">Off</Badge>}
               </div>
               <code className="text-muted-foreground block truncate font-mono text-xs" title={channel.target}>

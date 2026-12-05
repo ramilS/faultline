@@ -168,11 +168,11 @@ func triggerIcon(trigger Trigger) string {
 }
 func levelIcon(level string) string {
 	switch level {
-	case "fatal":
+	case levelFatal:
 		return "💀"
-	case "error":
+	case levelError:
 		return "🔴"
-	case "warning":
+	case levelWarning:
 		return "⚠️"
 	case levelInfo:
 		return "ℹ️"

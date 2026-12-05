@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -216,7 +217,7 @@ func TestNotificationQueueLifecycle(t *testing.T) {
 	delivery := claimed[0]
 	wantNotification := notify.Notification{Trigger: notify.TriggerNew, ProjectSlug: "web", ProjectName: "Web", ProjectEmoji: "🚀", IssueID: delivery.Notification.IssueID, Title: "boom", Culprit: "app.js", Level: "fatal", Environment: "production", EventID: eventID}
 	if delivery.Attempts != 1 || delivery.ChannelID != channel.ID || delivery.Notification != wantNotification ||
-		delivery.Destination != (notify.Destination{Kind: notify.KindWebhook, Target: "https://hooks.example/x", Secret: "signing-key"}) {
+		!reflect.DeepEqual(delivery.Destination, notify.Destination{Kind: notify.KindWebhook, Target: "https://hooks.example/x", Secret: "signing-key", Headers: []notify.Header{}}) {
 		t.Fatalf("claimed %+v", delivery)
 	}
 
@@ -505,4 +506,69 @@ func equalDeliveries(got, want []queuedDelivery) bool {
 func jsonNumber(value int64) string {
 	encoded, _ := json.Marshal(value)
 	return string(encoded)
+}
+
+func TestNotificationChannelHeadersTemplateAndSettings(t *testing.T) {
+	ctx, pool, projectID := issueTestEnv(t)
+	channels := storagepostgres.NewNotificationChannelRepository(pool)
+	created := createChannel(t, ctx, channels, projectID, notify.ChannelInput{
+		Name: "hook", Kind: notify.KindWebhook, Target: "https://hooks.example/a", Enabled: true, NotifyNew: true,
+		BodyTemplate: `{"t":{{json .Issue.Title}}}`,
+		Headers:      []notify.HeaderInput{{Name: "Authorization", Value: new("Bearer s3cret")}, {Name: "X-Team", Value: new("ops")}},
+	})
+
+	if created.BodyTemplate != `{"t":{{json .Issue.Title}}}` || strings.Join(created.HeaderNames, ",") != "Authorization,X-Team" {
+		t.Fatalf("created = %+v", created)
+	}
+	if listed := listChannel(t, ctx, channels, projectID); strings.Join(listed.HeaderNames, ",") != "Authorization,X-Team" {
+		t.Fatalf("listed header names = %v", listed.HeaderNames)
+	}
+	_, destination, err := channels.Get(ctx, projectID, created.ID)
+	if err != nil || len(destination.Headers) != 2 || destination.Headers[0] != (notify.Header{Name: "Authorization", Value: "Bearer s3cret"}) {
+		t.Fatalf("Get = %+v, %v", destination, err)
+	}
+
+	update := notify.ChannelInput{Name: "hook", Target: "https://hooks.example/a", Enabled: true, NotifyNew: true, Environments: []string{}, MinLevel: "debug"}
+	if kept, err := channels.Update(ctx, projectID, created.ID, update); err != nil || len(kept.HeaderNames) != 2 || kept.BodyTemplate != "" {
+		t.Fatalf("Update without headers = %+v, %v; want headers kept and the template cleared", kept, err)
+	}
+	update.Headers = []notify.HeaderInput{}
+	if removed, err := channels.Update(ctx, projectID, created.ID, update); err != nil || len(removed.HeaderNames) != 0 {
+		t.Fatalf("Update with no headers = %+v, %v; want them removed", removed, err)
+	}
+
+	zulip := createChannel(t, ctx, channels, projectID, notify.ChannelInput{
+		Name: "zulip", Kind: notify.KindZulip, Target: "https://example.zulipchat.com", Secret: new("key"), Enabled: true, NotifyNew: true,
+		Settings: notify.Settings{BotEmail: "bot@example.zulipchat.com", Stream: "ops", Topic: "errors"},
+	})
+	if zulip.Settings.Stream != "ops" || zulip.Settings.BotEmail != "bot@example.zulipchat.com" {
+		t.Fatalf("zulip = %+v", zulip)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE notification_channels SET headers = '[{"name":"X","value":"y"}]' WHERE id = $1`, zulip.ID); err == nil {
+		t.Fatal("the database accepted headers on a Zulip channel")
+	}
+}
+
+func TestNotificationsReachATemplatedWebhookWithItsHeaders(t *testing.T) {
+	ctx, pool, projectID := issueTestEnv(t)
+	channels := storagepostgres.NewNotificationChannelRepository(pool)
+	receiver := &webhookReceiver{status: http.StatusOK}
+	server := httptest.NewServer(receiver)
+	t.Cleanup(server.Close)
+	createChannel(t, ctx, channels, projectID, notify.ChannelInput{
+		Name: "hook", Kind: notify.KindWebhook, Target: server.URL, Enabled: true, NotifyNew: true,
+		BodyTemplate: `{"title":{{json .Issue.Title}},"env":{{json .Environment}}}`,
+		Headers:      []notify.HeaderInput{{Name: "Authorization", Value: new("Bearer s3cret")}},
+	})
+	worker := notify.NewWorker(storagepostgres.NewNotificationQueue(pool), loopbackSender(), notify.WorkerOptions{})
+
+	persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, hex64("notify-template"), "error", "production", time.Now())
+	if _, err := worker.RunOnce(ctx); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+
+	if len(receiver.requests) != 1 || receiver.requests[0]["title"] != "boom" || receiver.requests[0]["env"] != "production" ||
+		receiver.headers[0].Get("Authorization") != "Bearer s3cret" {
+		t.Fatalf("receiver got %v with %v", receiver.requests, receiver.headers)
+	}
 }
