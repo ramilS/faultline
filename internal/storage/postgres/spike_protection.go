@@ -25,8 +25,8 @@ func NewSpikeStore(pool *pgxpool.Pool) *SpikeStore {
 	return &SpikeStore{pool: pool}
 }
 
-// spike.Guard.Flush passes counts and drops sorted by project, so two
-// instances lock the same rows in the same order.
+// Record relies on spike.Guard.Flush passing counts and drops sorted by project,
+// so two instances lock the same rows in the same order.
 func (store *SpikeStore) Record(ctx context.Context, counts []spike.Count, drops []spike.Drop) error {
 	if len(counts) == 0 && len(drops) == 0 {
 		return nil

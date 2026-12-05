@@ -29,7 +29,7 @@ type Repository interface {
 	History(ctx context.Context, projectIDs []int64, from, to time.Time) (map[int64]History, error)
 }
 
-// Status.EventsInWindow lags ingest by up to a Guard flush interval.
+// Status reports EventsInWindow lagging ingest by up to a Guard flush interval.
 type Status struct {
 	Override       Override
 	Defaults       Settings
