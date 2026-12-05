@@ -28,6 +28,7 @@ const otherTagValue = "<other>"
 type eventSink struct {
 	pool        *pgxpool.Pool
 	afterCommit func(storage.Batch, map[string]int64)
+	reportError func(error)
 }
 
 var _ storage.EventSink = (*eventSink)(nil)
@@ -44,6 +45,8 @@ func NewEventSink(pool *pgxpool.Pool) storage.EventSink {
 // on; it runs on the persisting shard, so it must not block.
 type EventSinkOptions struct {
 	AfterCommit func(storage.Batch, map[string]int64)
+	// ReportError receives failures of the work done after a batch commits.
+	ReportError func(error)
 }
 
 func NewEventSinkWithOptions(pool *pgxpool.Pool, options EventSinkOptions) storage.EventSink {
@@ -51,16 +54,21 @@ func NewEventSinkWithOptions(pool *pgxpool.Pool, options EventSinkOptions) stora
 	if afterCommit == nil {
 		afterCommit = func(storage.Batch, map[string]int64) {}
 	}
-	return &eventSink{pool: pool, afterCommit: afterCommit}
+	reportError := options.ReportError
+	if reportError == nil {
+		reportError = func(error) {}
+	}
+	return &eventSink{pool: pool, afterCommit: afterCommit, reportError: reportError}
 }
 
 // PersistBatch writes one shard flush in a single transaction: it registers new
 // releases, upserts issue counters (auto-reopening resolved issues), COPYs the
-// event rows, COPYs the span rows, stores user feedback and links it to the
-// batch's events, accumulates tag facets and users, and
-// reopens ignored issues whose ignore condition the batch met. Callers must
-// ensure each fingerprint appears at most once in Issues; ON CONFLICT DO UPDATE
-// rejects a fingerprint that would be affected twice in the same statement.
+// event rows, COPYs the span rows, stores user feedback, accumulates tag facets
+// and users, and reopens ignored issues whose ignore condition the batch met.
+// After the commit it links feedback to events another batch stored at the
+// same time. Callers must ensure each fingerprint appears at most once in
+// Issues; ON CONFLICT DO UPDATE rejects a fingerprint that would be affected
+// twice in the same statement.
 func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) error {
 	if len(batch.Issues) == 0 && len(batch.Events) == 0 && len(batch.Spans) == 0 && len(batch.Feedback) == 0 {
 		return nil
@@ -85,10 +93,8 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	if err := copySpans(ctx, tx, batch); err != nil {
 		return err
 	}
-	if err := insertFeedback(ctx, tx, batch); err != nil {
-		return err
-	}
-	if err := linkFeedbackToEvents(ctx, tx, batch, issueIDs); err != nil {
+	pending, err := insertFeedback(ctx, tx, batch)
+	if err != nil {
 		return err
 	}
 	if err := upsertTagValues(ctx, tx, batch, issueIDs); err != nil {
@@ -111,7 +117,20 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 		return fmt.Errorf("commit persist batch: %w", err)
 	}
 	sink.afterCommit(batch, issueIDs)
+	sink.linkFeedbackAfterCommit(ctx, batch, issueIDs, pending)
 	return nil
+}
+
+// linkFeedbackAfterCommit links feedback and events that two concurrent
+// batches stored. A failure is reported, not returned: the batch is committed,
+// and a durable pipeline would persist it a second time.
+func (sink *eventSink) linkFeedbackAfterCommit(ctx context.Context, batch storage.Batch, issueIDs map[string]int64, pending pendingFeedback) {
+	if err := linkFeedbackToEvents(ctx, sink.pool, batch, issueIDs); err != nil {
+		sink.reportError(err)
+	}
+	if err := linkPendingFeedback(ctx, sink.pool, batch.ProjectID, pending); err != nil {
+		sink.reportError(err)
+	}
 }
 
 func insertReleases(ctx context.Context, tx pgx.Tx, batch storage.Batch) error {

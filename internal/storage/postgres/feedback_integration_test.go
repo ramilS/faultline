@@ -108,6 +108,82 @@ func TestFeedbackIsLinkedToItsEventsIssueWhicheverArrivesFirst(t *testing.T) {
 	}
 }
 
+// persistBatchHeldBeforeCommit persists batch while another transaction holds
+// the issue_tag_values row of heldIssueID, so the batch stops at
+// upsertTagValues: after its feedback and linking steps, before its commit.
+// release lets it commit; wait returns its error.
+func persistBatchHeldBeforeCommit(t *testing.T, ctx context.Context, pool *pgxpool.Pool, batch storage.Batch, heldIssueID int64) (release func(), wait func() error) {
+	t.Helper()
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin holder: %v", err)
+	}
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM issue_tag_values WHERE issue_id = $1 FOR UPDATE`, heldIssueID); err != nil {
+		t.Fatalf("lock tag row: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- storagepostgres.NewEventSink(pool).PersistBatch(ctx, batch) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for countRows(t, ctx, pool, `SELECT count(*) FROM pg_locks WHERE NOT granted`) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("batch never blocked on the held tag row")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return func() { _ = holder.Rollback(ctx) }, func() error { return <-done }
+}
+
+func taggedEventBatch(projectID int64, fingerprint string, eventID uuid.UUID, at time.Time) storage.Batch {
+	batch := feedbackEventBatch(projectID, fingerprint, eventID, at)
+	batch.Issues[0].Tags = []storage.TagDelta{{Key: "held", Value: "row", Count: 1, FirstSeen: at, LastSeen: at}}
+	return batch
+}
+
+// TestFeedbackLinksWhenItsTransactionOverlapsTheEvents pins the race between
+// two shards flushing at once: each transaction's linking statement runs
+// before the other commits, so neither sees the other's row.
+func TestFeedbackLinksWhenItsTransactionOverlapsTheEvents(t *testing.T) {
+	cases := []struct {
+		name             string
+		eventCommitsLast bool
+	}{
+		{name: "event commits after the feedback", eventCommitsLast: true},
+		{name: "feedback commits after the event", eventCommitsLast: false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			ctx, pool, projectID := issueTestEnv(t)
+			now := time.Now().UTC()
+			eventID := uuid.New()
+			fingerprint, other := hex64("race-event"), hex64("race-other")
+			persistBatch(t, ctx, pool, taggedEventBatch(projectID, fingerprint, uuid.New(), now.Add(-time.Minute)))
+			persistBatch(t, ctx, pool, taggedEventBatch(projectID, other, uuid.New(), now.Add(-time.Minute)))
+			issueID := issueIDForFingerprint(t, ctx, pool, fingerprint)
+			otherID := issueIDForFingerprint(t, ctx, pool, other)
+
+			event := taggedEventBatch(projectID, fingerprint, eventID, now)
+			feedbackOnly := storage.Batch{ProjectID: projectID, Feedback: []storage.FeedbackRow{feedbackRow(projectID, &eventID, "raced", now)}}
+			first, second, heldIssueID := event, feedbackOnly, issueID
+			if !testCase.eventCommitsLast {
+				first = taggedEventBatch(projectID, other, uuid.New(), now)
+				first.Feedback = feedbackOnly.Feedback
+				second, heldIssueID = feedbackEventBatch(projectID, fingerprint, eventID, now), otherID
+			}
+
+			release, wait := persistBatchHeldBeforeCommit(t, ctx, pool, first, heldIssueID)
+			persistBatch(t, ctx, pool, second)
+			release()
+			if err := wait(); err != nil {
+				t.Fatalf("held batch: %v", err)
+			}
+
+			if got := feedbackMessages(issueFeedback(t, ctx, pool, issueID)); len(got) != 1 || got[0] != "raced" {
+				t.Fatalf("issue feedback = %v, want the raced feedback linked", got)
+			}
+		})
+	}
+}
+
 func TestFeedbackRetriedWithTheSameIDIsStoredOnce(t *testing.T) {
 	ctx, pool, projectID := issueTestEnv(t)
 	row := feedbackRow(projectID, nil, "once", time.Now().UTC())

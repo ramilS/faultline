@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -26,13 +27,21 @@ const feedbackEventLookback = 24 * time.Hour
 // stored event to claim it, so the update touches only recent chunks.
 const feedbackLinkWindow = 7 * 24 * time.Hour
 
+// pendingFeedback is the stored feedback whose associated event was not
+// found when it was inserted.
+type pendingFeedback struct {
+	ids   []pgtype.UUID
+	since time.Time
+}
+
 // insertFeedback stores the batch's feedback, skipping a feedback id the
 // project already holds (a retried or replayed envelope), and resolves each
 // one's issue from its associated event. It runs after copyEvents, so an event
-// from the same batch is found too.
-func insertFeedback(ctx context.Context, tx pgx.Tx, batch storage.Batch) error {
+// from the same batch is found too. An event another transaction has not
+// committed yet is not; that feedback is returned for linkPendingFeedback.
+func insertFeedback(ctx context.Context, tx pgx.Tx, batch storage.Batch) (pendingFeedback, error) {
 	if len(batch.Feedback) == 0 {
-		return nil
+		return pendingFeedback{}, nil
 	}
 	count := len(batch.Feedback)
 	var (
@@ -62,7 +71,7 @@ func insertFeedback(ctx context.Context, tx pgx.Tx, batch storage.Batch) error {
 		releases[index] = row.Release
 	}
 	since := slices.MinFunc(receivedAt, func(a, b time.Time) int { return a.Compare(b) }).Add(-feedbackEventLookback)
-	if _, err := tx.Exec(ctx, `
+	rows, err := tx.Query(ctx, `
 		INSERT INTO user_feedback (project_id, feedback_id, associated_event_id, issue_id, received_at,
 		                           source, name, contact_email, message, url, environment, release)
 		SELECT $1, f.feedback_id, f.associated_event_id,
@@ -78,15 +87,61 @@ func insertFeedback(ctx context.Context, tx pgx.Tx, batch storage.Batch) error {
 		    SELECT 1 FROM user_feedback existing
 		    WHERE existing.project_id = $1 AND existing.feedback_id = f.feedback_id AND existing.received_at >= $12
 		)
-	`, batch.ProjectID, ids, associated, receivedAt, sources, names, emails, messages, urls, environments, releases, since); err != nil {
-		return fmt.Errorf("insert user feedback: %w", err)
+		RETURNING feedback_id, issue_id IS NULL AND associated_event_id IS NOT NULL
+	`, batch.ProjectID, ids, associated, receivedAt, sources, names, emails, messages, urls, environments, releases, since)
+	if err != nil {
+		return pendingFeedback{}, fmt.Errorf("insert user feedback: %w", err)
+	}
+	pending := pendingFeedback{since: since}
+	for rows.Next() {
+		var (
+			id       pgtype.UUID
+			unlinked bool
+		)
+		if err := rows.Scan(&id, &unlinked); err != nil {
+			rows.Close()
+			return pendingFeedback{}, fmt.Errorf("insert user feedback: %w", err)
+		}
+		if unlinked {
+			pending.ids = append(pending.ids, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return pendingFeedback{}, fmt.Errorf("insert user feedback: %w", err)
+	}
+	return pending, nil
+}
+
+type execer interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+}
+
+// linkPendingFeedback retries the event lookup for feedback whose event was
+// not visible when it was inserted. It runs after the feedback's transaction
+// commits, as linkFeedbackToEvents does after the event's: whichever of the
+// two commits last sees the other's row.
+func linkPendingFeedback(ctx context.Context, db execer, projectID int64, pending pendingFeedback) error {
+	if len(pending.ids) == 0 {
+		return nil
+	}
+	if _, err := db.Exec(ctx, `
+		UPDATE user_feedback f SET issue_id = (
+		    SELECT e.issue_id FROM events e
+		    WHERE e.project_id = $1 AND e.event_id = f.associated_event_id AND e.received_at >= $3
+		      AND EXISTS (SELECT 1 FROM issues WHERE issues.id = e.issue_id)
+		    ORDER BY e.received_at DESC LIMIT 1)
+		WHERE f.project_id = $1 AND f.feedback_id = ANY($2) AND f.issue_id IS NULL AND f.received_at >= $3
+	`, projectID, pending.ids, pending.since); err != nil {
+		return fmt.Errorf("link pending user feedback: %w", err)
 	}
 	return nil
 }
 
 // linkFeedbackToEvents gives the batch's events' issues to feedback that
-// arrived before its event and is still unlinked.
-func linkFeedbackToEvents(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64) error {
+// arrived before its event and is still unlinked. It runs after the events'
+// transaction commits; see linkPendingFeedback.
+func linkFeedbackToEvents(ctx context.Context, db execer, batch storage.Batch, issueIDs map[string]int64) error {
 	if len(batch.Events) == 0 {
 		return nil
 	}
@@ -100,7 +155,7 @@ func linkFeedbackToEvents(ctx context.Context, tx pgx.Tx, batch storage.Batch, i
 			earliest = event.ReceivedAt
 		}
 	}
-	if _, err := tx.Exec(ctx, `
+	if _, err := db.Exec(ctx, `
 		UPDATE user_feedback f SET issue_id = e.issue_id
 		FROM unnest($2::uuid[], $3::bigint[]) AS e(event_id, issue_id)
 		WHERE f.project_id = $1 AND f.issue_id IS NULL AND f.associated_event_id = e.event_id AND f.received_at >= $4
