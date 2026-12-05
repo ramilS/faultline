@@ -29,6 +29,8 @@ type Dependencies struct {
 	Database                   storage.HealthChecker
 	AuthService                api.AuthService
 	UserAdminService           api.UserAdminService
+	InviteAdminService         api.InviteAdminService
+	InviteAcceptService        api.InviteAcceptService
 	AccountSessionService      api.AccountSessionService
 	MFAService                 api.MFAService
 	APITokenService            api.APITokenService
@@ -59,6 +61,7 @@ type Dependencies struct {
 	LoginLimiter               *auth.LoginLimiter
 	ScopeResolver              api.ScopeResolver
 	SSOHandler                 *api.SSOHandler
+	MembersUseSSOOnly          bool
 	CookieSecure               bool
 	ReportError                func(error)
 }
@@ -119,6 +122,7 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, authRoutes(authHandler)...)
 	routes = append(routes, ssoRoutes(dependencies)...)
 	routes = append(routes, userRoutes(dependencies)...)
+	routes = append(routes, inviteRoutes(dependencies)...)
 	routes = append(routes, mfaRoutes(dependencies)...)
 	routes = append(routes, apiTokenRoutes(dependencies)...)
 	routes = append(routes, mcpRoutes(dependencies)...)

@@ -27,6 +27,7 @@ type flowStateCookie struct {
 	Nonce    string `json:"nonce"`
 	Verifier string `json:"verifier"`
 	Next     string `json:"next"`
+	Invite   string `json:"invite"`
 }
 
 func decodeFlowStateCookie(t *testing.T, value string) flowStateCookie {
@@ -78,6 +79,17 @@ type stubIdentityLogins struct {
 	err      error
 	calls    int
 	client   auth.SessionClient
+
+	inviteToken string
+	inviteCalls int
+}
+
+func (s *stubIdentityLogins) AcceptInviteWithIdentity(_ context.Context, token, provider string, _ auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error) {
+	s.inviteCalls++
+	s.inviteToken = token
+	s.provider = provider
+	s.client = client
+	return s.user, s.token, s.err
 }
 
 func (s *stubIdentityLogins) LoginWithIdentity(_ context.Context, provider string, _ auth.IdentityClaims, client auth.SessionClient) (auth.User, string, error) {
@@ -483,5 +495,52 @@ func TestSSOCallbackRateLimitsExchangesPerAddress(t *testing.T) {
 
 	if other := attempt("203.0.113.9:4000"); other.Code != http.StatusFound {
 		t.Fatalf("second address status = %d, want 302 — the limit must be per address", other.Code)
+	}
+}
+
+func TestSSOCallbackAcceptsTheInviteTheFlowStartedWith(t *testing.T) {
+	cases := map[string]struct {
+		err          error
+		wantStatus   int
+		wantMessage  string
+		wantLocation string
+	}{
+		"accepted":         {wantStatus: http.StatusFound, wantLocation: "/"},
+		"spent invite":     {err: auth.ErrInviteInvalid, wantStatus: http.StatusGone, wantMessage: "this invite is invalid or has expired"},
+		"another address":  {err: auth.ErrInviteEmailMismatch, wantStatus: http.StatusForbidden, wantMessage: "this invite was issued for another email address"},
+		"existing account": {err: auth.ErrConflict, wantStatus: http.StatusConflict, wantMessage: "an account with this email already exists; sign in instead"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			provider := &stubSSO{claims: auth.IdentityClaims{
+				Subject: "sub-1", Email: "person@example.com", EmailVerified: true, HostedDomain: "example.com",
+			}}
+			logins := &stubIdentityLogins{token: "session-token", err: testCase.err}
+			handler := api.NewSSOHandler(provider, logins, nil, auth.AllowedDomains{"example.com"}, api.Options{})
+			start := httptest.NewRecorder()
+			handler.Start(start, httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/start?invite=invite-token", http.NoBody))
+			cookie := start.Result().Cookies()[0]
+			if flow := decodeFlowStateCookie(t, cookie.Value); flow.Invite != "invite-token" {
+				t.Fatalf("flow invite = %q, want invite-token", flow.Invite)
+			}
+
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sso/callback?code=abc&state="+provider.lastState, http.NoBody)
+			request.AddCookie(cookie)
+			recorder := httptest.NewRecorder()
+			handler.Callback(recorder, request)
+
+			if recorder.Code != testCase.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", recorder.Code, testCase.wantStatus, recorder.Body.String())
+			}
+			if logins.inviteCalls != 1 || logins.calls != 0 || logins.inviteToken != "invite-token" {
+				t.Fatalf("invite calls = %d (token %q), login calls = %d", logins.inviteCalls, logins.inviteToken, logins.calls)
+			}
+			if testCase.wantLocation != "" && recorder.Header().Get("Location") != testCase.wantLocation {
+				t.Fatalf("Location = %q", recorder.Header().Get("Location"))
+			}
+			if testCase.wantMessage != "" && !strings.Contains(recorder.Body.String(), `"error":"`+testCase.wantMessage+`"`) {
+				t.Fatalf("body = %s", recorder.Body.String())
+			}
+		})
 	}
 }

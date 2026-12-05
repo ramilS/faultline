@@ -104,7 +104,7 @@ func ssoRoutes(dependencies Dependencies) []route {
 	routes := []route{{
 		pattern: "GET /api/v1/auth/providers",
 		gate:    gatePublic,
-		handler: api.NewProvidersHandler(ssoProvider, dependencies.OAuthService != nil),
+		handler: api.NewProvidersHandler(ssoProvider, dependencies.MembersUseSSOOnly, dependencies.OAuthService != nil),
 	}}
 	if dependencies.SSOHandler == nil {
 		return routes
@@ -135,6 +135,23 @@ func userRoutes(dependencies Dependencies) []route {
 		{pattern: "PATCH /api/v1/users/{id}", gate: gateOwner, handler: http.HandlerFunc(userHandler.PatchUser)},
 		{pattern: "POST /api/v1/users/{id}/password", gate: gateOwner, handler: http.HandlerFunc(userHandler.SetPassword)},
 		{pattern: "GET /api/v1/users/assignable", gate: gateMember, handler: http.HandlerFunc(userHandler.ListAssignable)},
+	}
+}
+
+func inviteRoutes(dependencies Dependencies) []route {
+	if dependencies.InviteAdminService == nil || dependencies.InviteAcceptService == nil {
+		return nil
+	}
+	handler := api.NewInviteHandler(dependencies.InviteAdminService, dependencies.InviteAcceptService, dependencies.LoginLimiter, api.Options{
+		CookieSecure: dependencies.CookieSecure,
+		ReportError:  dependencies.ReportError,
+	})
+	return []route{
+		{pattern: "GET /api/v1/users/invites", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/users/invites", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "POST /api/v1/users/invites/{id}/revoke", gate: gateOwner, handler: http.HandlerFunc(handler.Revoke)},
+		{pattern: "POST /api/v1/auth/invite", gate: gatePublic, handler: http.HandlerFunc(handler.Lookup)},
+		{pattern: "POST /api/v1/auth/invite/accept", gate: gatePublic, handler: http.HandlerFunc(handler.Accept)},
 	}
 }
 

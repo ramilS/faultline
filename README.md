@@ -120,7 +120,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 44 clean
+docker compose exec faultline faultline migrate version   # expect: 45 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -133,8 +133,8 @@ right next to it.
 A **member** account is different: it reaches a project only through a group
 that has been granted it, and there is no seed group, so a member with no
 group sees no projects. `faultline user create` only ever produces an owner —
-create a member from the dashboard's **Settings → Users** screen, then grant
-it a project:
+create a member from the dashboard's **Settings → Users** screen (or
+[invite one by link](#inviting-users-by-link)), then grant it a project:
 
 ```sh
 docker compose exec faultline faultline group create --name backend
@@ -739,6 +739,34 @@ Text planted in an event can try to steer an assistant, so give write access onl
 to a client that asks before calling `update_issue`, and keep read-only tokens for
 unattended use.
 
+## Inviting users by link
+
+Faultline sends no email. Instead an owner creates an invite under **Settings →
+Users → Invite by link**: the invitee's email address, optionally a group to
+join, and how long the link stays valid (1, 7, 14 or 30 days; 7 by default).
+The dashboard shows the link `https://<your host>/invite/<token>` once; send it
+through a channel you trust.
+
+Opening the link shows the address it was issued for. The invitee chooses a
+name and a password (12 characters minimum) and is signed in as a **member**,
+added to the group if one was chosen. With [single sign-on](#single-sign-on-google-workspace-or-zitadel)
+configured they can instead continue with the identity provider, which must
+report the same, verified email address the invite names. A deployment has
+one owner, so an invite always creates a member.
+
+- **Single use.** A link works once; accepting it a second time, after it
+  expires, or after an owner revokes it answers *this invite is invalid or has
+  expired*. The Users screen lists every invite as pending, accepted, revoked
+  or expired, and *Revoke* ends a pending one.
+- **Only a hash is stored.** The database keeps the SHA-256 of the 256-bit
+  token, as for sessions, so a database dump cannot be turned into working
+  links.
+- **Rate-limited.** Looking up and accepting an invite share the sign-in
+  limiter per source address: five attempts in a burst, then one every twelve
+  seconds.
+- **Two-factor authentication** is not set up by the invite; the new member
+  turns it on from the account page like anyone else.
+
 ## Two-factor authentication
 
 Any password account can require a code from an authenticator app (1Password,
@@ -800,6 +828,7 @@ takes effect at startup — there is no UI for it.
 | `FAULTLINE_OIDC_REDIRECT_URL` | Where the provider sends the caller back: faultline serves the callback at `/api/v1/auth/sso/callback`, and this value must be the redirect URI registered with the provider. |
 | `FAULTLINE_OIDC_ALLOWED_HD` | Google only. Comma-separated Workspace domains permitted to sign in. |
 | `FAULTLINE_OIDC_ALLOWED_ORGS` | Zitadel only. Comma-separated organization ids permitted to sign in. |
+| `FAULTLINE_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Ignored while SSO is off. |
 
 Once `FAULTLINE_OIDC_CLIENT_ID` is set, **every other variable is required**,
 except `FAULTLINE_OIDC_PROVIDER` and the allowlist of the provider you did not
@@ -857,6 +886,31 @@ everyone, so the limit becomes deployment-wide: five sign-ins burst, then one
 every twelve seconds. A team arriving together drains that in about two
 minutes — a refused caller re-clicks the sign-in button — but it is worth
 knowing before you conclude SSO is broken.
+
+### Password sign-in only for the owner
+
+With `FAULTLINE_SSO_ONLY_MEMBERS=true` members sign in only through the
+identity provider:
+
+- A member's password sign-in fails with the same *invalid credentials* as a
+  wrong password or an unknown address, so it reveals nothing about which
+  accounts exist. Passwords members set earlier stay stored but stop working.
+- A member cannot set or change a password: the owner's *Set password*, *New
+  user* and the member's own *Change password* are refused (and hidden in the
+  dashboard), an [invite](#inviting-users-by-link) offers only the identity
+  provider, and two-factor authentication, which guards the password step, is
+  not offered to members.
+- **The owner keeps password sign-in** (with two-factor authentication if it is
+  on), so the deployment stays reachable when the identity provider is down.
+  The login page leads with the SSO button and keeps the password form behind
+  *Owner? Sign in with a password*.
+
+- Sessions members opened with a password before the switch keep working
+  until they expire (up to 7 days): a session does not record how it was
+  signed in. To end them at once, have members use *Sign out of all other sessions*
+  or deactivate and reactivate the account.
+
+`GET /api/v1/auth/providers` reports the switch as `sso.required_for_members`.
 
 > **Before enabling this in production, complete one manual sign-in against
 > the real provider.** The automated tests verify faultline's own OIDC handling

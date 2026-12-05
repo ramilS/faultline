@@ -1266,3 +1266,41 @@ test("resetUserMfa deletes the user's factor", async () => {
   assert.equal(calls[0].url, "/api/v1/users/7/mfa");
   assert.equal(calls[0].init.method, "DELETE");
 });
+
+test("createInvite posts the invite and returns the one-time path", async () => {
+  const invite = {
+    id: 4,
+    email: "ann@example.com",
+    group_id: 2,
+    status: "pending",
+    created_at: "2026-12-05T12:00:00Z",
+    expires_at: "2026-12-12T12:00:00Z",
+    accepted_at: null,
+    revoked_at: null,
+  };
+  const { fetch, calls } = recordingFetch(jsonResponse(201, { invite, path: "/invite/abc" }));
+  const api = createApi(fetch);
+
+  const created = await api.createInvite({ email: "ann@example.com", group_id: 2, expires_in_days: 7 });
+
+  assert.equal(calls[0].url, "/api/v1/users/invites");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { email: "ann@example.com", group_id: 2, expires_in_days: 7 });
+  assert.equal(created.path, "/invite/abc");
+  assert.equal(created.invite.status, "pending");
+});
+
+test("revokeInvite posts to the invite's revoke route", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      invite: { id: 4, email: "a@example.com", group_id: null, status: "revoked", created_at: "", expires_at: "", accepted_at: null, revoked_at: "" },
+    }),
+  );
+  const api = createApi(fetch);
+
+  const revoked = await api.revokeInvite(4);
+
+  assert.equal(calls[0].url, "/api/v1/users/invites/4/revoke");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(revoked.status, "revoked");
+});

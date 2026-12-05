@@ -361,6 +361,8 @@ func (h *UserHandler) applyUserError(w http.ResponseWriter, operation string, er
 		writeError(w, http.StatusBadRequest, "an owner cannot deactivate their own account")
 	case errors.Is(err, auth.ErrSelfRoleChange):
 		writeError(w, http.StatusBadRequest, "an owner cannot change their own role")
+	case errors.Is(err, auth.ErrPasswordSignInDisabled):
+		writeError(w, http.StatusForbidden, "members sign in with single sign-on")
 	case errors.Is(err, auth.ErrCurrentPasswordMismatch):
 		writeError(w, http.StatusForbidden, "current password is incorrect")
 	case errors.Is(err, auth.ErrNotFound):
