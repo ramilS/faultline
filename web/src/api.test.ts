@@ -361,6 +361,38 @@ test("listIssueUsers requests the users facet with no query string and returns t
   assert.equal(facet.users[0].value, "a@example.com");
 });
 
+test("listIssueFeedback requests the issue's feedback and returns the page", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      feedback: [
+        {
+          id: "9ec79c33-ec99-42ab-8353-589fcb2e04dc",
+          event_id: null,
+          issue_id: 5,
+          received_at: "2026-11-30T10:15:02Z",
+          source: "user_report",
+          name: "John Me",
+          contact_email: null,
+          message: "It broke.",
+          url: null,
+          environment: null,
+          release: null,
+        },
+      ],
+      total: 1,
+    }),
+  );
+  const api = createApi(fetch);
+
+  const page = await api.listIssueFeedback(5);
+
+  assert.equal(calls[0].url, "/api/v1/issues/5/feedback");
+  assert.equal(calls[0].init.method ?? "GET", "GET");
+  assert.equal(page.total, 1);
+  assert.equal(page.feedback[0].message, "It broke.");
+  assert.equal(page.feedback[0].source, "user_report");
+});
+
 test("patchIssue sends a PATCH with the changed fields", async () => {
   const { fetch, calls } = recordingFetch(
     jsonResponse(200, { issue: { id: 5, title: "Boom", culprit: "", level: "error", status: "resolved", assignee: null, times_seen: 1, first_seen: "2026-07-16T00:00:00Z", last_seen: "2026-07-16T00:00:00Z", counts_24h: [], counts_14d: [] }, environments: [], releases: [], tags: [], regression: null }),
@@ -1098,4 +1130,51 @@ test("updateInboundFilters PUTs presets and rules as JSON", async () => {
     presets: ["crawlers"],
     rules: [{ kind: "message", mode: "glob", pattern: "*ResizeObserver*" }]
   });
+});
+
+test("login reports the two-factor step when the server asks for it", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { mfa_required: true }));
+
+  const result = await createApi(fetch).login({ email: "ann@example.com", password: "correct horse" });
+
+  assert.equal(calls[0].url, "/api/v1/auth/login");
+  assert.deepEqual(result, { kind: "mfa_required" });
+});
+
+test("login returns the user when no second step is needed", async () => {
+  const user = { id: 1, name: "Ann", email: "ann@example.com", role: "member" };
+  const { fetch } = recordingFetch(jsonResponse(200, { user }));
+
+  const result = await createApi(fetch).login({ email: "ann@example.com", password: "correct horse" });
+
+  assert.deepEqual(result, { kind: "authenticated", user });
+});
+
+test("completeMfaLogin posts the code to the second login step", async () => {
+  const user = { id: 1, name: "Ann", email: "ann@example.com", role: "member" };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { user }));
+
+  const signedIn = await createApi(fetch).completeMfaLogin("123456");
+
+  assert.equal(calls[0].url, "/api/v1/auth/login/mfa");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { code: "123456" });
+  assert.deepEqual(signedIn, user);
+});
+
+test("enableMfa returns the recovery codes from the response", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { recovery_codes: ["aaaaa-bbbbb"] }));
+
+  const codes = await createApi(fetch).enableMfa("123456");
+
+  assert.equal(calls[0].url, "/api/v1/auth/mfa/enable");
+  assert.deepEqual(codes, ["aaaaa-bbbbb"]);
+});
+
+test("resetUserMfa deletes the user's factor", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(fetch).resetUserMfa(7);
+
+  assert.equal(calls[0].url, "/api/v1/users/7/mfa");
+  assert.equal(calls[0].init.method, "DELETE");
 });

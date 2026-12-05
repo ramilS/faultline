@@ -11,6 +11,7 @@ import { ConnectedAppsSection } from "@/features/account/ConnectedAppsSection";
 import { ChangePasswordForm } from "@/features/account/ChangePasswordForm";
 import { SessionsSection } from "@/features/account/SessionsSection";
 import { TelegramSection } from "@/features/account/TelegramSection";
+import { TwoFactorSection } from "@/features/account/TwoFactorSection";
 import { useSession } from "@/features/auth/SessionProvider";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 
@@ -108,6 +109,13 @@ export function AccountPage() {
               Changing your password signs you out everywhere else. This session stays open.
             </p>
             <ChangePasswordForm />
+          </section>
+
+          <section className="space-y-3" aria-labelledby="two-factor-heading">
+            <h2 id="two-factor-heading" className="text-sm font-medium">
+              Two-factor authentication
+            </h2>
+            <TwoFactorSection />
           </section>
         </TabsContent>
 

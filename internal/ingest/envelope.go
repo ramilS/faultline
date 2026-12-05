@@ -145,8 +145,9 @@ type Span struct {
 
 // Envelope is the validated result of decoding one ingestion envelope.
 type Envelope struct {
-	Events []Event
-	Spans  []Span
+	Events   []Event
+	Spans    []Span
+	Feedback []Feedback
 }
 
 // validateSpanAttributes defaults an absent attributes object to "{}" and

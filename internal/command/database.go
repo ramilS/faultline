@@ -12,6 +12,7 @@ import (
 	"github.com/ramilS/faultline/internal/artifactcatalog"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
+	"github.com/ramilS/faultline/internal/feedback"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
@@ -42,6 +43,7 @@ type runtimeDatabase struct {
 	Sessions         auth.SessionRepository
 	SessionDirectory auth.SessionDirectory
 	Identities       auth.IdentityRepository
+	MFA              auth.MFARepository
 	Projects         project.ProjectRepository
 	Keys             project.KeyRepository
 	Issues           issue.Repository
@@ -50,15 +52,17 @@ type runtimeDatabase struct {
 	APITokens        apitoken.Repository
 	OAuth            oauth.Repository
 	DigestLinks      digestlink.Repository
-	ArtifactCatalog  artifactcatalog.Repository
-	Groups           group.Repository
-	SourceMaps       sourcemap.Repository
-	Proguard         proguard.Repository
-	NativeDebug      nativedebug.Repository
-	UploadChunks     sentrycli.ChunkStore
-	Releases         sentrycli.ReleaseStore
-	IngestKeys       ingest.KeyStore
-	EventSink        storage.EventSink
+	// Feedback reads user feedback; nil in tests that run without it.
+	Feedback        feedback.Repository
+	ArtifactCatalog artifactcatalog.Repository
+	Groups          group.Repository
+	SourceMaps      sourcemap.Repository
+	Proguard        proguard.Repository
+	NativeDebug     nativedebug.Repository
+	UploadChunks    sentrycli.ChunkStore
+	Releases        sentrycli.ReleaseStore
+	IngestKeys      ingest.KeyStore
+	EventSink       storage.EventSink
 	// ProjectSettings resolves per-project ingestion settings, shared by the
 	// ingest handler's non-durable dispatch and the durable feeder's replay so
 	// the two paths cannot disagree about a project's setting (see
@@ -158,6 +162,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Sessions:             authRepositories.Sessions,
 		SessionDirectory:     authRepositories.SessionDirectory,
 		Identities:           authRepositories.Identities,
+		MFA:                  storagepostgres.NewMFARepository(pool),
 		Projects:             projectRepositories.Projects,
 		Keys:                 projectRepositories.Keys,
 		Issues:               issues,
@@ -166,6 +171,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		APITokens:            storagepostgres.NewAPITokenRepository(pool),
 		OAuth:                storagepostgres.NewOAuthRepository(pool),
 		DigestLinks:          storagepostgres.NewDigestLinkRepository(pool),
+		Feedback:             storagepostgres.NewFeedbackRepository(pool),
 		ArtifactCatalog:      storagepostgres.NewArtifactCatalogRepository(pool),
 		Groups:               storagepostgres.NewGroupRepository(pool),
 		SourceMaps:           storagepostgres.NewSourceMapRepository(pool, artifactLimits...),

@@ -8,7 +8,9 @@ import { classifyProbeFailure, sessionFromProbe, type Session } from "@/lib/sess
 
 interface SessionContextValue {
   readonly session: Session;
-  signIn: (credentials: Credentials) => Promise<void>;
+  /** Resolves to "mfa_required" when the account needs its second step. */
+  signIn: (credentials: Credentials) => Promise<"authenticated" | "mfa_required">;
+  completeMfa: (code: string) => Promise<void>;
   signOut: () => Promise<void>;
   retryProbe: () => void;
 }
@@ -50,7 +52,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (credentials: Credentials) => {
     // Errors propagate: the login form distinguishes 401 from 429 and needs
     // the ApiError, so this must not collapse them into a session state.
-    const user = await api.login(credentials);
+    const result = await api.login(credentials);
+    if (result.kind === "mfa_required") {
+      return "mfa_required";
+    }
+    setSession({ state: "authenticated", user: result.user });
+    return "authenticated";
+  }, []);
+
+  const completeMfa = useCallback(async (code: string) => {
+    const user = await api.completeMfaLogin(code);
     setSession({ state: "authenticated", user });
   }, []);
 
@@ -75,8 +86,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const retryProbe = useCallback(() => setProbeToken((token) => token + 1), []);
 
   const value = useMemo<SessionContextValue>(
-    () => ({ session, signIn, signOut, retryProbe }),
-    [session, signIn, signOut, retryProbe]
+    () => ({ session, signIn, completeMfa, signOut, retryProbe }),
+    [session, signIn, completeMfa, signOut, retryProbe]
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

@@ -39,6 +39,23 @@ type SpanRow struct {
 	Attributes   json.RawMessage
 }
 
+// FeedbackRow is one user feedback submission ready to be inserted into the
+// user_feedback hypertable. Its issue is resolved at insert time from
+// AssociatedEventID, never carried here.
+type FeedbackRow struct {
+	ProjectID         int64
+	FeedbackID        uuid.UUID
+	AssociatedEventID *uuid.UUID
+	ReceivedAt        time.Time
+	Source            string
+	Name              *string
+	ContactEmail      *string
+	Message           string
+	URL               *string
+	Environment       *string
+	Release           *string
+}
+
 // TagDelta is an accumulated count of one (key, value) facet within a flush.
 type TagDelta struct {
 	Key       string
@@ -84,13 +101,15 @@ type IssueDelta struct {
 }
 
 // Batch is one shard's flush for a single project: releases to register,
-// issue deltas to upsert, the event rows to COPY, and the span rows to COPY.
+// issue deltas to upsert, the event rows to COPY, the span rows to COPY, and
+// the user feedback to insert.
 type Batch struct {
 	ProjectID int64
 	Releases  []string
 	Issues    []IssueDelta
 	Events    []EventRow
 	Spans     []SpanRow
+	Feedback  []FeedbackRow
 }
 
 // MergeIssueDelta folds incoming into base and returns a new IssueDelta,

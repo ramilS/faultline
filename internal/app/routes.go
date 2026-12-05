@@ -83,6 +83,7 @@ func sentryCLIRoutes(dependencies Dependencies) []route {
 func authRoutes(authHandler *api.AuthHandler) []route {
 	return []route{
 		{pattern: "POST /api/v1/auth/login", gate: gatePublic, handler: http.HandlerFunc(authHandler.Login)},
+		{pattern: "POST /api/v1/auth/login/mfa", gate: gatePublic, handler: http.HandlerFunc(authHandler.LoginMFA)},
 		{pattern: "POST /api/v1/auth/logout", gate: gatePublic, handler: http.HandlerFunc(authHandler.Logout)},
 		{pattern: "GET /api/v1/auth/me", gate: gateSession, handler: http.HandlerFunc(authHandler.Me)},
 	}
@@ -134,6 +135,21 @@ func userRoutes(dependencies Dependencies) []route {
 		{pattern: "PATCH /api/v1/users/{id}", gate: gateOwner, handler: http.HandlerFunc(userHandler.PatchUser)},
 		{pattern: "POST /api/v1/users/{id}/password", gate: gateOwner, handler: http.HandlerFunc(userHandler.SetPassword)},
 		{pattern: "GET /api/v1/users/assignable", gate: gateMember, handler: http.HandlerFunc(userHandler.ListAssignable)},
+	}
+}
+
+func mfaRoutes(dependencies Dependencies) []route {
+	if dependencies.MFAService == nil {
+		return nil
+	}
+	handler := api.NewMFAHandler(dependencies.MFAService, dependencies.LoginLimiter, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/auth/mfa", gate: gateSession, handler: http.HandlerFunc(handler.Status)},
+		{pattern: "POST /api/v1/auth/mfa/setup", gate: gateSession, handler: http.HandlerFunc(handler.BeginEnrollment)},
+		{pattern: "POST /api/v1/auth/mfa/enable", gate: gateSession, handler: http.HandlerFunc(handler.ConfirmEnrollment)},
+		{pattern: "POST /api/v1/auth/mfa/recovery-codes", gate: gateSession, handler: http.HandlerFunc(handler.RegenerateRecoveryCodes)},
+		{pattern: "POST /api/v1/auth/mfa/disable", gate: gateSession, handler: http.HandlerFunc(handler.Disable)},
+		{pattern: "DELETE /api/v1/users/{id}/mfa", gate: gateOwner, handler: http.HandlerFunc(handler.Reset)},
 	}
 }
 
@@ -348,6 +364,19 @@ func issueRoutes(dependencies Dependencies) []route {
 		{pattern: "GET /api/v1/projects/{slug}/tags", gate: gateMember, handler: http.HandlerFunc(facetHandler.TagKeys)},
 		{pattern: "GET /api/v1/projects/{slug}/tags/{key}/values", gate: gateMember, handler: http.HandlerFunc(facetHandler.TagValues)},
 		{pattern: "GET /api/v1/issues/{id}/users", gate: gateMember, handler: http.HandlerFunc(usersFacetHandler.IssueUsers)},
+	}
+}
+
+// feedbackRoutes covers user feedback reads. It registers nothing when no
+// repository is wired.
+func feedbackRoutes(dependencies Dependencies) []route {
+	if dependencies.Feedback == nil || dependencies.ProjectService == nil {
+		return nil
+	}
+	handler := api.NewFeedbackHandler(dependencies.Feedback, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/issues/{id}/feedback", gate: gateMember, handler: http.HandlerFunc(handler.IssueFeedback)},
+		{pattern: "GET /api/v1/projects/{slug}/feedback", gate: gateMember, handler: http.HandlerFunc(handler.ProjectFeedback)},
 	}
 }
 

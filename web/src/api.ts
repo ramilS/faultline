@@ -232,6 +232,28 @@ export interface IssueUsersFacet {
   saturated: boolean;
 }
 
+// UserFeedback mirrors internal/api/feedback.go's feedbackResponse. `source`
+// is the envelope item it came from: "feedback" (the User Feedback API) or
+// the legacy "user_report".
+export interface UserFeedback {
+  id: string;
+  event_id: string | null;
+  issue_id: number | null;
+  received_at: string;
+  source: "feedback" | "user_report";
+  name: string | null;
+  contact_email: string | null;
+  message: string;
+  url: string | null;
+  environment: string | null;
+  release: string | null;
+}
+
+export interface UserFeedbackPage {
+  feedback: UserFeedback[];
+  total: number;
+}
+
 export interface EventSummary {
   event_id: string;
   timestamp: string;
@@ -471,8 +493,14 @@ export interface NotificationHeaderInput {
 
 export type NotificationLevel = "debug" | "info" | "warning" | "error" | "fatal";
 
+/** A frequency alert: `count` events of one issue within `window_minutes`, at most once per issue per window. */
+export interface NotificationThreshold {
+  count: number;
+  window_minutes: number;
+}
+
 /**
- * A destination for a project's new-issue and regression alerts. The secret
+ * A destination for a project's new-issue, regression and frequency alerts. The secret
  * (bot token, signing key, access token or API key) and webhook header values
  * are write-only: the server only says whether a secret is set and names the
  * headers.
@@ -494,6 +522,7 @@ export interface NotificationChannel {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  threshold: NotificationThreshold | null;
   /** Empty means every environment. */
   environments: string[];
   min_level: NotificationLevel;
@@ -522,6 +551,8 @@ export interface NotificationChannelInput {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** null or omitted means no frequency alert. */
+  threshold?: NotificationThreshold | null;
   environments: string[];
   min_level: NotificationLevel;
   telegram_buttons?: boolean;
@@ -593,6 +624,26 @@ export interface ManagedUser {
   role: UserRole;
   deactivated_at: string | null;
   created_at: string;
+}
+
+export interface ListedUser extends ManagedUser {
+  mfa_enabled: boolean;
+}
+
+export type LoginResult =
+  | { readonly kind: "authenticated"; readonly user: AuthenticatedUser }
+  | { readonly kind: "mfa_required" };
+
+export interface MfaStatus {
+  /** False for an account that signs in through SSO and has no password. */
+  available: boolean;
+  enabled: boolean;
+  recovery_codes_remaining: number;
+}
+
+export interface MfaSetup {
+  secret: string;
+  otpauth_uri: string;
 }
 
 export interface AccountSession {
@@ -751,7 +802,16 @@ export interface GroupChanges {
 }
 
 export interface FaultlineApi {
-  login(credentials: Credentials): Promise<AuthenticatedUser>;
+  login(credentials: Credentials): Promise<LoginResult>;
+  /** Second sign-in step: an authenticator code or a recovery code. */
+  completeMfaLogin(code: string): Promise<AuthenticatedUser>;
+  getMfaStatus(): Promise<MfaStatus>;
+  beginMfaSetup(password: string): Promise<MfaSetup>;
+  /** Resolves to the recovery codes, shown this once. */
+  enableMfa(code: string): Promise<string[]>;
+  regenerateRecoveryCodes(code: string): Promise<string[]>;
+  disableMfa(password: string, code: string): Promise<void>;
+  resetUserMfa(id: number): Promise<void>;
   logout(): Promise<void>;
   me(): Promise<AuthenticatedUser>;
   listProjects(): Promise<Project[]>;
@@ -779,6 +839,7 @@ export interface FaultlineApi {
   createDigestLink(id: number, ttl: DigestLinkTTL): Promise<DigestLink>;
   revokeDigestLinks(id: number): Promise<void>;
   listIssueUsers(id: number): Promise<IssueUsersFacet>;
+  listIssueFeedback(id: number): Promise<UserFeedbackPage>;
   getTimeline(eventId: string): Promise<Span[]>;
   getDataScrubbing(slug: string): Promise<DataScrubbingView>;
   updateDataScrubbing(slug: string, input: DataScrubbing): Promise<DataScrubbing>;
@@ -805,7 +866,7 @@ export interface FaultlineApi {
   deleteIssues(ids: readonly number[]): Promise<number>;
   /** Deletes up to 1000 issues matching `filters` per call; `has_more` asks for another. */
   deleteMatchingIssues(slug: string, filters: IssueFilters): Promise<DeletedMatchingIssues>;
-  listUsers(): Promise<ManagedUser[]>;
+  listUsers(): Promise<ListedUser[]>;
   /**
    * `GET /api/v1/users/assignable?project=`, the list behind the issue's
    * assignee menu. `?project=` is required server-side, and assignability is
@@ -849,11 +910,40 @@ export interface DigestLink {
 export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
   return {
     login: async (credentials) => {
-      const body = await request<{ user: AuthenticatedUser }>(fetchImpl, "/api/v1/auth/login", {
+      const body = await request<{ user?: AuthenticatedUser; mfa_required?: boolean }>(fetchImpl, "/api/v1/auth/login", {
         method: "POST",
         json: credentials
       });
+      if (body.mfa_required === true) {
+        return { kind: "mfa_required" };
+      }
+      if (body.user === undefined) {
+        throw new ApiError(500, "sign-in response carried no user");
+      }
+      return { kind: "authenticated", user: body.user };
+    },
+    completeMfaLogin: async (code) => {
+      const body = await request<{ user: AuthenticatedUser }>(fetchImpl, loginMfaPath, { method: "POST", json: { code } });
       return body.user;
+    },
+    getMfaStatus: async () => request<MfaStatus>(fetchImpl, mfaPath, { method: "GET" }),
+    beginMfaSetup: async (password) => request<MfaSetup>(fetchImpl, `${mfaPath}/setup`, { method: "POST", json: { password } }),
+    enableMfa: async (code) => {
+      const body = await request<{ recovery_codes: string[] }>(fetchImpl, `${mfaPath}/enable`, { method: "POST", json: { code } });
+      return body.recovery_codes;
+    },
+    regenerateRecoveryCodes: async (code) => {
+      const body = await request<{ recovery_codes: string[] }>(fetchImpl, `${mfaPath}/recovery-codes`, {
+        method: "POST",
+        json: { code }
+      });
+      return body.recovery_codes;
+    },
+    disableMfa: async (password, code) => {
+      await request<void>(fetchImpl, `${mfaPath}/disable`, { method: "POST", json: { password, code }, expectNoContent: true });
+    },
+    resetUserMfa: async (id) => {
+      await request<void>(fetchImpl, `${usersPath}/${id}/mfa`, { method: "DELETE", expectNoContent: true });
     },
     logout: async () => {
       await request<void>(fetchImpl, "/api/v1/auth/logout", { method: "POST", expectNoContent: true });
@@ -1010,6 +1100,9 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     listIssueUsers: async (id) => {
       return request<IssueUsersFacet>(fetchImpl, `/api/v1/issues/${id}/users`, { method: "GET" });
     },
+    listIssueFeedback: async (id) => {
+      return request<UserFeedbackPage>(fetchImpl, `/api/v1/issues/${id}/feedback`, { method: "GET" });
+    },
     getTimeline: async (eventId) => {
       const body = await request<{ spans: Span[] }>(
         fetchImpl,
@@ -1081,7 +1174,7 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       return request<IssueDetail>(fetchImpl, `/api/v1/issues/${id}/merge`, { method: "POST", json: { target_id: targetId } });
     },
     listUsers: async () => {
-      const body = await request<{ users: ManagedUser[] }>(fetchImpl, usersPath, { method: "GET" });
+      const body = await request<{ users: ListedUser[] }>(fetchImpl, usersPath, { method: "GET" });
       return body.users;
     },
     listAssignableUsers: async (projectSlug) => {
@@ -1242,6 +1335,8 @@ async function errorMessage(response: Response): Promise<string> {
 const usersPath = "/api/v1/users";
 const sessionsPath = "/api/v1/auth/sessions";
 const telegramPath = "/api/v1/auth/telegram";
+export const loginMfaPath = "/api/v1/auth/login/mfa";
+const mfaPath = "/api/v1/auth/mfa";
 const apiTokensPath = "/api/v1/auth/tokens";
 const oauthRequestsPath = "/api/v1/oauth/requests";
 const connectedAppsPath = "/api/v1/oauth/grants";

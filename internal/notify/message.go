@@ -52,12 +52,31 @@ func headline(trigger Trigger) string {
 		return "Regression"
 	case TriggerEscalation:
 		return "Ignored issue is back"
+	case TriggerThreshold:
+		return "Frequent issue"
 	case TriggerTest:
 		return "Test notification"
 	case TriggerAssigned:
 		return "Assigned to you"
 	}
 	return "Issue"
+}
+
+// Frequency describes the threshold a TriggerThreshold notification crossed,
+// or returns "" for any other. The count of a window is checked only up to
+// the threshold, so the message claims that many and not an exact number.
+func (n Notification) Frequency() string {
+	if n.Threshold == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s in %s", plural(n.Threshold.Count, "event"), plural(n.Threshold.WindowMinutes, "minute"))
+}
+
+func plural(count int, noun string) string {
+	if count == 1 {
+		return "1 " + noun
+	}
+	return strconv.Itoa(count) + " " + noun + "s"
 }
 
 // TelegramText renders n for sendMessage with parse_mode HTML. Telegram
@@ -71,6 +90,9 @@ func TelegramText(n Notification) string {
 	}
 	fmt.Fprintf(&text, "<b>%s %s</b>\n<b>%s %s</b>\n\n", triggerIcon(n.Trigger), headline(n.Trigger), html.EscapeString(emoji), html.EscapeString(n.ProjectName))
 	fmt.Fprintf(&text, "<blockquote>%s</blockquote>\n", html.EscapeString(truncate(n.ShownTitle(), maxTitleRunes)))
+	if frequency := n.Frequency(); frequency != "" {
+		fmt.Fprintf(&text, "\n<b>Frequency:</b> %s", frequency)
+	}
 	if culprit := n.ShownCulprit(); culprit != "" {
 		fmt.Fprintf(&text, "\n<b>Location:</b> <code>%s</code>", html.EscapeString(truncate(culprit, maxCulpritRunes)))
 	}
@@ -90,13 +112,19 @@ func TelegramText(n Notification) string {
 // webhookPayload pins the webhook wire shape; receivers read these keys by
 // name, so renaming a json tag is a breaking change.
 type webhookPayload struct {
-	Event       string         `json:"event"`
-	DeliveryID  int64          `json:"delivery_id"`
-	SentAt      time.Time      `json:"sent_at"`
-	Project     webhookProject `json:"project"`
-	Issue       webhookIssue   `json:"issue"`
-	Environment string         `json:"environment"`
-	EventID     *string        `json:"event_id"`
+	Event       string            `json:"event"`
+	DeliveryID  int64             `json:"delivery_id"`
+	SentAt      time.Time         `json:"sent_at"`
+	Project     webhookProject    `json:"project"`
+	Issue       webhookIssue      `json:"issue"`
+	Environment string            `json:"environment"`
+	EventID     *string           `json:"event_id"`
+	Threshold   *webhookThreshold `json:"threshold"`
+}
+
+type webhookThreshold struct {
+	Count         int `json:"count"`
+	WindowMinutes int `json:"window_minutes"`
 }
 
 type webhookProject struct {
@@ -139,6 +167,9 @@ func WebhookBody(n Notification, deliveryID int64, sentAt time.Time) ([]byte, er
 	if n.EventID != "" {
 		payload.EventID = &n.EventID
 	}
+	if n.Threshold != nil {
+		payload.Threshold = &webhookThreshold{Count: n.Threshold.Count, WindowMinutes: n.Threshold.WindowMinutes}
+	}
 	return json.Marshal(payload)
 }
 
@@ -166,6 +197,8 @@ func triggerIcon(trigger Trigger) string {
 		return "🔁"
 	case TriggerEscalation:
 		return "📈"
+	case TriggerThreshold:
+		return "🔥"
 	case TriggerTest:
 		return "🧪"
 	case TriggerAssigned:

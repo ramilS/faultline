@@ -48,6 +48,8 @@ type User struct {
 	Role          Role
 	DeactivatedAt *time.Time
 	CreatedAt     time.Time
+	// MFAEnabled is loaded by UserRepository.List alone, the owner's roster.
+	MFAEnabled bool
 }
 
 // IsActive reports whether the account has not been deactivated.
@@ -134,7 +136,8 @@ type UserRepository interface {
 	// when the row's column is NULL. This is the self-service
 	// password-change lookup.
 	FindByID(context.Context, int64) (User, error)
-	// List returns every user, ordered by email, without password hashes.
+	// List returns every user, ordered by email, without password hashes
+	// and with User.MFAEnabled loaded.
 	List(context.Context) ([]User, error)
 	// ListActive returns users with deactivated_at IS NULL, ordered by
 	// email, without password hashes.

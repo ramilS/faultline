@@ -227,3 +227,31 @@ func TestPlainTextLeavesOutEmptyParts(t *testing.T) {
 		t.Fatalf("PlainText = %q, want %q", got, want)
 	}
 }
+
+func TestPresetsStateTheFrequencyOfAThresholdAlert(t *testing.T) {
+	n := richNotification
+	n.Trigger = TriggerThreshold
+	n.Threshold = &Threshold{Count: 100, WindowMinutes: 10}
+	for _, kind := range []Kind{KindSlack, KindDiscord, KindTeams, KindGoogleChat, KindNtfy, KindGotify, KindZulip} {
+		t.Run(string(kind), func(t *testing.T) {
+			server, captured := recordingServer(t, http.StatusOK, "ok", nil)
+			destination := Destination{Kind: kind, Target: server.URL + "/alerts", Secret: "token", Settings: Settings{BotEmail: "bot@zulip.example", Stream: "ops", Topic: "errors"}}
+
+			if err := loopbackSender(SenderOptions{}).Send(t.Context(), destination, n, 1); err != nil {
+				t.Fatalf("Send = %v", err)
+			}
+
+			body := string(captured.body)
+			if kind == KindZulip {
+				form, err := url.ParseQuery(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body = form.Get("content")
+			}
+			if !strings.Contains(body, "Frequency") || !strings.Contains(body, "100 events in 10 minutes") || !strings.Contains(body, "Frequent issue") {
+				t.Fatalf("body = %s", body)
+			}
+		})
+	}
+}

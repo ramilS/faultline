@@ -174,6 +174,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		return runUserDeactivate(ctx, userOptions, stdout, stderr, database, dependencies)
 	case "user-password":
 		return runUserPassword(ctx, userOptions, stdout, stderr, database, dependencies)
+	case "user-mfa-reset":
+		return runUserMFAReset(ctx, userOptions, stdout, stderr, database)
 	case "group-list":
 		return runGroupList(ctx, stdout, stderr, database)
 	case "group-create":
@@ -197,10 +199,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: authentication: %v\n", err)
 	}
 
+	// One limiter instance for both sign-in paths: the SSO callback and the
+	// password login share the leaky bucket rather than each getting its own
+	// allowance per address.
+	loginLimiter := auth.NewLoginLimiter(nil)
+	reportAudit := func(event string) {
+		fmt.Fprintf(stderr, "faultline: audit: %s\n", event)
+	}
+
 	authService := auth.NewService(database.Users, database.Sessions, auth.ServiceOptions{
 		Identities:  database.Identities,
 		ReportError: reportAuthError,
+		MFA:         database.MFA,
+		MFALimiter:  loginLimiter,
 	})
+	var mfaService api.MFAService
+	if database.MFA != nil {
+		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit})
+	}
 	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{})
 	scopeResolver := access.NewResolver(database.Access)
 	projectService := project.NewService(database.Projects, database.Keys)
@@ -280,16 +296,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		persistence.Start()
 
 		feeder := durable.New(durable.Config{
-			Store:         store,
-			Dedup:         dedup,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Flush:         persistence.Flush,
-			ReportError:   reportPersistenceError,
-			Rules:         database.GroupingRuleCache.Get,
-			Settings:      database.settingsLookup(),
-			Symbols:       nativeResolver.FunctionNames,
-			Drops:         recordDrop.record,
+			Store:            store,
+			Dedup:            dedup,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Flush:            persistence.Flush,
+			ReportError:      reportPersistenceError,
+			Rules:            database.GroupingRuleCache.Get,
+			Settings:         database.settingsLookup(),
+			Symbols:          nativeResolver.FunctionNames,
+			Drops:            recordDrop.record,
 		})
 		feederCtx, stopFeeder := context.WithCancel(context.Background())
 		feederDone := make(chan struct{})
@@ -329,15 +346,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		// ip-identity gate and data scrubbing in durable mode, once envelopes are replayed out of
 		// the spill log.
 		envelopeHandler = ingest.NewHandlerWithOptions(ingest.HandlerOptions{
-			Store:         database.IngestKeys,
-			Now:           time.Now,
-			ReportError:   reportIngestError,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Dedup:         dedup,
-			Spiller:       storeSpiller{store},
-			Durable:       true,
-			Observer:      ingestObserver,
+			Store:            database.IngestKeys,
+			Now:              time.Now,
+			ReportError:      reportIngestError,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Dedup:            dedup,
+			Spiller:          storeSpiller{store},
+			Durable:          true,
+			Observer:         ingestObserver,
 		})
 	} else {
 		persistence = pipeline.New(database.EventSink, 0, time.Now, reportPersistenceError)
@@ -351,23 +369,19 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		}()
 
 		envelopeHandler = ingest.NewHandlerWithOptions(ingest.HandlerOptions{
-			Store:         database.IngestKeys,
-			Now:           time.Now,
-			ReportError:   reportIngestError,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Rules:         database.GroupingRuleCache.Get,
-			Settings:      database.settingsLookup(),
-			Symbols:       nativeResolver.FunctionNames,
-			Observer:      ingestObserver,
-			Drops:         recordDrop.record,
+			Store:            database.IngestKeys,
+			Now:              time.Now,
+			ReportError:      reportIngestError,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Rules:            database.GroupingRuleCache.Get,
+			Settings:         database.settingsLookup(),
+			Symbols:          nativeResolver.FunctionNames,
+			Observer:         ingestObserver,
+			Drops:            recordDrop.record,
 		})
 	}
-
-	// One limiter instance for both sign-in paths: the SSO callback and the
-	// password login share the leaky bucket rather than each getting its own
-	// allowance per address.
-	loginLimiter := auth.NewLoginLimiter(nil)
 
 	var ssoHandler *api.SSOHandler
 	if configuration.SSO.Enabled() {
@@ -447,6 +461,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		AuthService:                authService,
 		UserAdminService:           userAdminService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
+		MFAService:                 mfaService,
 		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),
 		OAuthService:               oauthService,
 		ProjectService:             projectService,
@@ -459,6 +474,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		Releases:                   database.Releases,
 		IssueService:               issueService,
 		DigestLinkService:          digestLinkService,
+		Feedback:                   database.Feedback,
 		PublicURL:                  configuration.PublicURL,
 		GroupingRuleService:        groupingRuleService,
 		DataScrubbingService:       scrubService,
@@ -572,6 +588,7 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "       faultline user list")
 	fmt.Fprintln(output, "       faultline user deactivate --email <email>")
 	fmt.Fprintln(output, "       faultline user password --email <email>")
+	fmt.Fprintln(output, "       faultline user mfa-reset --email <email>")
 	fmt.Fprintln(output, "       faultline group create --name <name>")
 	fmt.Fprintln(output, "       faultline group list")
 	fmt.Fprintln(output, "       faultline group delete --name <name>")

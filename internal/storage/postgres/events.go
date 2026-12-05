@@ -56,12 +56,13 @@ func NewEventSinkWithOptions(pool *pgxpool.Pool, options EventSinkOptions) stora
 
 // PersistBatch writes one shard flush in a single transaction: it registers new
 // releases, upserts issue counters (auto-reopening resolved issues), COPYs the
-// event rows, COPYs the span rows, accumulates tag facets and users, and
+// event rows, COPYs the span rows, stores user feedback and links it to the
+// batch's events, accumulates tag facets and users, and
 // reopens ignored issues whose ignore condition the batch met. Callers must
 // ensure each fingerprint appears at most once in Issues; ON CONFLICT DO UPDATE
 // rejects a fingerprint that would be affected twice in the same statement.
 func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) error {
-	if len(batch.Issues) == 0 && len(batch.Events) == 0 && len(batch.Spans) == 0 {
+	if len(batch.Issues) == 0 && len(batch.Events) == 0 && len(batch.Spans) == 0 && len(batch.Feedback) == 0 {
 		return nil
 	}
 
@@ -84,6 +85,12 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	if err := copySpans(ctx, tx, batch); err != nil {
 		return err
 	}
+	if err := insertFeedback(ctx, tx, batch); err != nil {
+		return err
+	}
+	if err := linkFeedbackToEvents(ctx, tx, batch, issueIDs); err != nil {
+		return err
+	}
 	if err := upsertTagValues(ctx, tx, batch, issueIDs); err != nil {
 		return err
 	}
@@ -96,7 +103,7 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	if err := markRegressions(ctx, tx, batch, issueIDs, transitions); err != nil {
 		return err
 	}
-	if err := enqueueNotifications(ctx, tx, batch.ProjectID, issueChanges(batch, issueIDs, transitions)); err != nil {
+	if err := enqueueNotifications(ctx, tx, batch, issueIDs, transitions); err != nil {
 		return err
 	}
 

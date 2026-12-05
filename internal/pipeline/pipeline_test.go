@@ -263,6 +263,31 @@ func TestDispatchSpansPersistsThroughFlush(t *testing.T) {
 	}
 }
 
+func TestDispatchFeedbackPersistsThroughFlushBarrier(t *testing.T) {
+	sink := &recordingSink{}
+	pipeline := New(sink, 2, func() time.Time { return fixedNow }, nil)
+	pipeline.interval = time.Hour
+	pipeline.Start()
+	t.Cleanup(func() { _ = pipeline.Stop(context.Background()) })
+
+	feedbackID := uuid.New()
+	pipeline.DispatchFeedback("fp", 3, []storage.FeedbackRow{{ProjectID: 3, FeedbackID: feedbackID, Message: "It broke.", ReceivedAt: fixedNow}})
+	pipeline.DispatchFeedback("fp", 3, nil)
+
+	if err := pipeline.Flush(t.Context()); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if len(sink.batches) != 1 || len(sink.batches[0].Feedback) != 1 || sink.batches[0].Feedback[0].FeedbackID != feedbackID {
+		t.Fatalf("batches = %+v", sink.batches)
+	}
+	if len(sink.batches[0].Events) != 0 || len(sink.batches[0].Spans) != 0 {
+		t.Fatalf("feedback-only batch carries events or spans: %+v", sink.batches[0])
+	}
+}
+
 func TestPipelineStampsReceivedAtWhenUnset(t *testing.T) {
 	sink := &recordingSink{}
 	pipeline := New(sink, 1, func() time.Time { return fixedNow }, nil)

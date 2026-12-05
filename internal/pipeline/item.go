@@ -34,8 +34,10 @@ type UserIdentity struct {
 	Value string
 }
 
-// spanWork is a batch of spans dispatched to a shard for a single project.
-type spanWork struct {
+// rowWork is an envelope's spans or user feedback dispatched to a shard for a
+// single project. Neither takes part in issue aggregation.
+type rowWork struct {
 	projectID int64
-	rows      []storage.SpanRow
+	spans     []storage.SpanRow
+	feedback  []storage.FeedbackRow
 }

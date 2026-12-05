@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,12 +14,14 @@ import (
 
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/storage"
 )
 
 const notificationChannelColumns = `
 	id, project_id, name, kind, target, secret <> '', proxy_url, body_template,
 	ARRAY(SELECT header->>'name' FROM jsonb_array_elements(headers) WITH ORDINALITY AS listed(header, position) ORDER BY position),
 	settings, enabled, notify_new, notify_regression,
+	CASE WHEN threshold_count IS NOT NULL THEN jsonb_build_object('Count', threshold_count, 'WindowMinutes', threshold_window_minutes) END,
 	environments, min_level, telegram_buttons, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
 
 type notificationChannelRepository struct {
@@ -107,12 +111,13 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 	var channel notify.Channel
 	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, body_template, headers, settings,
-			enabled, notify_new, notify_regression, environments, min_level, telegram_buttons)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING `+notificationChannelColumns,
 		projectID, input.Name, string(input.Kind), input.Target, valueOrEmpty(input.Secret), valueOrEmpty(input.Proxy),
 		input.BodyTemplate, *headers, input.Settings,
-		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel, input.TelegramButtons,
+		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
+		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons,
 	).Scan(notificationChannelTargets(&channel)...)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("insert notification channel: %w", err)
@@ -135,13 +140,15 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 		UPDATE notification_channels SET
 			name = $3, target = $4, secret = COALESCE($5, secret), proxy_url = COALESCE($6, proxy_url), enabled = $7,
 			notify_new = $8, notify_regression = $9, environments = $10, min_level = $11,
-			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14, telegram_buttons = $15,
+			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14,
+			threshold_count = $15, threshold_window_minutes = $16, telegram_buttons = $17,
 			last_error = NULL, last_error_at = NULL
 		WHERE project_id = $1 AND id = $2
 		RETURNING `+notificationChannelColumns,
 		projectID, channelID, input.Name, input.Target, input.Secret, input.Proxy,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
-		input.BodyTemplate, headers, input.Settings, input.TelegramButtons,
+		input.BodyTemplate, headers, input.Settings,
+		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons,
 	).Scan(notificationChannelTargets(&channel)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.ErrChannelNotFound
@@ -166,7 +173,7 @@ func (repository *notificationChannelRepository) Delete(ctx context.Context, pro
 func notificationChannelTargets(channel *notify.Channel) []any {
 	return []any{
 		&channel.ID, &channel.ProjectID, &channel.Name, &channel.Kind, &channel.Target, &channel.HasSecret, &channel.Proxy,
-		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression, &channel.Environments, &channel.MinLevel,
+		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression, &channel.Threshold, &channel.Environments, &channel.MinLevel,
 		&channel.TelegramButtons, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
 	}
 }
@@ -247,9 +254,10 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		), claimed AS (
 			UPDATE notification_deliveries d SET attempts = d.attempts + 1, next_attempt_at = $3
 			FROM due WHERE d.id = due.id
-			RETURNING d.id, d.channel_id, d.issue_id, d.trigger, d.environment, d.event_id, d.attempts
+			RETURNING d.id, d.channel_id, d.issue_id, d.trigger, d.environment, d.event_id, d.attempts, d.threshold_count, d.threshold_window_minutes
 		)
 		SELECT claimed.id, claimed.channel_id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''),
+		       claimed.threshold_count, claimed.threshold_window_minutes,
 		       c.kind, c.target, c.secret, c.proxy_url, c.body_template, c.headers, c.settings, c.telegram_buttons, p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
 		FROM claimed
 		JOIN notification_channels c ON c.id = claimed.channel_id
@@ -264,13 +272,17 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 
 	deliveries := make([]notify.PendingDelivery, 0, limit)
 	for rows.Next() {
-		var delivery notify.PendingDelivery
+		var (
+			delivery      notify.PendingDelivery
+			count, window *int
+		)
 		n := &delivery.Notification
 		d := &delivery.Destination
-		if err := rows.Scan(&delivery.ID, &delivery.ChannelID, &delivery.Attempts, &n.Trigger, &n.Environment, &n.EventID,
+		if err := rows.Scan(&delivery.ID, &delivery.ChannelID, &delivery.Attempts, &n.Trigger, &n.Environment, &n.EventID, &count, &window,
 			&d.Kind, &d.Target, &d.Secret, &d.Proxy, &d.BodyTemplate, &d.Headers, &d.Settings, &d.TelegramButtons, &n.ProjectSlug, &n.ProjectName, &n.ProjectEmoji, &n.IssueID, &n.Title, &n.Culprit, &n.DisplayTitle, &n.DisplayCulprit, &n.Level); err != nil {
 			return nil, fmt.Errorf("scan notification delivery: %w", err)
 		}
+		n.Threshold = thresholdOf(count, window)
 		deliveries = append(deliveries, delivery)
 	}
 	if err := rows.Err(); err != nil {
@@ -311,32 +323,73 @@ func (queue *notificationQueue) exec(ctx context.Context, operation, sql string,
 }
 
 // enqueueNotifications writes, inside the batch's own transaction, one
-// delivery per (change, matching enabled channel) and the personal Telegram
-// messages subscribers are owed. Most flushes create and reopen nothing and
-// return before touching the database.
-func enqueueNotifications(ctx context.Context, tx pgx.Tx, projectID int64, changes []notify.IssueChange) error {
-	if len(changes) == 0 {
+// delivery per (change, matching enabled channel), one per threshold the
+// batch's events pushed an issue over, and the personal Telegram messages
+// subscribers are owed. A project without enabled channels costs one indexed
+// read per flush.
+func enqueueNotifications(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64, transitions map[int64]issueTransition) error {
+	changes := issueChanges(batch, issueIDs, transitions)
+	if len(changes) == 0 && len(batch.Events) == 0 {
 		return nil
 	}
+	if err := enqueueSubscribedMessages(ctx, tx, batch.ProjectID, changes); err != nil {
+		return err
+	}
+	channels, err := loadChannelFilters(ctx, tx, batch.ProjectID)
+	if err != nil || len(channels) == 0 {
+		return err
+	}
+	if err := insertDeliveries(ctx, tx, notify.Match(channels, changes)); err != nil {
+		return err
+	}
+	return enqueueThresholdAlerts(ctx, tx, batch, issueIDs, channels)
+}
+
+func loadChannelFilters(ctx context.Context, tx pgx.Tx, projectID int64) ([]notify.ChannelFilter, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, notify_new, notify_regression, environments, min_level
+		SELECT id, notify_new, notify_regression, threshold_count, threshold_window_minutes, environments, min_level
 		FROM notification_channels WHERE project_id = $1 AND enabled ORDER BY id
 	`, projectID)
 	if err != nil {
-		return fmt.Errorf("load notification channels: %w", err)
+		return nil, fmt.Errorf("load notification channels: %w", err)
 	}
 	channels, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (notify.ChannelFilter, error) {
-		var channel notify.ChannelFilter
-		err := row.Scan(&channel.ID, &channel.NotifyNew, &channel.NotifyRegression, &channel.Environments, &channel.MinLevel)
+		var (
+			channel       notify.ChannelFilter
+			count, window *int
+		)
+		err := row.Scan(&channel.ID, &channel.NotifyNew, &channel.NotifyRegression, &count, &window, &channel.Environments, &channel.MinLevel)
+		channel.Threshold = thresholdOf(count, window)
 		return channel, err
 	})
 	if err != nil {
-		return fmt.Errorf("scan notification channels: %w", err)
+		return nil, fmt.Errorf("scan notification channels: %w", err)
 	}
-	if err := enqueueSubscribedMessages(ctx, tx, projectID, changes); err != nil {
-		return err
+	return channels, nil
+}
+
+func thresholdCount(threshold *notify.Threshold) *int {
+	if threshold == nil {
+		return nil
 	}
-	deliveries := notify.Match(channels, changes)
+	return &threshold.Count
+}
+
+func thresholdWindow(threshold *notify.Threshold) *int {
+	if threshold == nil {
+		return nil
+	}
+	return &threshold.WindowMinutes
+}
+
+func thresholdOf(count, window *int) *notify.Threshold {
+	if count == nil || window == nil {
+		return nil
+	}
+	return &notify.Threshold{Count: *count, WindowMinutes: *window}
+}
+
+func insertDeliveries(ctx context.Context, tx pgx.Tx, deliveries []notify.Delivery) error {
 	if len(deliveries) == 0 {
 		return nil
 	}
@@ -352,7 +405,7 @@ func enqueueNotifications(ctx context.Context, tx pgx.Tx, projectID int64, chang
 		environments[index] = delivery.Environment
 		eventIDs[index] = delivery.EventID
 	}
-	_, err = tx.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
 		INSERT INTO notification_deliveries (channel_id, issue_id, trigger, environment, event_id)
 		SELECT channel_id, issue_id, trigger, environment, NULLIF(event_id, '')::uuid
 		FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::text[], $5::text[])
@@ -362,6 +415,123 @@ func enqueueNotifications(ctx context.Context, tx pgx.Tx, projectID int64, chang
 		return fmt.Errorf("enqueue notification deliveries: %w", err)
 	}
 	return nil
+}
+
+// enqueueThresholdAlerts counts, for every (threshold channel, unresolved
+// issue) the batch's events can have moved, the issue's events in the window
+// ending at the newest of them, and queues an alert for each count that
+// reached the threshold outside its cooldown. A window is at most a day, so
+// it stays inside the chunks the 24-hour columnstore policy has not yet
+// compressed, which events_issue_idx serves.
+func enqueueThresholdAlerts(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64, channels []notify.ChannelFilter) error {
+	if !slices.ContainsFunc(channels, func(channel notify.ChannelFilter) bool { return channel.Threshold != nil }) {
+		return nil
+	}
+	activity, err := unresolvedActivity(ctx, tx, batch, issueIDs)
+	if err != nil {
+		return err
+	}
+	probes := notify.ThresholdProbes(channels, activity)
+	if len(probes) == 0 {
+		return nil
+	}
+	count := len(probes)
+	channelIDs := make([]int64, count)
+	probeIssueIDs := make([]int64, count)
+	thresholdCounts := make([]int, count)
+	windows := make([]int, count)
+	accepted := make([]string, count)
+	environments := make([]string, count)
+	eventIDs := make([]string, count)
+	windowEnds := make([]time.Time, count)
+	for index, probe := range probes {
+		encoded, err := json.Marshal(probe.Environments)
+		if err != nil {
+			return fmt.Errorf("encode threshold environments: %w", err)
+		}
+		channelIDs[index] = probe.ChannelID
+		probeIssueIDs[index] = probe.IssueID
+		thresholdCounts[index] = probe.Threshold.Count
+		windows[index] = probe.Threshold.WindowMinutes
+		accepted[index] = string(encoded)
+		environments[index] = probe.Environment
+		eventIDs[index] = probe.EventID
+		windowEnds[index] = probe.WindowEnd
+	}
+	// Two batches of one issue cannot both pass the cooldown check: each
+	// holds the issue's row lock from upsertIssues or applyRedirectCounters
+	// until it commits, and this statement runs after it, so the later one
+	// sees the alert row the earlier one wrote.
+	_, err = tx.Exec(ctx, `
+		WITH probe AS (
+			SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::int[], $4::int[], $5::text[], $6::text[], $7::text[], $8::timestamptz[])
+				AS p(channel_id, issue_id, threshold_count, window_minutes, accepted, environment, event_id, window_end)
+		), counted AS (
+			SELECT probe.*, (
+				SELECT count(*) FROM (
+					SELECT 1 FROM events e
+					WHERE e.issue_id = probe.issue_id
+					  AND e.received_at > probe.window_end - make_interval(mins => probe.window_minutes)
+					  AND e.received_at <= probe.window_end
+					  AND (probe.accepted::jsonb = '[]'::jsonb OR probe.accepted::jsonb ? e.environment)
+					LIMIT probe.threshold_count
+				) AS windowed
+			) AS seen
+			FROM probe
+			WHERE NOT EXISTS (
+				SELECT 1 FROM notification_threshold_alerts a
+				WHERE a.channel_id = probe.channel_id AND a.issue_id = probe.issue_id AND a.cooldown_until > probe.window_end
+			)
+		), fired AS (
+			INSERT INTO notification_threshold_alerts AS a (channel_id, issue_id, cooldown_until)
+			SELECT channel_id, issue_id, window_end + make_interval(mins => window_minutes)
+			FROM counted WHERE seen >= threshold_count
+			ON CONFLICT (channel_id, issue_id) DO UPDATE SET cooldown_until = EXCLUDED.cooldown_until
+			RETURNING a.channel_id, a.issue_id
+		)
+		INSERT INTO notification_deliveries (channel_id, issue_id, trigger, environment, event_id, threshold_count, threshold_window_minutes)
+		SELECT probe.channel_id, probe.issue_id, 'threshold', probe.environment, NULLIF(probe.event_id, '')::uuid, probe.threshold_count, probe.window_minutes
+		FROM fired JOIN probe ON probe.channel_id = fired.channel_id AND probe.issue_id = fired.issue_id
+	`, channelIDs, probeIssueIDs, thresholdCounts, windows, accepted, environments, eventIDs, windowEnds)
+	if err != nil {
+		return fmt.Errorf("enqueue threshold alerts: %w", err)
+	}
+	return nil
+}
+
+// unresolvedActivity returns the batch's issues that are unresolved after
+// the batch, each with its newest event per environment.
+func unresolvedActivity(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64) ([]notify.IssueActivity, error) {
+	newest := make(map[int64]map[string]notify.RecentEvent)
+	for _, event := range batch.Events {
+		issueID := issueIDs[event.Fingerprint]
+		if newest[issueID] == nil {
+			newest[issueID] = make(map[string]notify.RecentEvent)
+		}
+		if current, ok := newest[issueID][event.Environment]; ok && current.ReceivedAt.After(event.ReceivedAt) {
+			continue
+		}
+		newest[issueID][event.Environment] = notify.RecentEvent{Environment: event.Environment, EventID: event.EventID.String(), ReceivedAt: event.ReceivedAt}
+	}
+	touched := slices.Collect(maps.Keys(newest))
+	rows, err := tx.Query(ctx, `SELECT id, level FROM issues WHERE id = ANY($1::bigint[]) AND status = 'unresolved' ORDER BY id`, touched)
+	if err != nil {
+		return nil, fmt.Errorf("load unresolved issues: %w", err)
+	}
+	activity, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (notify.IssueActivity, error) {
+		var issue notify.IssueActivity
+		if err := row.Scan(&issue.IssueID, &issue.Level); err != nil {
+			return notify.IssueActivity{}, err
+		}
+		issue.Recent = slices.SortedFunc(maps.Values(newest[issue.IssueID]), func(a, b notify.RecentEvent) int {
+			return a.ReceivedAt.Compare(b.ReceivedAt)
+		})
+		return issue, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan unresolved issues: %w", err)
+	}
+	return activity, nil
 }
 
 // NotificationBacklog counts the deliveries left in the outbox: due, leased,

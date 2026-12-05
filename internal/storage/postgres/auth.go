@@ -116,15 +116,28 @@ func (repository *userRepository) FindByID(ctx context.Context, id int64) (auth.
 
 func (repository *userRepository) List(ctx context.Context) ([]auth.User, error) {
 	rows, err := repository.pool.Query(ctx, `
-		SELECT id, email, name, role, deactivated_at, created_at
-		FROM users
-		ORDER BY email
+		SELECT u.id, u.email, u.name, u.role, u.deactivated_at, u.created_at, m.enabled_at IS NOT NULL
+		FROM users u
+		LEFT JOIN user_mfa m ON m.user_id = u.id
+		ORDER BY u.email
 	`)
 	if err != nil {
 		return nil, translateError("list users", err)
 	}
 	defer rows.Close()
-	return scanUsers(rows)
+	users := []auth.User{}
+	for rows.Next() {
+		var user auth.User
+		if err := rows.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.DeactivatedAt, &user.CreatedAt, &user.MFAEnabled); err != nil {
+			return nil, translateError("scan user", err)
+		}
+		user.CreatedAt = user.CreatedAt.UTC()
+		users = append(users, user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, translateError("list users", err)
+	}
+	return users, nil
 }
 
 func (repository *userRepository) ListActive(ctx context.Context) ([]auth.User, error) {

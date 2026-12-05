@@ -1,6 +1,15 @@
-import type { NotificationChannel, NotificationChannelInput, NotificationChannelKind, NotificationLevel } from "../../api.ts";
+import type {
+  NotificationChannel,
+  NotificationChannelInput,
+  NotificationChannelKind,
+  NotificationLevel,
+  NotificationThreshold
+} from "../../api.ts";
 
 export const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ["debug", "info", "warning", "error", "fatal"];
+
+export const MAX_THRESHOLD_COUNT = 100000;
+export const MAX_THRESHOLD_WINDOW_MINUTES = 1440;
 
 export interface ChannelSecretSpec {
   label: string;
@@ -100,7 +109,7 @@ export interface HeaderRow {
 }
 
 export const TEMPLATE_VARIABLES =
-  ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Text";
+  ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Threshold.Count .Threshold.WindowMinutes .Text";
 
 export interface ChannelFormValues {
   name: string;
@@ -116,6 +125,10 @@ export interface ChannelFormValues {
   enabled: boolean;
   notifyNew: boolean;
   notifyRegression: boolean;
+  notifyThreshold: boolean;
+  /** Kept as typed so a half-edited number is not reset; parsed on submit. */
+  thresholdCount: string;
+  thresholdWindowMinutes: string;
   /** Comma- or newline-separated; blank means every environment. */
   environments: string;
   minLevel: NotificationLevel;
@@ -135,6 +148,7 @@ export interface ChannelFormErrors {
   secret: string | null;
   proxy: string | null;
   triggers: string | null;
+  threshold: string | null;
   headers: string | null;
   zulip: string | null;
 }
@@ -145,11 +159,14 @@ export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
   secret: null,
   proxy: null,
   triggers: null,
+  threshold: null,
   headers: null,
   zulip: null
 };
 
 const PROXY_URL = /^(https?|socks5h?):\/\/[^/\s?#]+\/?$/i;
+
+const DEFAULT_THRESHOLD: NotificationThreshold = { count: 100, window_minutes: 10 };
 
 export function initialChannelFormValues(channel: NotificationChannel | null): ChannelFormValues {
   if (channel === null) {
@@ -164,6 +181,9 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       enabled: true,
       notifyNew: true,
       notifyRegression: true,
+      notifyThreshold: false,
+      thresholdCount: DEFAULT_THRESHOLD.count.toString(),
+      thresholdWindowMinutes: DEFAULT_THRESHOLD.window_minutes.toString(),
       environments: "",
       minLevel: "error",
       bodyTemplate: "",
@@ -184,6 +204,9 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     enabled: channel.enabled,
     notifyNew: channel.notify_new,
     notifyRegression: channel.notify_regression,
+    notifyThreshold: channel.threshold !== null,
+    thresholdCount: (channel.threshold ?? DEFAULT_THRESHOLD).count.toString(),
+    thresholdWindowMinutes: (channel.threshold ?? DEFAULT_THRESHOLD).window_minutes.toString(),
     environments: channel.environments.join(", "),
     minLevel: channel.min_level,
     bodyTemplate: channel.body_template,
@@ -215,8 +238,11 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean)
   if (values.name.trim() === "") {
     errors.name = "Give the channel a name.";
   }
-  if (!values.notifyNew && !values.notifyRegression) {
-    errors.triggers = "Choose at least one of new issues and regressions.";
+  if (!values.notifyNew && !values.notifyRegression && !values.notifyThreshold) {
+    errors.triggers = "Choose at least one of new issues, regressions and frequency.";
+  }
+  if (values.notifyThreshold) {
+    errors.threshold = thresholdError(values);
   }
   const target = values.target.trim();
   const spec = CHANNEL_KINDS[values.kind];
@@ -248,6 +274,23 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean)
 
 const HTTP_URL = /^https?:\/\/[^/\s]+/i;
 const NTFY_TOPIC_URL = /^https?:\/\/[^/\s]+(\/[^/\s?#]+)*\/[-\w]+\/?$/i;
+
+function parseWholeNumber(text: string): number | null {
+  const trimmed = text.trim();
+  return /^\d+$/.test(trimmed) ? Number(trimmed) : null;
+}
+
+function thresholdError(values: ChannelFormValues): string | null {
+  const count = parseWholeNumber(values.thresholdCount);
+  if (count === null || count < 1 || count > MAX_THRESHOLD_COUNT) {
+    return `Enter a number of events from 1 to ${MAX_THRESHOLD_COUNT}.`;
+  }
+  const window = parseWholeNumber(values.thresholdWindowMinutes);
+  if (window === null || window < 1 || window > MAX_THRESHOLD_WINDOW_MINUTES) {
+    return `Enter a window from 1 to ${MAX_THRESHOLD_WINDOW_MINUTES} minutes.`;
+  }
+  return null;
+}
 
 function headerRowsError(rows: readonly HeaderRow[]): string | null {
   for (const row of rows) {
@@ -288,6 +331,9 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     enabled: values.enabled,
     notify_new: values.notifyNew,
     notify_regression: values.notifyRegression,
+    threshold: values.notifyThreshold
+      ? { count: Number(values.thresholdCount.trim()), window_minutes: Number(values.thresholdWindowMinutes.trim()) }
+      : null,
     environments: parseEnvironments(values.environments),
     min_level: values.minLevel
   };
@@ -317,6 +363,25 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
     input.settings = { bot_email: values.botEmail.trim(), stream: values.stream.trim(), topic: values.topic.trim() };
   }
   return input;
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+export function describeThreshold(threshold: NotificationThreshold): string {
+  return `${plural(threshold.count, "event")} in ${plural(threshold.window_minutes, "minute")}`;
+}
+
+/** "New issues, regressions and 100 events in 10 minutes". */
+export function describeTriggers(channel: NotificationChannel): string {
+  const triggers = [
+    channel.notify_new ? "new issues" : null,
+    channel.notify_regression ? "regressions" : null,
+    channel.threshold !== null ? describeThreshold(channel.threshold) : null
+  ].filter((trigger) => trigger !== null);
+  const text = triggers.length > 1 ? `${triggers.slice(0, -1).join(", ")} and ${triggers.at(-1)}` : (triggers[0] ?? "");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 export type ChannelHealth =

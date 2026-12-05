@@ -5,6 +5,7 @@ import type { NotificationChannel } from "../../api.ts";
 import {
   channelFormErrors,
   channelHealth,
+  describeTriggers,
   hasChannelFormError,
   initialChannelFormValues,
   parseEnvironments,
@@ -25,6 +26,7 @@ const stored: NotificationChannel = {
   enabled: true,
   notify_new: true,
   notify_regression: false,
+  threshold: null,
   environments: ["production", "staging"],
   min_level: "warning",
   telegram_buttons: true,
@@ -50,6 +52,9 @@ test("editing starts from the stored channel with a blank secret", () => {
     enabled: true,
     notifyNew: true,
     notifyRegression: false,
+    notifyThreshold: false,
+    thresholdCount: "100",
+    thresholdWindowMinutes: "10",
     environments: "production, staging",
     minLevel: "warning",
     bodyTemplate: "",
@@ -128,10 +133,38 @@ test("toChannelInput trims and maps every field to its wire name", () => {
     enabled: true,
     notify_new: true,
     notify_regression: true,
+    threshold: null,
     environments: ["prod"],
     min_level: "error",
     telegram_buttons: false
   });
+});
+
+test("editing a channel with a threshold starts with it on", () => {
+  const initial = initialChannelFormValues({ ...stored, threshold: { count: 25, window_minutes: 5 } });
+
+  assert.equal(initial.notifyThreshold, true);
+  assert.equal(initial.thresholdCount, "25");
+  assert.equal(initial.thresholdWindowMinutes, "5");
+});
+
+test("toChannelInput sends the threshold only while it is on", () => {
+  const on = toChannelInput(values({ notifyThreshold: true, thresholdCount: " 25 ", thresholdWindowMinutes: "5" }), false);
+  assert.deepEqual(on.threshold, { count: 25, window_minutes: 5 });
+
+  const off = toChannelInput(values({ notifyThreshold: false, thresholdCount: "25" }), false);
+  assert.equal(off.threshold, null);
+});
+
+test("describeTriggers lists every trigger, the threshold in words", () => {
+  const cases: ReadonlyArray<[Partial<NotificationChannel>, string]> = [
+    [{ notify_new: true, notify_regression: true }, "New issues and regressions"],
+    [{ notify_new: true, notify_regression: true, threshold: { count: 100, window_minutes: 10 } }, "New issues, regressions and 100 events in 10 minutes"],
+    [{ notify_new: false, notify_regression: false, threshold: { count: 1, window_minutes: 1 } }, "1 event in 1 minute"]
+  ];
+  for (const [changes, want] of cases) {
+    assert.equal(describeTriggers({ ...stored, ...changes }), want);
+  }
 });
 
 test("toChannelInput sends a proxy only when set, and an empty one to remove it", () => {
@@ -152,6 +185,11 @@ test("toChannelInput sends a proxy only when set, and an empty one to remove it"
 const errorCases: ReadonlyArray<[string, ChannelFormValues, boolean, keyof ReturnType<typeof channelFormErrors>]> = [
   ["blank name", values({ name: " " }), false, "name"],
   ["no trigger", values({ notifyNew: false, notifyRegression: false }), false, "triggers"],
+  ["a threshold of no events", values({ notifyThreshold: true, thresholdCount: "0" }), false, "threshold"],
+  ["a threshold count that is not a whole number", values({ notifyThreshold: true, thresholdCount: "1.5" }), false, "threshold"],
+  ["a threshold count above the cap", values({ notifyThreshold: true, thresholdCount: "100001" }), false, "threshold"],
+  ["a threshold window longer than a day", values({ notifyThreshold: true, thresholdWindowMinutes: "1441" }), false, "threshold"],
+  ["a blank threshold window", values({ notifyThreshold: true, thresholdWindowMinutes: " " }), false, "threshold"],
   ["telegram without chat", values({ target: "" }), false, "target"],
   ["telegram create without token", values({ secret: "" }), false, "secret"],
   ["an MTProto proxy link", values({ proxy: "tg://proxy?server=proxy.example.com&port=443&secret=abc" }), false, "proxy"],
@@ -194,7 +232,9 @@ test("channelFormErrors accepts a telegram edit without a new token and a valid 
     { kind: "ntfy", target: "https://ntfy.sh/faultline-alerts", secret: "" },
     { kind: "ntfy", target: "https://push.example.com/ntfy/alerts/", secret: "" },
     { kind: "zulip", target: "https://z.example", secret: "key", botEmail: "b@z.example", stream: "ops" },
-    { kind: "webhook", target: "https://hooks.example/x", headers: [{ name: "Authorization", value: "", stored: true }] }
+    { kind: "webhook", target: "https://hooks.example/x", headers: [{ name: "Authorization", value: "", stored: true }] },
+    { notifyNew: false, notifyRegression: false, notifyThreshold: true, thresholdCount: "100000", thresholdWindowMinutes: "1440" },
+    { notifyThreshold: false, thresholdCount: "" }
   ];
   for (const changes of accepted) {
     assert.equal(hasChannelFormError(channelFormErrors(values(changes), changes.kind === "webhook")), false, JSON.stringify(changes));

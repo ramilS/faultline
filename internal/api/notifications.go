@@ -55,6 +55,7 @@ type notificationChannelResponse struct {
 	Enabled          bool                        `json:"enabled"`
 	NotifyNew        bool                        `json:"notify_new"`
 	NotifyRegression bool                        `json:"notify_regression"`
+	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
 	TelegramButtons  bool                        `json:"telegram_buttons"`
@@ -68,6 +69,12 @@ type notificationChannelSettings struct {
 	BotEmail string `json:"bot_email,omitempty"`
 	Stream   string `json:"stream,omitempty"`
 	Topic    string `json:"topic,omitempty"`
+}
+
+// notificationThreshold is a frequency alert; null turns it off.
+type notificationThreshold struct {
+	Count         int `json:"count"`
+	WindowMinutes int `json:"window_minutes"`
 }
 
 // notificationHeaderRequest is a webhook header; a null value keeps the value
@@ -85,7 +92,8 @@ type notificationChannelsResponse struct {
 // nil-able slice make an omitted field distinguishable from false or empty,
 // so a partial body is refused instead of switching a filter off. Secret,
 // Proxy and Headers stay optional: on update, omitting one keeps the stored
-// value, and an empty proxy removes it.
+// value, and an empty proxy removes it. Threshold is optional too, but
+// omitting it means no threshold, as for clients written before it existed.
 type notificationChannelRequest struct {
 	Name             string                      `json:"name"`
 	Kind             string                      `json:"kind"`
@@ -98,6 +106,7 @@ type notificationChannelRequest struct {
 	Enabled          *bool                       `json:"enabled"`
 	NotifyNew        *bool                       `json:"notify_new"`
 	NotifyRegression *bool                       `json:"notify_regression"`
+	Threshold        *notificationThreshold      `json:"threshold"`
 	Environments     []string                    `json:"environments"`
 	MinLevel         string                      `json:"min_level"`
 	TelegramButtons  bool                        `json:"telegram_buttons"`
@@ -127,6 +136,7 @@ func (r notificationChannelRequest) input() notify.ChannelInput {
 		Enabled:          *r.Enabled,
 		NotifyNew:        *r.NotifyNew,
 		NotifyRegression: *r.NotifyRegression,
+		Threshold:        (*notify.Threshold)(r.Threshold),
 		Environments:     r.Environments,
 		MinLevel:         r.MinLevel,
 		TelegramButtons:  r.TelegramButtons,
@@ -290,6 +300,7 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 		Enabled:          channel.Enabled,
 		NotifyNew:        channel.NotifyNew,
 		NotifyRegression: channel.NotifyRegression,
+		Threshold:        (*notificationThreshold)(channel.Threshold),
 		Environments:     channel.Environments,
 		MinLevel:         channel.MinLevel,
 		TelegramButtons:  channel.TelegramButtons,

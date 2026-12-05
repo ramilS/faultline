@@ -85,9 +85,10 @@ func TestTelegramSendAddsButtonsOnlyWhenTheChannelHasThem(t *testing.T) {
 		notification Notification
 		want         bool
 	}{
-		"buttons on, issue message": {true, sampleNotification, true},
-		"buttons off":               {false, sampleNotification, false},
-		"buttons on, test message":  {true, Notification{Trigger: TriggerTest, Title: "test", Level: "info"}, false},
+		"buttons on, issue message":   {true, sampleNotification, true},
+		"buttons on, threshold alert": {true, Notification{Trigger: TriggerThreshold, ProjectSlug: "shop", ProjectName: "Shop", IssueID: 7, Title: "boom", Level: "error", Threshold: &Threshold{Count: 100, WindowMinutes: 10}}, true},
+		"buttons off":                 {false, sampleNotification, false},
+		"buttons on, test message":    {true, Notification{Trigger: TriggerTest, Title: "test", Level: "info"}, false},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {

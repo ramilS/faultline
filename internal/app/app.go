@@ -14,6 +14,7 @@ import (
 	"github.com/ramilS/faultline/internal/artifactcatalog"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/dashboard"
+	"github.com/ramilS/faultline/internal/feedback"
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/platform/httpjson"
 	"github.com/ramilS/faultline/internal/proguard"
@@ -28,6 +29,7 @@ type Dependencies struct {
 	AuthService                api.AuthService
 	UserAdminService           api.UserAdminService
 	AccountSessionService      api.AccountSessionService
+	MFAService                 api.MFAService
 	APITokenService            api.APITokenService
 	OAuthService               api.OAuthService
 	ProjectService             api.ProjectService
@@ -40,6 +42,7 @@ type Dependencies struct {
 	Releases                   sentrycli.ReleaseStore
 	IssueService               api.IssueService
 	DigestLinkService          api.DigestLinkService
+	Feedback                   feedback.Repository
 	PublicURL                  string
 	GroupingRuleService        api.GroupingRuleService
 	DataScrubbingService       api.DataScrubbingService
@@ -112,6 +115,7 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, authRoutes(authHandler)...)
 	routes = append(routes, ssoRoutes(dependencies)...)
 	routes = append(routes, userRoutes(dependencies)...)
+	routes = append(routes, mfaRoutes(dependencies)...)
 	routes = append(routes, apiTokenRoutes(dependencies)...)
 	routes = append(routes, mcpRoutes(dependencies)...)
 	routes = append(routes, oauthRoutes(dependencies)...)
@@ -125,6 +129,7 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, telegramRoutes(dependencies)...)
 	routes = append(routes, issueRoutes(dependencies)...)
 	routes = append(routes, digestLinkRoutes(dependencies)...)
+	routes = append(routes, feedbackRoutes(dependencies)...)
 	routes = append(routes, groupRoutes(dependencies)...)
 	routes = append(routes, sentryCLIRoutes(dependencies)...)
 	routes = append(routes, ingestRoutes(dependencies)...)

@@ -78,7 +78,7 @@ func TestChangeOwnPasswordSharesTheVerificationGateWithLogin(t *testing.T) {
 
 	loginResult := make(chan error, 1)
 	go func() {
-		_, _, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
+		_, err := service.Login(t.Context(), "admin@example.com", "password", SessionClient{})
 		loginResult <- err
 	}()
 	select {

@@ -43,7 +43,7 @@ type Pipeline struct {
 
 type shard struct {
 	items       chan Item
-	spans       chan spanWork
+	rows        chan rowWork
 	barrier     chan chan error
 	aggregate   *aggregator
 	sink        storage.EventSink
@@ -109,7 +109,7 @@ func NewWithOptions(sink storage.EventSink, opts Options) *Pipeline {
 	for index := range pipeline.shards {
 		pipeline.shards[index] = &shard{
 			items:       make(chan Item, shardChannelCapacity),
-			spans:       make(chan spanWork, shardChannelCapacity),
+			rows:        make(chan rowWork, shardChannelCapacity),
 			barrier:     make(chan chan error),
 			aggregate:   newAggregator(),
 			sink:        sink,
@@ -153,7 +153,19 @@ func (p *Pipeline) DispatchSpans(projectID int64, spans []storage.SpanRow) {
 		return
 	}
 	hint := spans[0].RequestID
-	p.shards[p.shardIndex(projectID, hint)].spans <- spanWork{projectID: projectID, rows: spans}
+	p.shards[p.shardIndex(projectID, hint)].rows <- rowWork{projectID: projectID, spans: spans}
+}
+
+// DispatchFeedback routes an envelope's user feedback to the shard owning
+// (projectID, shardHint). The ingest package passes the fingerprint of the
+// associated event when that event came in the same envelope, so the two land
+// on one shard and the feedback is never persisted before its event. A
+// nil/empty slice is a no-op.
+func (p *Pipeline) DispatchFeedback(shardHint string, projectID int64, feedback []storage.FeedbackRow) {
+	if len(feedback) == 0 {
+		return
+	}
+	p.shards[p.shardIndex(projectID, shardHint)].rows <- rowWork{projectID: projectID, feedback: feedback}
 }
 
 // Stop closes every shard, drains buffered items with a final flush, and waits
@@ -240,7 +252,7 @@ func (s *shard) run() {
 		select {
 		case item, ok := <-s.items:
 			if !ok {
-				s.drainSpans()
+				s.drainRows()
 				// The error is discarded on every unattended flush below:
 				// persist reports each sink failure through s.reportError and
 				// only returns ctx.Err() once shutdown has begun, which this
@@ -253,8 +265,8 @@ func (s *shard) run() {
 			if s.aggregate.pending() >= flushEventThreshold {
 				_ = s.flush(s.lifeCtx)
 			}
-		case work := <-s.spans:
-			s.aggregate.addSpans(work.projectID, work.rows)
+		case work := <-s.rows:
+			s.aggregate.addRows(work)
 			if s.aggregate.pending() >= flushEventThreshold {
 				_ = s.flush(s.lifeCtx)
 			}
@@ -262,7 +274,7 @@ func (s *shard) run() {
 			_ = s.flush(s.lifeCtx)
 		case done := <-s.barrier:
 			s.drainItems()
-			s.drainSpans()
+			s.drainRows()
 			done <- s.flush(s.lifeCtx)
 		}
 	}
@@ -284,14 +296,13 @@ func (s *shard) drainItems() {
 	}
 }
 
-// drainSpans pulls any spans still buffered in the channel at shutdown into the
-// aggregator so the final flush persists them. It is only called after items is
-// closed, so no new work races in.
-func (s *shard) drainSpans() {
+// drainRows pulls any spans and feedback still buffered in the channel into the
+// aggregator, so a Flush barrier or the final flush at shutdown persists them.
+func (s *shard) drainRows() {
 	for {
 		select {
-		case work := <-s.spans:
-			s.aggregate.addSpans(work.projectID, work.rows)
+		case work := <-s.rows:
+			s.aggregate.addRows(work)
 		default:
 			return
 		}

@@ -47,18 +47,23 @@ into the binary; there is no separate service, queue, or worker to run.
   disappear at once and are purged from storage in the background) and cannot be
   undone. A later event with the same fingerprint opens a new issue.
 - **Notifications** — a Telegram message or a webhook call when an issue first
-  appears or a resolved one recurs (see [Notifications](#notifications)), with
-  Resolve and Ignore buttons in Telegram and personal Telegram messages when an
-  issue is assigned to you (see [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
+  appears, a resolved one recurs, or one receives N events in M minutes (see
+  [Notifications](#notifications)), with Resolve and Ignore buttons in Telegram
+  and personal Telegram messages when an issue is assigned to you (see
+  [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
 - **Issue detail** — occurrence charts, tag facets, event paging, request timelines,
   browser stack traces symbolicated from uploaded source maps, and Android stack
   traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
   symbolicated from uploaded dSYMs.
+- **User feedback** — what users send through the SDKs' feedback widget or API
+  shows on the issue of the error it names (see [User feedback](#user-feedback)).
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user
   (see [MCP](#mcp)).
 - **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
   accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
+- **Two-factor authentication** — authenticator-app codes and recovery codes for
+  password accounts (see [Two-factor authentication](#two-factor-authentication)).
 - **Explicit operations** — no implicit migrations, no implicit accounts.
 - **Prometheus metrics** — ingest, spill, notification and pool metrics on a
   separate, opt-in listener (see [Metrics](#metrics)).
@@ -112,7 +117,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 36 clean
+docker compose exec faultline faultline migrate version   # expect: 42 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -184,9 +189,10 @@ built-in scrubbing and report an error for each envelope until the rule is fixed
 
 ## Data retention
 
-Events are kept for 30 days and request spans for 7, then TimescaleDB drops them
-a whole chunk at a time. Set `FAULTLINE_EVENT_RETENTION_DAYS` and
-`FAULTLINE_SPAN_RETENTION_DAYS` (1 to 3650) to change that, and apply the change
+Events and user feedback are kept for 30 days and request spans for 7, then
+TimescaleDB drops them a whole chunk at a time. Set
+`FAULTLINE_EVENT_RETENTION_DAYS` and `FAULTLINE_SPAN_RETENTION_DAYS` (1 to 3650)
+to change that (user feedback follows the event setting), and apply the change
 explicitly, like a schema change:
 
 ```sh
@@ -239,6 +245,34 @@ retry of a dropped event is not counted twice, and only on error events:
 transaction spans are not filtered. A filtered event is still charged to the
 key's rate limit, and with durable ingestion, where filtering happens when the
 spill log is replayed, it is still written to the spill log.
+
+## User feedback
+
+Faultline stores the feedback Sentry SDKs send: the `feedback` envelope item of
+the User Feedback API (`Sentry.captureFeedback`, the feedback widget) and the
+legacy `user_report` item. Each submission keeps its message, the name, contact
+email and page URL the user gave, its environment and release; screenshots and
+other attachments sent with it are discarded. The name and email fall back to the
+event's `user` context, as in Sentry.
+
+Feedback that names an event (`associated_event_id`, or the `user_report`'s
+`event_id`) is shown under *User feedback* on that event's issue, whichever of
+the two arrives first: an event stored up to 24 hours before its feedback, or any
+time within 7 days after it, is linked. Feedback that names no event, or whose
+event never arrives, is listed only for the project. It moves with its issue on a
+merge and is deleted with it.
+
+Data scrubbing applies to the stored text as to an event's message: secrets and
+card numbers are replaced, and so is a field whose name (`name`,
+`contact_email`, `message`, `url`) the project lists as sensitive. An email is
+otherwise stored as sent, like `user.email` in an event. A blank message is
+ignored and one longer than 4096 characters rejects the envelope, as Sentry does.
+Feedback is kept as long as events (`FAULTLINE_EVENT_RETENTION_DAYS`).
+
+`GET /api/v1/issues/<id>/feedback` and `GET /api/v1/projects/<slug>/feedback`
+return the newest submissions and their total, `limit` up to 100 (default 50).
+Sentry's deprecated `POST /api/0/projects/<org>/<project>/user-feedback/` web API
+is not provided.
 
 ## Android: readable stack traces
 
@@ -344,14 +378,25 @@ its service asks for:
   to post to.
 
 Every type except the webhook sends a ready-made message: the trigger, the
-project, the issue title and location, its level and environment, and a link to
-the issue. Text from the issue cannot mention everyone: Slack's `<` and `>` are
+project, the issue title and location, its level and environment, the threshold
+for a frequency alert, and a link to the issue. Text from the issue cannot mention everyone: Slack's `<` and `>` are
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
 Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.
+
+A channel can also send a frequency alert: when an unresolved issue receives a
+set number of events (1 to 100,000) within a window of 1 to 1,440 minutes. Only
+events in the channel's environments count, and the issue must meet its minimum
+level. After an alert, the same issue does not alert that channel again until a
+window has passed, however long the burst lasts. An ignored issue never alerts.
+The window is measured by when the server received each event, so a burst
+replayed from the durable ingestion spill log after an outage still alerts. The count is taken from the stored events when a
+batch is written, so it is exact across restarts and several instances; the
+message says the threshold was reached ("100 events in 10 minutes"), not how far
+past it the issue went.
 
 The environment filter is judged on the events that created or reopened the
 issue: an issue first seen in `staging` does not notify a `production`-only
@@ -373,7 +418,7 @@ link to the issue in each message; without it messages carry no link. The same
 setting turns on OAuth sign-in for MCP clients (see [MCP](#mcp)).
 
 Delivery is at least once. The notification is queued in the same transaction
-that creates or reopens the issue, then sent in the background and retried with
+that creates or reopens the issue, or stores the events that reach a threshold, then sent in the background and retried with
 backoff (30s doubling to an hour, or longer if the destination's `Retry-After`
 asks for it) for up to 8 attempts. A rejection that retrying cannot fix, such as
 a bad token or a 404, is not retried. The latest failure is shown on the
@@ -439,12 +484,17 @@ A webhook receives `POST` with a JSON body:
   "project": { "slug": "shop", "name": "Shop" },
   "issue": { "id": 7, "title": "TypeError: x is undefined", "culprit": "app.js", "level": "error", "url": "https://faultline.example.com/shop/issues/7?environment=production&event=0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11" },
   "environment": "production",
-  "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11"
+  "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
+  "threshold": null
 }
 ```
 
-`event` is `issue.new` or `issue.regression`, also sent as the
-`X-Faultline-Event` header; `issue.url` is `null` without a public URL.
+`event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
+is back) or `issue.threshold`, also sent as the `X-Faultline-Event` header;
+`issue.url` is `null` without a public URL. An `issue.threshold` delivery
+carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
+its `event_id` is the newest event of the batch that reached it, and
+`environment` is that event's; every other event sends `"threshold": null`.
 `event_id` is the event that created or reopened the issue, and `issue.url`
 opens the dashboard on that event under that environment; it is `null` for a
 delivery queued before the server recorded it. A retry
@@ -463,11 +513,14 @@ and is checked when the channel is saved: it must render for a sample issue,
 and, while the body is sent as JSON, render valid JSON. It can read:
 
 - `.Event` (`issue.new`, …), `.Trigger` (`new`, `regression`, `escalation`,
-  `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt` (RFC 3339);
+  `threshold`, `test`), `.Headline` (`New issue`, …), `.DeliveryID`, `.SentAt`
+  (RFC 3339);
 - `.Project.Slug`, `.Project.Name`, `.Project.Emoji`;
 - `.Issue.ID`, `.Issue.Title`, `.Issue.Culprit`, `.Issue.Level`, `.Issue.URL`
   (empty without a public URL);
 - `.Environment`, `.EventID` (either may be empty);
+- `.Threshold.Count`, `.Threshold.WindowMinutes` (zero unless the event is
+  `issue.threshold`);
 - `.Text`, the whole message as plain text, as ntfy shows it.
 
 `{{json .Issue.Title}}` writes a value as JSON, quotes included, so issue text
@@ -584,6 +637,51 @@ configuration.
 Event messages, stack frames and tags are written by the applications that report
 them. An assistant reads them as data; review what it proposes before acting on it.
 
+## Two-factor authentication
+
+Any password account can require a code from an authenticator app (1Password,
+Google Authenticator, Aegis and others: TOTP, 6 digits, 30 seconds) after the
+password. Turn it on under **Account → Profile**: confirm your password, scan
+the QR code or type the key shown under it, and enter a code to prove the app
+has it. Two-factor authentication is on only after that code is accepted, and
+your other sessions are signed out at that moment.
+
+You then get **10 recovery codes**, shown once. Each signs you in once in place
+of an authenticator code; the account page shows how many are left, and *New
+recovery codes* (with an authenticator code) replaces the whole set. Turning
+two-factor authentication off needs your password and a code.
+
+Sign-in then has two steps. The password step answers `{"mfa_required": true}`
+and sets a short-lived, HTTP-only cookie that is not a session; the code goes to
+`POST /api/v1/auth/login/mfa` within **5 minutes**. A code is accepted one step
+either side of the server's clock, and only once: it cannot be replayed within
+its step, so a code seen over a shoulder is already spent. After five wrong codes
+the sign-in has to start again from the password, and code attempts are
+rate-limited per account across all of them, at sign-in and on the account page
+alike: five in a burst, then one every twelve seconds.
+
+An owner can reset another user's two-factor authentication under **Settings →
+Users** (*Reset 2FA*) when they have lost their device and their recovery codes;
+the reset is written to the server log. An owner who is locked out themselves
+resets it from the host:
+
+```sh
+docker compose exec faultline faultline user mfa-reset --email admin@example.com
+```
+
+What it does not cover:
+
+- **SSO sign-ins skip it.** The identity provider owns the second factor for
+  Google and Zitadel accounts, so enforce it there. An account that has both a
+  password and a linked identity is asked for a code on the password path only.
+- **API tokens and MCP OAuth are unaffected.** A token keeps working whether or
+  not two-factor authentication is on; the browser consent for an MCP client
+  happens in a signed-in dashboard session, which already passed it.
+- **The TOTP secret is stored in the database in plain text**, like notification
+  credentials: faultline has no encryption key for stored secrets. Anyone who can
+  read the database can generate codes, so protect it and its backups as you would
+  the password hashes next to it. Recovery codes are stored only as SHA-256 hashes.
+
 ## Single sign-on (Google Workspace or Zitadel)
 
 Optional. Members of a Google Workspace domain or of a Zitadel organization
@@ -633,6 +731,8 @@ What a first sign-in produces:
   until an owner adds them to one (**Settings → Users**, or `faultline group
   members --add`). This is deliberate: no IdP attribute is mapped to a
   faultline role, so signing in cannot grant access to anything.
+- No [two-factor](#two-factor-authentication) step: the identity provider
+  owns it.
 - A session that lasts **12 hours**, against 7 days for a password session.
   Faultline speaks no SCIM, so it never learns that an IdP account was
   disabled; session expiry is its only revocation mechanism, and the shorter
@@ -697,7 +797,8 @@ published and the number of series is fixed:
 - `faultline_ingest_events_accepted_total` — error events in accepted
   envelopes, counted before deduplication.
 - `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted
-  envelopes. `outcome` is `stored` for `event` and `transaction` and `dropped`
+  envelopes. `outcome` is `stored` for `event`, `transaction`, `feedback` and
+  `user_report`, and `dropped`
   for every other type (sessions, client reports, attachments…); a type outside
   Sentry's documented list is counted as `other`.
 - `faultline_ingest_request_duration_seconds{outcome}` — a histogram of the
