@@ -15,6 +15,11 @@ type Dispatcher func(fingerprintHint string, projectID int64, item pipeline.Item
 // pipeline. projectID scopes the spans; the slice is non-empty.
 type SpanDispatcher func(projectID int64, spans []storage.SpanRow)
 
+// FeedbackDispatcher hands an accepted envelope's user feedback to the
+// persistence pipeline. The hint is the shard-affinity key; the slice is
+// non-empty.
+type FeedbackDispatcher func(shardHint string, projectID int64, feedback []storage.FeedbackRow)
+
 // Handler admits Sentry ingestion envelopes over POST
 // /api/{project_id}/envelope/ (ServeSentry, in sentry_handler.go). It
 // authenticates with the project id path segment plus a Sentry public key —
@@ -24,20 +29,21 @@ type SpanDispatcher func(projectID int64, spans []storage.SpanRow)
 // budget. Accepted, non-duplicate events are fingerprinted and dispatched to
 // the pipeline before the response.
 type Handler struct {
-	keys          *KeyLookup
-	limiter       *Limiter
-	dedup         *Deduplicator
-	now           Clock
-	reportError   func(error)
-	dispatch      Dispatcher
-	dispatchSpans SpanDispatcher
-	spiller       Spiller
-	durable       bool
-	rules         RuleLookup
-	settings      SettingsLookup
-	symbols       NativeSymbolLookup
-	observer      Observer
-	drops         DropRecorder
+	keys             *KeyLookup
+	limiter          *Limiter
+	dedup            *Deduplicator
+	now              Clock
+	reportError      func(error)
+	dispatch         Dispatcher
+	dispatchSpans    SpanDispatcher
+	dispatchFeedback FeedbackDispatcher
+	spiller          Spiller
+	durable          bool
+	rules            RuleLookup
+	settings         SettingsLookup
+	symbols          NativeSymbolLookup
+	observer         Observer
+	drops            DropRecorder
 }
 
 // Spiller durably appends an accepted envelope before the response. spill.Store
@@ -55,10 +61,13 @@ type HandlerOptions struct {
 	ReportError   func(error)
 	Dispatch      Dispatcher
 	DispatchSpans SpanDispatcher
-	Dedup         *Deduplicator
-	Spiller       Spiller
-	Durable       bool
-	Rules         RuleLookup
+	// DispatchFeedback is optional; without it feedback items are accepted
+	// and discarded.
+	DispatchFeedback FeedbackDispatcher
+	Dedup            *Deduplicator
+	Spiller          Spiller
+	Durable          bool
+	Rules            RuleLookup
 	// Settings resolves an event's project settings: the ip-identity opt-in
 	// and data scrubbing (see SettingsLookup, DispatchEnvelope).
 	// Only read on the non-durable dispatch path — see the comment at this
@@ -107,19 +116,20 @@ func NewHandlerWithOptions(opts HandlerOptions) *Handler {
 		observer = opts.Observer
 	}
 	return &Handler{
-		keys:          NewKeyLookup(opts.Store, opts.Now),
-		limiter:       NewLimiter(),
-		dedup:         dedup,
-		now:           opts.Now,
-		reportError:   reportError,
-		dispatch:      dispatch,
-		dispatchSpans: dispatchSpans,
-		spiller:       opts.Spiller,
-		durable:       opts.Durable,
-		rules:         opts.Rules,
-		settings:      opts.Settings,
-		symbols:       opts.Symbols,
-		observer:      observer,
-		drops:         opts.Drops,
+		keys:             NewKeyLookup(opts.Store, opts.Now),
+		limiter:          NewLimiter(),
+		dedup:            dedup,
+		now:              opts.Now,
+		reportError:      reportError,
+		dispatch:         dispatch,
+		dispatchSpans:    dispatchSpans,
+		dispatchFeedback: opts.DispatchFeedback,
+		spiller:          opts.Spiller,
+		durable:          opts.Durable,
+		rules:            opts.Rules,
+		settings:         opts.Settings,
+		symbols:          opts.Symbols,
+		observer:         observer,
+		drops:            opts.Drops,
 	}
 }

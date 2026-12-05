@@ -17,6 +17,7 @@ import (
 	"github.com/ramilS/faultline/internal/artifactcatalog"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
+	"github.com/ramilS/faultline/internal/feedback"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/ingest"
@@ -398,6 +399,7 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.SourceMaps = &appSourceMapRepositoryStub{}
 	dependencies.IssueService = &stubIssueService{}
 	dependencies.DigestLinkService = appDigestLinkServiceStub{}
+	dependencies.Feedback = appFeedbackRepositoryStub{}
 	dependencies.GroupingRuleService = &appGroupingRuleServiceStub{}
 	dependencies.DataScrubbingService = &appDataScrubbingServiceStub{}
 	dependencies.GlobalDataScrubbingService = &appGlobalDataScrubbingServiceStub{}
@@ -435,6 +437,16 @@ func assertStatusBody(t *testing.T, recorder *httptest.ResponseRecorder, want st
 	if body["status"] != want {
 		t.Fatalf("status body = %q, want %q", body["status"], want)
 	}
+}
+
+type appFeedbackRepositoryStub struct{}
+
+func (appFeedbackRepositoryStub) IssueFeedback(context.Context, access.Scope, int64, int) (feedback.Page, error) {
+	return feedback.Page{}, nil
+}
+
+func (appFeedbackRepositoryStub) ProjectFeedback(context.Context, int64, int) (feedback.Page, error) {
+	return feedback.Page{}, nil
 }
 
 type appDigestLinkServiceStub struct{}

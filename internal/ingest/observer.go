@@ -23,10 +23,16 @@ const (
 const (
 	ItemTypeEvent       = "event"
 	ItemTypeTransaction = "transaction"
+	ItemTypeFeedback    = "feedback"
+	ItemTypeUserReport  = "user_report"
 )
 
 func ItemTypeHandled(itemType string) bool {
-	return itemType == ItemTypeEvent || itemType == ItemTypeTransaction
+	switch itemType {
+	case ItemTypeEvent, ItemTypeTransaction, ItemTypeFeedback, ItemTypeUserReport:
+		return true
+	}
+	return false
 }
 
 // EnvelopeOutcome is what ServeSentry did with one request. Items and Events

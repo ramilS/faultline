@@ -18,6 +18,7 @@ func retentionPolicies(retention config.RetentionConfig) []storagepostgres.Reten
 	return []storagepostgres.RetentionPolicy{
 		storagepostgres.EventRetention(retention.EventDays),
 		storagepostgres.SpanRetention(retention.SpanDays),
+		storagepostgres.FeedbackRetention(retention.EventDays),
 	}
 }
 

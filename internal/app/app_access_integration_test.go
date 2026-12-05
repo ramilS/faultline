@@ -270,6 +270,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		SourceMaps:           storagepostgres.NewSourceMapRepository(pool),
 		IssueService:         issue.NewService(storagepostgres.NewIssueRepository(pool)),
 		DigestLinkService:    digestlink.NewService(storagepostgres.NewDigestLinkRepository(pool), digestlink.Options{}),
+		Feedback:             storagepostgres.NewFeedbackRepository(pool),
 		GroupingRuleService:  grouping.NewRuleService(storagepostgres.NewGroupingRuleRepository(pool)),
 		DataScrubbingService: scrub.NewService(storagepostgres.NewProjectSettingsStore(pool)),
 		GroupService:         group.NewService(storagepostgres.NewGroupRepository(pool)),

@@ -52,6 +52,8 @@ into the binary; there is no separate service, queue, or worker to run.
   browser stack traces symbolicated from uploaded source maps, and Android stack
   traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
   symbolicated from uploaded dSYMs.
+- **User feedback** — what users send through the SDKs' feedback widget or API
+  shows on the issue of the error it names (see [User feedback](#user-feedback)).
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user
   (see [MCP](#mcp)).
@@ -182,9 +184,10 @@ built-in scrubbing and report an error for each envelope until the rule is fixed
 
 ## Data retention
 
-Events are kept for 30 days and request spans for 7, then TimescaleDB drops them
-a whole chunk at a time. Set `FAULTLINE_EVENT_RETENTION_DAYS` and
-`FAULTLINE_SPAN_RETENTION_DAYS` (1 to 3650) to change that, and apply the change
+Events and user feedback are kept for 30 days and request spans for 7, then
+TimescaleDB drops them a whole chunk at a time. Set
+`FAULTLINE_EVENT_RETENTION_DAYS` and `FAULTLINE_SPAN_RETENTION_DAYS` (1 to 3650)
+to change that (user feedback follows the event setting), and apply the change
 explicitly, like a schema change:
 
 ```sh
@@ -237,6 +240,34 @@ retry of a dropped event is not counted twice, and only on error events:
 transaction spans are not filtered. A filtered event is still charged to the
 key's rate limit, and with durable ingestion, where filtering happens when the
 spill log is replayed, it is still written to the spill log.
+
+## User feedback
+
+Faultline stores the feedback Sentry SDKs send: the `feedback` envelope item of
+the User Feedback API (`Sentry.captureFeedback`, the feedback widget) and the
+legacy `user_report` item. Each submission keeps its message, the name, contact
+email and page URL the user gave, its environment and release; screenshots and
+other attachments sent with it are discarded. The name and email fall back to the
+event's `user` context, as in Sentry.
+
+Feedback that names an event (`associated_event_id`, or the `user_report`'s
+`event_id`) is shown under *User feedback* on that event's issue, whichever of
+the two arrives first: an event stored up to 24 hours before its feedback, or any
+time within 7 days after it, is linked. Feedback that names no event, or whose
+event never arrives, is listed only for the project. It moves with its issue on a
+merge and is deleted with it.
+
+Data scrubbing applies to the stored text as to an event's message: secrets and
+card numbers are replaced, and so is a field whose name (`name`,
+`contact_email`, `message`, `url`) the project lists as sensitive. An email is
+otherwise stored as sent, like `user.email` in an event. A blank message is
+ignored and one longer than 4096 characters rejects the envelope, as Sentry does.
+Feedback is kept as long as events (`FAULTLINE_EVENT_RETENTION_DAYS`).
+
+`GET /api/v1/issues/<id>/feedback` and `GET /api/v1/projects/<slug>/feedback`
+return the newest submissions and their total, `limit` up to 100 (default 50).
+Sentry's deprecated `POST /api/0/projects/<org>/<project>/user-feedback/` web API
+is not provided.
 
 ## Android: readable stack traces
 
@@ -650,7 +681,8 @@ published and the number of series is fixed:
 - `faultline_ingest_events_accepted_total` — error events in accepted
   envelopes, counted before deduplication.
 - `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted
-  envelopes. `outcome` is `stored` for `event` and `transaction` and `dropped`
+  envelopes. `outcome` is `stored` for `event`, `transaction`, `feedback` and
+  `user_report`, and `dropped`
   for every other type (sessions, client reports, attachments…); a type outside
   Sentry's documented list is counted as `other`.
 - `faultline_ingest_request_duration_seconds{outcome}` — a histogram of the

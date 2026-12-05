@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/pipeline"
@@ -47,11 +49,13 @@ type NativeSymbolLookup func(ctx context.Context, projectID int64, images []nati
 // every event still fingerprints deterministically. A settings lookup
 // failure is also reported once, and fails closed (see resolveSettings). A
 // native symbol lookup failure is reported per event and leaves the frames it
-// could not name keyed on their offsets.
-func DispatchEnvelope(ctx context.Context, env Envelope, projectID int64, receivedAt time.Time, dedup *Deduplicator, rules RuleLookup, settings SettingsLookup, symbols NativeSymbolLookup, drops DropRecorder, dispatch Dispatcher, dispatchSpans SpanDispatcher, reportError func(error)) {
+// could not name keyed on their offsets. User feedback is deduplicated,
+// scrubbed and dispatched last; a nil dispatchFeedback discards it.
+func DispatchEnvelope(ctx context.Context, env Envelope, projectID int64, receivedAt time.Time, dedup *Deduplicator, rules RuleLookup, settings SettingsLookup, symbols NativeSymbolLookup, drops DropRecorder, dispatch Dispatcher, dispatchSpans SpanDispatcher, dispatchFeedback FeedbackDispatcher, reportError func(error)) {
 	resolvedRules, applyRules := resolveEnvelopeRules(ctx, projectID, rules, reportError)
 	resolvedSettings := resolveSettings(ctx, projectID, settings, reportError)
 	gateIPIdentity(env.Events, resolvedSettings.StoreUserIP)
+	eventShards := make(map[uuid.UUID]string, len(env.Events))
 	for _, event := range env.Events {
 		if dedup.Seen(projectID, event.EventID) {
 			continue
@@ -65,9 +69,11 @@ func DispatchEnvelope(ctx context.Context, env Envelope, projectID int64, receiv
 		input := groupingInputWithSymbols(ctx, projectID, event, symbols, reportError)
 		fingerprint, project, item := fingerprintItem(projectID, event, input, receivedAt, resolvedRules, applyRules)
 		scrubItem(&item, resolvedSettings, reportError)
+		eventShards[event.EventID] = fingerprint
 		dispatch(fingerprint, project, item)
 	}
 	dispatchSpanRows(projectID, env.Spans, resolvedSettings.scrubber, dispatchSpans, reportError)
+	dispatchFeedbackRows(projectID, env.Feedback, receivedAt, eventShards, dedup, resolvedSettings.scrubber, dispatchFeedback)
 }
 
 // resolveEnvelopeRules looks up projectID's rules once for the envelope. A nil

@@ -48,7 +48,7 @@ func dispatchOne(t *testing.T, event Event, rules RuleLookup, symbols NativeSymb
 	var item pipeline.Item
 	DispatchEnvelope(t.Context(), Envelope{Events: []Event{event}}, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), rules, nil, symbols, nil,
 		func(_ string, _ int64, dispatched pipeline.Item) { item = dispatched },
-		func(int64, []storage.SpanRow) {}, reportError)
+		func(int64, []storage.SpanRow) {}, nil, reportError)
 	return item
 }
 

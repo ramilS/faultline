@@ -232,6 +232,28 @@ export interface IssueUsersFacet {
   saturated: boolean;
 }
 
+// UserFeedback mirrors internal/api/feedback.go's feedbackResponse. `source`
+// is the envelope item it came from: "feedback" (the User Feedback API) or
+// the legacy "user_report".
+export interface UserFeedback {
+  id: string;
+  event_id: string | null;
+  issue_id: number | null;
+  received_at: string;
+  source: "feedback" | "user_report";
+  name: string | null;
+  contact_email: string | null;
+  message: string;
+  url: string | null;
+  environment: string | null;
+  release: string | null;
+}
+
+export interface UserFeedbackPage {
+  feedback: UserFeedback[];
+  total: number;
+}
+
 export interface EventSummary {
   event_id: string;
   timestamp: string;
@@ -745,6 +767,7 @@ export interface FaultlineApi {
   createDigestLink(id: number, ttl: DigestLinkTTL): Promise<DigestLink>;
   revokeDigestLinks(id: number): Promise<void>;
   listIssueUsers(id: number): Promise<IssueUsersFacet>;
+  listIssueFeedback(id: number): Promise<UserFeedbackPage>;
   getTimeline(eventId: string): Promise<Span[]>;
   getDataScrubbing(slug: string): Promise<DataScrubbingView>;
   updateDataScrubbing(slug: string, input: DataScrubbing): Promise<DataScrubbing>;
@@ -971,6 +994,9 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     // has no UI control that would need to change it.
     listIssueUsers: async (id) => {
       return request<IssueUsersFacet>(fetchImpl, `/api/v1/issues/${id}/users`, { method: "GET" });
+    },
+    listIssueFeedback: async (id) => {
+      return request<UserFeedbackPage>(fetchImpl, `/api/v1/issues/${id}/feedback`, { method: "GET" });
     },
     getTimeline: async (eventId) => {
       const body = await request<{ spans: Span[] }>(
