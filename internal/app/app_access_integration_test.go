@@ -30,6 +30,7 @@ import (
 	"github.com/ramilS/faultline/internal/oauth"
 	"github.com/ramilS/faultline/internal/platform/netguard"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/storage"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
@@ -277,6 +278,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		GroupingRuleService:  grouping.NewRuleService(storagepostgres.NewGroupingRuleRepository(pool)),
 		DataScrubbingService: scrub.NewService(storagepostgres.NewProjectSettingsStore(pool)),
 		GroupService:         group.NewService(storagepostgres.NewGroupRepository(pool)),
+		SavedFilterService:   savedfilter.NewService(storagepostgres.NewSavedFilterStore(pool)),
 		LoginLimiter:         auth.NewLoginLimiter(nil),
 		ScopeResolver:        access.NewResolver(storagepostgres.NewAccessRepository(pool)),
 		ReportError:          func(err error) { t.Errorf("server reported: %v", err) },

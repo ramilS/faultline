@@ -251,7 +251,7 @@ func templateFromRequest(raw json.RawMessage) (*string, bool) {
 	if len(raw) == 0 {
 		return nil, false
 	}
-	if string(raw) == "null" {
+	if string(raw) == jsonNull {
 		return nil, true
 	}
 	var template string

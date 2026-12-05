@@ -151,7 +151,11 @@ func buildListFilterQuery(filters issue.ListFilters) (string, []any, error) {
 	return buildFilteredIssueQuery(filters, listColumns)
 }
 
-const listColumns = `i.id, i.fingerprint, i.title, i.culprit, i.display_title, i.display_culprit, i.level, i.status,
+// displayTitleExpression is the title an issue is shown under besides its raw
+// title: the one a user gave it, else the symbolicated one.
+const displayTitleExpression = "COALESCE(NULLIF(i.custom_title, ''), i.display_title)"
+
+const listColumns = `i.id, i.fingerprint, i.title, i.culprit, ` + displayTitleExpression + `, i.display_culprit, i.custom_title, i.level, i.status,
 		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, p.slug,
 		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold,
 		       ` + unseenExpression
@@ -173,7 +177,7 @@ func buildFilteredIssueQuery(filters issue.ListFilters, columns string) (string,
 	textClause := ""
 	if filters.Text != "" {
 		args = append(args, "%"+filters.Text+"%")
-		textClause = fmt.Sprintf(" AND (i.title ILIKE $%[1]d OR i.culprit ILIKE $%[1]d OR i.display_title ILIKE $%[1]d OR i.display_culprit ILIKE $%[1]d)", len(args))
+		textClause = fmt.Sprintf(" AND (i.title ILIKE $%[1]d OR i.culprit ILIKE $%[1]d OR i.display_title ILIKE $%[1]d OR i.display_culprit ILIKE $%[1]d OR i.custom_title ILIKE $%[1]d)", len(args))
 	}
 
 	scopeClause, scopeArgs := scopePredicate(filters.Scope, "p.id", len(args)+1)
@@ -238,7 +242,7 @@ func (repository *issueRepository) List(ctx context.Context, filters issue.ListF
 			ignore                      ignoreColumns
 		)
 		if err := rows.Scan(&listed.ID, &listed.Fingerprint, &listed.Title, &listed.Culprit,
-			&listed.DisplayTitle, &listed.DisplayCulprit, &listed.Level, &listed.Status, &listed.TimesSeen, &listed.UsersSeen, &listed.FirstSeen, &listed.LastSeen,
+			&listed.DisplayTitle, &listed.DisplayCulprit, &listed.CustomTitle, &listed.Level, &listed.Status, &listed.TimesSeen, &listed.UsersSeen, &listed.FirstSeen, &listed.LastSeen,
 			&assigneeID, &assigneeName, &assigneeEmail, &listed.ProjectSlug,
 			&ignore.until, &ignore.timesSeenTarget, &ignore.usersSeenTarget, &ignore.threshold, &listed.Unseen); err != nil {
 			return issue.Page{}, translateIssueError("scan issue", err)
@@ -286,7 +290,7 @@ func (repository *issueRepository) Detail(ctx context.Context, scope access.Scop
 		ignore                      ignoreColumns
 	)
 	err := repository.pool.QueryRow(ctx, `
-		SELECT i.id, i.fingerprint, i.title, i.culprit, i.display_title, i.display_culprit, i.level, i.status,
+		SELECT i.id, i.fingerprint, i.title, i.culprit, `+displayTitleExpression+`, i.display_culprit, i.custom_title, i.level, i.status,
 		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, i.merged_into_id, p.slug,
 		       i.regressed_at, i.regressed_in_release,
 		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold
@@ -294,7 +298,7 @@ func (repository *issueRepository) Detail(ctx context.Context, scope access.Scop
 		JOIN projects p ON p.id = i.project_id
 		LEFT JOIN users u ON u.id = i.assignee_id
 		WHERE i.id = $1`+predicate, args...).Scan(&detail.Issue.ID, &detail.Issue.Fingerprint, &detail.Issue.Title,
-		&detail.Issue.Culprit, &detail.Issue.DisplayTitle, &detail.Issue.DisplayCulprit, &detail.Issue.Level, &detail.Issue.Status,
+		&detail.Issue.Culprit, &detail.Issue.DisplayTitle, &detail.Issue.DisplayCulprit, &detail.Issue.CustomTitle, &detail.Issue.Level, &detail.Issue.Status,
 		&detail.Issue.TimesSeen, &detail.Issue.UsersSeen, &detail.Issue.FirstSeen, &detail.Issue.LastSeen,
 		&assigneeID, &assigneeName, &assigneeEmail, &detail.Issue.MergedIntoID, &detail.Issue.ProjectSlug,
 		&regressedAt, &regressedInRelease,
@@ -431,6 +435,20 @@ func (repository *issueRepository) UpdateStatus(ctx context.Context, scope acces
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit issue status: %w", err)
+	}
+	return nil
+}
+
+func (repository *issueRepository) Rename(ctx context.Context, scope access.Scope, id int64, title string) error {
+	predicate, scopeArgs := scopePredicate(scope, "project_id", 3)
+	args := append([]any{id, title}, scopeArgs...)
+	var updated int64
+	err := repository.pool.QueryRow(ctx, `
+		UPDATE issues SET custom_title = $2
+		WHERE id = $1 AND merged_into_id IS NULL`+predicate+` RETURNING id
+	`, args...).Scan(&updated)
+	if err != nil {
+		return translateIssueError("rename issue", err)
 	}
 	return nil
 }

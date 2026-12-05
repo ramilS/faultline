@@ -37,6 +37,7 @@ import (
 	migrate "github.com/ramilS/faultline/internal/platform/migrate"
 	"github.com/ramilS/faultline/internal/proguard"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/sourcemap"
 	"github.com/ramilS/faultline/internal/spill"
@@ -493,6 +494,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		DataScrubbingService:       scrubService,
 		GlobalDataScrubbingService: scrubService,
 		InboundFilterService:       inboundFilterService,
+		SavedFilterService:         savedfilter.NewService(database.SavedFilters),
 		FixPromptService:           fixPromptService,
 		NotificationService:        notificationService,
 		TelegramLinkService:        telegram.linker,

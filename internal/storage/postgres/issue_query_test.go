@@ -291,3 +291,35 @@ func TestComparisonOperators(t *testing.T) {
 		})
 	}
 }
+
+func TestPredicateBuilderFilenameMatchesCulpritOrFrameFilenamesAsSubstring(t *testing.T) {
+	builder := newPredicateBuilder()
+	if err := builder.add(issue.Predicate{Field: issue.FieldFilename, Values: []string{"cart_v2.js", "src/*/api"}}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+
+	want := " AND (i.culprit ~* $2 OR i.frame_filenames ~* $2 OR i.culprit ~* $3 OR i.frame_filenames ~* $3)"
+	if got := builder.sql(); got != want {
+		t.Fatalf("sql = %q, want %q", got, want)
+	}
+	wantArgs := []any{`cart_v2\.js`, `src/[^\n]*/api`}
+	if got := builder.args(); !reflect.DeepEqual(got, wantArgs) {
+		t.Fatalf("args = %#v, want %#v", got, wantArgs)
+	}
+}
+
+func TestFilenameRegexpQuotesEverythingButTheWildcard(t *testing.T) {
+	cases := map[string]string{
+		"app.min.js":     `app\.min\.js`,
+		"a(b)[c]+?^$|{}": `a\(b\)\[c\]\+\?\^\$\|\{\}`,
+		"src/*.ts":       `src/[^\n]*\.ts`,
+		`lit\*eral`:      `lit\*eral`,
+		`trailing\`:      `trailing\\`,
+		"café.kt":        `café\.kt`,
+	}
+	for input, want := range cases {
+		if got := filenameRegexp(input); got != want {
+			t.Errorf("filenameRegexp(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

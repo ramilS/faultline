@@ -40,8 +40,23 @@ into the binary; there is no separate service, queue, or worker to run.
   extension frames, crawlers and headless browsers) and events matching your own
   rules before they are stored, with a drop count per filter (see
   [Inbound filters](#inbound-filters)).
-- **Triage** — resolve, ignore, reopen, assign, and merge, with automatic reopen when
-  a resolved issue recurs. *All issues* lists every project you can access in one
+- **Triage** — resolve, ignore, reopen, assign, rename, and merge, with automatic
+  reopen when a resolved issue recurs. A renamed issue shows its new title in the
+  list, on its page, in notifications and over MCP until you reset it; search
+  matches both the new and the computed title.
+  The issue list refreshes itself every 30 seconds while its tab is visible:
+  loaded rows update in place, and issues that rose to the top appear behind an
+  *N new* button rather than reordering the list under the cursor. The
+  *Auto-refresh* toggle is remembered per browser.
+  `filename:cart.js` in the search box (or `filename=` on
+  `GET /api/v1/projects/{slug}/issues` and `/api/v1/issues`) keeps issues whose
+  culprit or a stack frame's file name contains it, case-insensitively; `*` is a
+  wildcard within one file name and `filename:!vendor/` excludes. The file names
+  are those the SDK sent, so minified JavaScript matches its bundle names; an
+  issue created before the upgrade matches by file name from its next event on.
+  *Saved filters* name the list's current filters for a project or for *All
+  issues*; a project's saved filter can be shared with everyone who can read the
+  project, and only its author can delete it. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
   belong to a project. Owners can delete issues one at a time, by selection, or every
   issue matching the list's filters; deletion takes the issue's events with it (they
@@ -53,6 +68,7 @@ into the binary; there is no separate service, queue, or worker to run.
   and personal Telegram messages when an issue is assigned to you (see
   [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
 - **Issue detail** — occurrence charts, tag facets, event paging, request timelines,
+  http(s) links in event messages and exception values opening in a new tab,
   browser stack traces symbolicated from uploaded source maps, and Android stack
   traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
   symbolicated from uploaded dSYMs.
@@ -120,7 +136,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 45 clean
+docker compose exec faultline faultline migrate version   # expect: 55 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -701,7 +717,7 @@ is asked to fix. These tools read:
 
 - `list_projects` — the projects you can read;
 - `search_issues` — the issue stream, with the dashboard's filters (status, level,
-  environment, release, assignee, tags, period) and cursor paging;
+  environment, release, assignee, tags, file name, period) and cursor paging;
 - `get_issue` — one issue as the Markdown digest the dashboard copies for an AI
   assistant: trend, regression, tag breakdown and one event (the latest by default)
   with its stack trace, tags, contexts and breadcrumbs;

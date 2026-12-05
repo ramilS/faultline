@@ -440,7 +440,7 @@ func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit 
 		SELECT claimed.id, claimed.channel_id, claimed.attempts, claimed.trigger, claimed.environment, COALESCE(claimed.event_id::text, ''), COALESCE(claimed.release, ''),
 		       claimed.threshold_count, claimed.threshold_window_minutes,
 		       c.kind, c.target, c.secret, c.proxy_url, c.body_template, c.headers, c.settings, c.telegram_buttons,
-		       c.mute_rules || COALESCE(m.rules, '[]'::jsonb), p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, i.display_title, i.display_culprit, i.level
+		       c.mute_rules || COALESCE(m.rules, '[]'::jsonb), p.slug, p.name, p.icon_emoji, i.id, i.title, i.culprit, `+displayTitleExpression+`, i.display_culprit, i.level
 		FROM claimed
 		JOIN notification_channels c ON c.id = claimed.channel_id
 		JOIN issues i ON i.id = claimed.issue_id

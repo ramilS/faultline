@@ -194,3 +194,17 @@ func TestBatchCarriesSpans(t *testing.T) {
 		t.Fatalf("parent span id = %v", batch.Spans[0].ParentSpanID)
 	}
 }
+
+func TestMergeIssueDeltaKeepsTheFirstFrameFilenames(t *testing.T) {
+	cases := []struct{ base, incoming, want string }{
+		{"a.js", "b.js", "a.js"},
+		{"", "b.js", "b.js"},
+		{"a.js", "", "a.js"},
+	}
+	for _, testCase := range cases {
+		merged := MergeIssueDelta(IssueDelta{FrameFilenames: testCase.base}, IssueDelta{FrameFilenames: testCase.incoming})
+		if merged.FrameFilenames != testCase.want {
+			t.Errorf("merge %q + %q = %q, want %q", testCase.base, testCase.incoming, merged.FrameFilenames, testCase.want)
+		}
+	}
+}

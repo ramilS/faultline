@@ -135,8 +135,11 @@ export interface IssueSummary {
   fingerprint: string;
   title: string;
   culprit: string;
+  /** The custom title when renamed, else the symbolicated one, else "". */
   display_title: string;
   display_culprit: string;
+  /** The title a user gave the issue; "" when not renamed. */
+  custom_title: string;
   level: string;
   status: IssueStatus;
   assignee: Assignee | null;
@@ -392,6 +395,8 @@ export interface IssueChanges {
   assignee_id?: number | null;
   /** Only with status "ignored". */
   ignore_until?: IgnoreCondition;
+  /** "" resets the issue to its computed title. */
+  title?: string;
 }
 
 export interface ScrubRule {
@@ -769,6 +774,27 @@ export interface TelegramPreferences {
 export type ApiTokenScope = "read" | "read_write";
 
 // The server returns the raw token only once, in CreatedApiToken.
+export interface SavedFilter {
+  id: number;
+  /** null for a filter of the every-project list. */
+  project_slug: string | null;
+  name: string;
+  /** The issue list's URL query string. */
+  query: string;
+  /** Visible to everyone who can read the project. */
+  shared: boolean;
+  /** Written by the caller, who alone can delete it. */
+  mine: boolean;
+  author: { id: number; name: string };
+  created_at: string;
+}
+
+export interface SavedFilterInput {
+  name: string;
+  query: string;
+  shared: boolean;
+}
+
 export interface ApiToken {
   id: number;
   name: string;
@@ -1030,6 +1056,10 @@ export interface FaultlineApi {
   createTelegramLinkCode(): Promise<TelegramLinkCode>;
   unlinkTelegram(): Promise<void>;
   setTelegramPreferences(preferences: TelegramPreferences): Promise<TelegramStatus>;
+  /** A null slug is the every-project list. */
+  listSavedFilters(slug: string | null): Promise<SavedFilter[]>;
+  createSavedFilter(slug: string | null, input: SavedFilterInput): Promise<SavedFilter>;
+  deleteSavedFilter(id: number): Promise<void>;
   listApiTokens(): Promise<ApiToken[]>;
   createApiToken(name: string, expiresInDays: number | null, scope: ApiTokenScope): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
@@ -1424,6 +1454,15 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     setTelegramPreferences: async (preferences) =>
       request<TelegramStatus>(fetchImpl, `${telegramPath}/preferences`, { method: "PUT", json: preferences }),
+    listSavedFilters: async (slug) => {
+      const body = await request<{ filters: SavedFilter[] }>(fetchImpl, savedFiltersPath(slug), { method: "GET" });
+      return body.filters;
+    },
+    createSavedFilter: async (slug, input) =>
+      request<SavedFilter>(fetchImpl, savedFiltersPath(slug), { method: "POST", json: input }),
+    deleteSavedFilter: async (id) => {
+      await request<void>(fetchImpl, `/api/v1/saved-filters/${id}`, { method: "DELETE", expectNoContent: true });
+    },
     listApiTokens: async () => {
       const body = await request<{ tokens: ApiToken[] }>(fetchImpl, apiTokensPath, { method: "GET" });
       return body.tokens;
@@ -1582,6 +1621,10 @@ function notificationChannelsPath(slug: NotificationScope): string {
 
 function groupingRulesPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/grouping-rules`;
+}
+
+function savedFiltersPath(slug: string | null): string {
+  return slug === null ? "/api/v1/saved-filters" : `/api/v1/projects/${encodeURIComponent(slug)}/saved-filters`;
 }
 
 function tagsPath(slug: string): string {

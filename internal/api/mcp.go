@@ -229,6 +229,7 @@ func (t mcpTools) listProjects(ctx context.Context, _ *mcp.CallToolRequest, _ li
 type searchIssuesInput struct {
 	Project     string   `json:"project,omitempty" jsonschema:"project slug; omit to search every project you can read"`
 	Query       string   `json:"query,omitempty" jsonschema:"free text matched against the issue title and culprit"`
+	Filename    []string `json:"filename,omitempty" jsonschema:"part of a stack frame filename or of the culprit, for example checkout.js"`
 	Status      []string `json:"status,omitempty" jsonschema:"unresolved, resolved or ignored"`
 	Level       []string `json:"level,omitempty" jsonschema:"fatal, error, warning, info or debug"`
 	Environment []string `json:"environment,omitempty"`
@@ -261,6 +262,7 @@ func (input searchIssuesInput) query() url.Values {
 	query["release"] = input.Release
 	query["assigned"] = input.Assigned
 	query["tag"] = input.Tag
+	query[filenameParam] = input.Filename
 	return query
 }
 

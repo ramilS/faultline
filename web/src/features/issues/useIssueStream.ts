@@ -5,7 +5,7 @@ import { api } from "@/apiClient";
 import { isNotFound, messageFor } from "@/errors";
 import { issueViews } from "@/features/issues/issueViews";
 import { issueRequestFrom, streamKey, type StreamFilters } from "@/lib/issueFilters";
-import { appendPage, emptyStream, replaceIssues, type IssueStream } from "@/lib/issueStream";
+import { appendPage, emptyStream, refreshStream, replaceIssues, type IssueStream } from "@/lib/issueStream";
 
 const PAGE_SIZE = 50;
 
@@ -28,6 +28,11 @@ export interface IssueStreamController {
   readonly loadMore: () => void;
   readonly reload: () => void;
   readonly applyUpdates: (issues: readonly IssueSummary[]) => void;
+  /** Re-reads the first page into the loaded rows; see `refreshStream`. */
+  readonly refresh: () => void;
+  /** Issues the last refresh found at the top that are not loaded yet. */
+  readonly newCount: number;
+  readonly refreshError: string | null;
 }
 
 /** A null slug streams every project the caller can read. */
@@ -42,6 +47,11 @@ export function useIssueStream(slug: string | null, filters: StreamFilters): Iss
   const key = `${streamKey(slug, filters)}#${reloadToken}`;
   const [stream, setStream] = useState<IssueStream>(() => emptyStream(key));
   const activeKey = useRef(key);
+  const loadedStream = useRef(stream);
+  loadedStream.current = stream;
+  const [newCount, setNewCount] = useState(0);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const refreshing = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -49,6 +59,8 @@ export function useIssueStream(slug: string | null, filters: StreamFilters): Iss
     setPhase({ kind: "loading" });
     setLoadingMore(false);
     setLoadMoreError(null);
+    setNewCount(0);
+    setRefreshError(null);
 
     // IssueDetail records its view without awaiting it; listing before that write lands shows the issue unseen.
     issueViews
@@ -114,5 +126,32 @@ export function useIssueStream(slug: string | null, filters: StreamFilters): Iss
     setStream((current) => replaceIssues(current, issues));
   }, []);
 
-  return { phase, stream, loadingMore, loadMoreError, loadMore, reload, applyUpdates };
+  const ready = phase.kind === "ready";
+  const refresh = useCallback(() => {
+    if (!ready || refreshing.current) {
+      return;
+    }
+    const requestKey = key;
+    refreshing.current = true;
+    api
+      .listIssues(slug, issueRequestFrom(filters, PAGE_SIZE))
+      .then((page) => {
+        if (activeKey.current !== requestKey) {
+          return;
+        }
+        setNewCount(refreshStream(loadedStream.current, page.issues).newIds.length);
+        setStream((current) => refreshStream(current, page.issues).stream);
+        setRefreshError(null);
+      })
+      .catch((caught: unknown) => {
+        if (activeKey.current === requestKey) {
+          setRefreshError(messageFor(caught));
+        }
+      })
+      .finally(() => {
+        refreshing.current = false;
+      });
+  }, [slug, key, filters, ready]);
+
+  return { phase, stream, loadingMore, loadMoreError, loadMore, reload, applyUpdates, refresh, newCount, refreshError };
 }

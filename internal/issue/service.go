@@ -15,6 +15,8 @@ type Repository interface {
 	List(context.Context, ListFilters) (Page, error)
 	Detail(context.Context, access.Scope, int64) (Detail, error)
 	UpdateStatus(context.Context, access.Scope, int64, Status) error
+	// Rename stores the issue's custom title; "" clears it.
+	Rename(ctx context.Context, scope access.Scope, id int64, title string) error
 	Ignore(context.Context, access.Scope, int64, IgnoreCondition) error
 	// Assign sets or clears the assignee. When it hands the issue to a new
 	// user other than actorID, the user is owed a personal Telegram message

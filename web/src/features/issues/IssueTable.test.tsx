@@ -17,6 +17,7 @@ function buildIssue(overrides: Partial<ListedIssue>): ListedIssue {
     culprit: "app.render",
     display_title: "",
     display_culprit: "",
+    custom_title: "",
     level: "error",
     status: "unresolved",
     assignee: null,

@@ -81,12 +81,15 @@ type Issue struct {
 	ID int64
 	// ProjectSlug names the project the issue belongs to, so a list spanning
 	// every project can link each row back to its own project.
-	ProjectSlug    string
-	Fingerprint    string
-	Title          string
-	Culprit        string
+	ProjectSlug string
+	Fingerprint string
+	Title       string
+	Culprit     string
+	// DisplayTitle is CustomTitle when the issue was renamed, otherwise the
+	// symbolicated title or "".
 	DisplayTitle   string
 	DisplayCulprit string
+	CustomTitle    string
 	Level          string
 	Status         Status
 	Assignee       *Assignee

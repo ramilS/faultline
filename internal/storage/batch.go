@@ -101,6 +101,9 @@ type IssueDelta struct {
 	// SymbolicatedCulprit is the first non-empty grouping.Result.SymbolicatedCulprit
 	// of the events.
 	SymbolicatedCulprit string
+	// FrameFilenames is the first non-empty newline-separated list of the
+	// distinct stack frame filenames of the events; issue search matches it.
+	FrameFilenames string
 }
 
 // Batch is one shard's flush for a single project: releases to register,
@@ -129,6 +132,9 @@ func MergeIssueDelta(base, incoming IssueDelta) IssueDelta {
 	merged.Users = mergeUserDeltas(base.Users, incoming.Users)
 	if merged.SymbolicatedCulprit == "" {
 		merged.SymbolicatedCulprit = incoming.SymbolicatedCulprit
+	}
+	if merged.FrameFilenames == "" {
+		merged.FrameFilenames = incoming.FrameFilenames
 	}
 	merged.LegacyFingerprints = slices.Clone(base.LegacyFingerprints)
 	for _, legacy := range incoming.LegacyFingerprints {

@@ -37,6 +37,7 @@ function buildDetail(): IssueDetail {
       culprit: "billing.charge_customer",
       display_title: "",
       display_culprit: "",
+      custom_title: "",
       level: "error",
       status: "unresolved",
       assignee: null,

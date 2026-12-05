@@ -26,6 +26,7 @@ import (
 	platformpostgres "github.com/ramilS/faultline/internal/platform/postgres"
 	"github.com/ramilS/faultline/internal/proguard"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/sentrycli"
 	"github.com/ramilS/faultline/internal/sourcemap"
@@ -52,6 +53,7 @@ type runtimeDatabase struct {
 	Access           access.Repository
 	ArtifactTokens   artifactauth.Repository
 	APITokens        apitoken.Repository
+	SavedFilters     savedfilter.Repository
 	OAuth            oauth.Repository
 	DigestLinks      digestlink.Repository
 	// Feedback reads user feedback; nil in tests that run without it.
@@ -173,6 +175,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Access:               storagepostgres.NewAccessRepository(pool),
 		ArtifactTokens:       storagepostgres.NewArtifactTokenRepository(pool),
 		APITokens:            storagepostgres.NewAPITokenRepository(pool),
+		SavedFilters:         storagepostgres.NewSavedFilterStore(pool),
 		OAuth:                storagepostgres.NewOAuthRepository(pool),
 		DigestLinks:          storagepostgres.NewDigestLinkRepository(pool),
 		Feedback:             storagepostgres.NewFeedbackRepository(pool),

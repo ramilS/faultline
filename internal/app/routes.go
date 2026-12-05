@@ -311,6 +311,23 @@ func inboundFilterRoutes(dependencies Dependencies) []route {
 	}
 }
 
+// savedFilterRoutes covers the issue list's saved filters. The project routes
+// are gateMember: a filter shared to a project is readable by its readers. The
+// every-project list's filters and the delete act only on the caller's own.
+func savedFilterRoutes(dependencies Dependencies) []route {
+	if dependencies.SavedFilterService == nil {
+		return nil
+	}
+	handler := api.NewSavedFilterHandler(dependencies.SavedFilterService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/projects/{slug}/saved-filters", gate: gateMember, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/projects/{slug}/saved-filters", gate: gateMember, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "GET /api/v1/saved-filters", gate: gateSession, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/saved-filters", gate: gateSession, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "DELETE /api/v1/saved-filters/{id}", gate: gateSession, handler: http.HandlerFunc(handler.Delete)},
+	}
+}
+
 // notificationRoutes covers the projects' and the instance's notification channels. Every route
 // is owner-only, reads included: a webhook URL can itself be a credential.
 // It registers nothing when no service is wired.

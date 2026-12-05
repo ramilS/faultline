@@ -1,4 +1,4 @@
-import { Bot, CircleCheck, CircleDot, GitMerge, Link2, Sparkles, Trash2 } from "lucide-react";
+import { Bot, CircleCheck, CircleDot, GitMerge, Link2, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -16,6 +16,7 @@ import { AssigneeMenu } from "./AssigneeMenu";
 import { CopyButton } from "./CopyButton";
 import { DigestLinkDialog } from "./DigestLinkDialog";
 import { MergeDialog } from "./MergeDialog";
+import { RenameIssueDialog } from "./RenameIssueDialog";
 
 interface StatusAction {
   status: IssueStatus;
@@ -42,21 +43,30 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
   const [mergeOpen, setMergeOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
 
   // The page renders inside RequireSession, so the signed-in user is already
   // resolved; re-probing /auth/me here would be a redundant request.
   const currentUserId = session.state === "authenticated" ? session.user.id : null;
   const isOwner = session.state === "authenticated" && session.user.role === "owner";
 
-  const apply = async (changes: IssueChanges, successMessage: string) => {
+  const apply = async (changes: IssueChanges, successMessage: string): Promise<boolean> => {
     setPending(true);
     try {
       onChanged(await api.patchIssue(issue.id, changes));
       toast.success(successMessage);
+      return true;
     } catch (caught) {
       toast.error(messageFor(caught));
+      return false;
     } finally {
       setPending(false);
+    }
+  };
+
+  const rename = async (title: string) => {
+    if (await apply({ title }, title === "" ? "Issue title reset." : "Issue renamed.")) {
+      setRenameOpen(false);
     }
   };
 
@@ -99,6 +109,11 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
       />
 
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-6 max-sm:hidden" />
+
+      <Button variant="outline" size="sm" disabled={pending} onClick={() => setRenameOpen(true)}>
+        <Pencil aria-hidden="true" />
+        Rename
+      </Button>
 
       <Button variant="outline" size="sm" disabled={pending} onClick={() => setMergeOpen(true)}>
         <GitMerge aria-hidden="true" />
@@ -149,6 +164,14 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
           Delete
         </Button>
       )}
+
+      <RenameIssueDialog
+        issue={issue}
+        open={renameOpen}
+        pending={pending}
+        onOpenChange={setRenameOpen}
+        onRename={(title) => void rename(title)}
+      />
 
       <DigestLinkDialog issueId={issue.id} open={linkOpen} onOpenChange={setLinkOpen} />
 
