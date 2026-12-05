@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { IssuePage, IssueSummary, ListedIssue } from "../api.ts";
-import { appendPage, emptyStream, hasMore, replaceIssues } from "./issueStream.ts";
+import { appendPage, emptyStream, hasMore, refreshStream, replaceIssues } from "./issueStream.ts";
 
 function issue(id: number, overrides: Partial<ListedIssue> = {}): ListedIssue {
   return {
@@ -172,4 +172,28 @@ test("replaceIssues keeps the row's own unseen flag, which a detail response doe
 
   assert.equal(updated.issues[0].status, "resolved");
   assert.equal(updated.issues[0].unseen, true);
+});
+
+test("a refresh updates loaded rows in place and only reports issues it has not loaded", () => {
+  const stream = appendPage(emptyStream(KEY), page([issue(1), issue(2), issue(3)], "next"), KEY);
+
+  const refreshed = refreshStream(stream, [issue(9), issue(3, { times_seen: 40, status: "resolved" }), issue(1, { unseen: true })]);
+
+  assert.deepEqual(
+    refreshed.stream.issues.map((row) => [row.id, row.times_seen, row.status, row.unseen]),
+    [
+      [1, 1, "unresolved", true],
+      [2, 2, "unresolved", false],
+      [3, 40, "resolved", false]
+    ]
+  );
+  assert.equal(refreshed.stream.cursor, "next");
+  assert.equal(refreshed.stream.key, KEY);
+  assert.deepEqual(refreshed.newIds, [9]);
+});
+
+test("a refresh with nothing new reports no new issues", () => {
+  const stream = appendPage(emptyStream(KEY), page([issue(1)], null), KEY);
+
+  assert.deepEqual(refreshStream(stream, [issue(1)]).newIds, []);
 });

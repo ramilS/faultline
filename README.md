@@ -42,7 +42,11 @@ into the binary; there is no separate service, queue, or worker to run.
 - **Triage** — resolve, ignore, reopen, assign, rename, and merge, with automatic
   reopen when a resolved issue recurs. A renamed issue shows its new title in the
   list, on its page, in notifications and over MCP until you reset it; search
-  matches both the new and the computed title. *All issues* lists every project you can access in one
+  matches both the new and the computed title.
+  The issue list refreshes itself every 30 seconds while its tab is visible:
+  loaded rows update in place, and issues that rose to the top appear behind an
+  *N new* button rather than reordering the list under the cursor. The
+  *Auto-refresh* toggle is remembered per browser. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
   belong to a project. Owners can delete issues one at a time, by selection, or every
   issue matching the list's filters; deletion takes the issue's events with it (they
