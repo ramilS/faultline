@@ -25,6 +25,7 @@ import (
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/proguard"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/sentrycli"
 	"github.com/ramilS/faultline/internal/sourcemap"
@@ -413,6 +414,7 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.GlobalDataScrubbingService = &appGlobalDataScrubbingServiceStub{}
 	dependencies.NotificationService = &appNotificationServiceStub{}
 	dependencies.GroupService = &appGroupServiceStub{}
+	dependencies.SavedFilterService = appSavedFilterServiceStub{}
 	dependencies.UploadChunks = stubChunkStore{}
 	dependencies.Releases = stubReleaseStore{}
 	dependencies.EnvelopeHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
@@ -468,5 +470,19 @@ func (appDigestLinkServiceStub) Resolve(context.Context, string) (digestlink.Tar
 }
 
 func (appDigestLinkServiceStub) RevokeAll(context.Context, access.Scope, int64) error {
+	return nil
+}
+
+type appSavedFilterServiceStub struct{}
+
+func (appSavedFilterServiceStub) List(context.Context, access.Scope, int64, string) ([]savedfilter.Filter, error) {
+	return nil, nil
+}
+
+func (appSavedFilterServiceStub) Create(context.Context, access.Scope, int64, savedfilter.Input) (savedfilter.Filter, error) {
+	return savedfilter.Filter{}, nil
+}
+
+func (appSavedFilterServiceStub) Delete(context.Context, int64, int64) error {
 	return nil
 }

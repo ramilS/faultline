@@ -52,7 +52,10 @@ into the binary; there is no separate service, queue, or worker to run.
   culprit or a stack frame's file name contains it, case-insensitively; `*` is a
   wildcard within one file name and `filename:!vendor/` excludes. The file names
   are those the SDK sent, so minified JavaScript matches its bundle names; an
-  issue created before the upgrade matches by file name from its next event on. *All issues* lists every project you can access in one
+  issue created before the upgrade matches by file name from its next event on.
+  *Saved filters* name the list's current filters for a project or for *All
+  issues*; a project's saved filter can be shared with everyone who can read the
+  project, and only its author can delete it. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
   belong to a project. Owners can delete issues one at a time, by selection, or every
   issue matching the list's filters; deletion takes the issue's events with it (they

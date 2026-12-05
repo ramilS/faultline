@@ -13,6 +13,7 @@ import { BulkActionBar } from "@/features/issues/BulkActionBar";
 import { DeleteIssuesDialog } from "@/features/issues/DeleteIssuesDialog";
 import { IssueFilterBar } from "@/features/issues/IssueFilterBar";
 import { IssueTable, IssueTableSkeleton } from "@/features/issues/IssueTable";
+import { SavedFiltersMenu } from "@/features/issues/SavedFiltersMenu";
 import { useAutoRefresh, useAutoRefreshPreference } from "@/features/issues/useAutoRefresh";
 import { useBulkTriage } from "@/features/issues/useBulkTriage";
 import { useIssueStream } from "@/features/issues/useIssueStream";
@@ -70,6 +71,7 @@ function IssueStreamView({ slug }: { slug: string | null }) {
   return (
     <>
       <PageHeader
+        className="flex-wrap"
         title={slug === null ? "All issues" : "Issues"}
         description={
           slug === null
@@ -83,6 +85,7 @@ function IssueStreamView({ slug }: { slug: string | null }) {
             {newCount} new
           </Button>
         )}
+        <SavedFiltersMenu slug={slug} filters={filters} />
         {autoRefresh.enabled && refreshError !== null && (
           <span role="status" className="text-level-error text-xs" title={refreshError}>
             Refresh failed
@@ -96,7 +99,7 @@ function IssueStreamView({ slug }: { slug: string | null }) {
           onClick={() => autoRefresh.setEnabled(!autoRefresh.enabled)}
         >
           <RefreshCw aria-hidden="true" className={autoRefresh.enabled ? undefined : "opacity-50"} />
-          Auto-refresh {autoRefresh.enabled ? "on" : "off"}
+          <span className="max-sm:sr-only">Auto-refresh {autoRefresh.enabled ? "on" : "off"}</span>
         </Button>
       </PageHeader>
 
