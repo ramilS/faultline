@@ -28,7 +28,7 @@ import (
 // not just the tag: "latest-pg18" is a floating tag upstream can move without
 // a commit here, and the digest is what makes the two places agree on what
 // they actually run against.
-const Image = "timescale/timescaledb:latest-pg18@sha256:9508616d5b941ed931198504c5db3fb47e8f53f790732ea1e889591f1062057c"
+const Image = "timescale/timescaledb:latest-pg18@sha256:6b38681d5832254df944b5af2afaaacbe624fe51d6a3027d0a6413da4240eedf"
 
 // ContainerLabel marks every container the integration suite starts, shared
 // one and dedicated alike, so a sweep can find leftovers without depending on

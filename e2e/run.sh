@@ -52,7 +52,7 @@ docker run --detach --rm --name "$DB_CONTAINER" \
   --env POSTGRES_USER=faultline \
   --env POSTGRES_PASSWORD="$PG_PASSWORD" \
   --publish 127.0.0.1::5432 \
-  timescale/timescaledb:latest-pg18@sha256:9508616d5b941ed931198504c5db3fb47e8f53f790732ea1e889591f1062057c >/dev/null
+  timescale/timescaledb:latest-pg18@sha256:6b38681d5832254df944b5af2afaaacbe624fe51d6a3027d0a6413da4240eedf >/dev/null
 
 echo "==> Waiting for Postgres to accept connections"
 deadline=$((SECONDS + 60))
