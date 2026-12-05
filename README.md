@@ -58,7 +58,8 @@ into the binary; there is no separate service, queue, or worker to run.
 - **User feedback** — what users send through the SDKs' feedback widget or API
   shows on the issue of the error it names (see [User feedback](#user-feedback)).
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
-  read issues through `/mcp`, with the same project access as the signed-in user
+  read issues through `/mcp`, with the same project access as the signed-in user,
+  and resolve, ignore or assign them when you give the connection write access
   (see [MCP](#mcp)).
 - **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
   accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
@@ -552,7 +553,7 @@ retried, and the reason is shown on the channel. These requests ignore
 
 Faultline serves the [Model Context Protocol](https://modelcontextprotocol.io) at
 `/mcp` (Streamable HTTP, stateless), so an AI assistant can look up the errors it
-is asked to fix. The tools only read:
+is asked to fix. These tools read:
 
 - `list_projects` — the projects you can read;
 - `search_issues` — the issue stream, with the dashboard's filters (status, level,
@@ -563,6 +564,24 @@ is asked to fix. The tools only read:
 - `get_issue_stats` — the issue's event counts over 24 hours, 14 or 90 days;
 - `list_issue_events` — the issue's events, by environment and period, with cursor paging;
 - `get_event` — one event by id, with its full payload.
+
+One tool writes, and only over a connection with write access:
+
+- `update_issue` — resolve, reopen (`unresolved`) or ignore an issue, with the
+  dashboard's ignore conditions (for 1 hour, 24 hours, 7 or 30 days, or until 10,
+  100 or 1,000 more events or affected users), and assign it to yourself (`me`), to
+  a user by email, or to nobody (`none`). It runs the dashboard's own triage: the
+  same project access (an issue in a project you cannot read is "not found"), the
+  same assignee check (the user must be active and able to read the project), and
+  the same side effects, such as the assignee's personal Telegram message.
+
+Access is chosen per connection. A personal API token is created *Read only* (the
+default) or *Read and write*; an OAuth client gets `mcp:read`, plus `mcp:write` when
+you tick *Allow changes to issues* on the consent page (ticked in advance when the
+client asks for `mcp:write`). Tokens and connected apps list their access under
+*Account → API access*. Tokens and apps connected before write access existed stay
+read-only; a read-only connection still lists `update_issue`, and calling it
+returns an error that says how to get write access.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
@@ -585,9 +604,10 @@ The same URL works as a Claude.ai custom connector. The client opens Faultline i
 the browser; you sign in as usual (password, Google or Zitadel) and approve it on a
 consent page that names the app, the host it returns to, and whether it identified
 itself with a metadata document or registered itself. Nothing is issued without
-your click, and the page is shown on every authorization. The client gets a
-read-only access token (`mcp:read`) for one hour and a refresh token it rotates on
-every use; a grant left unused for 30 days expires. Tokens act as you, like a
+your click, and the page is shown on every authorization. The client gets an
+access token for one hour, read-only (`mcp:read`) unless you allowed changes to
+issues (`mcp:read mcp:write`), and a refresh token it rotates on every use, which
+keeps the access you approved; a grant left unused for 30 days expires. Tokens act as you, like a
 personal token, and stop working when you revoke the app under *Account → API
 access → Connected apps* or your account is deactivated.
 
@@ -606,9 +626,9 @@ startup, and clients connect with a personal API token.
 ### Personal API tokens
 
 A client can also authenticate with a personal API token. Create one under *Account →
-API access*, valid for 30 days, 90 days (the default), a year, or without expiry;
-it is shown once. The token acts as you: it reads exactly the projects your role
-and groups give you, stops working when it expires, is revoked or your account is
+API access*, valid for 30 days, 90 days (the default), a year, or without expiry,
+read-only (the default) or read and write; it is shown once. The token acts as you:
+it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
 deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
 the same tab shows the settings below for your instance. For Claude Code:
 
@@ -636,6 +656,9 @@ configuration.
 
 Event messages, stack frames and tags are written by the applications that report
 them. An assistant reads them as data; review what it proposes before acting on it.
+Text planted in an event can try to steer an assistant, so give write access only
+to a client that asks before calling `update_issue`, and keep read-only tokens for
+unattended use.
 
 ## Two-factor authentication
 

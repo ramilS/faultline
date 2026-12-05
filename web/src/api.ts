@@ -686,11 +686,14 @@ export interface TelegramPreferences {
   projects: string[];
 }
 
+export type ApiTokenScope = "read" | "read_write";
+
 // The server returns the raw token only once, in CreatedApiToken.
 export interface ApiToken {
   id: number;
   name: string;
   token_prefix: string;
+  scope: ApiTokenScope;
   created_at: string;
   last_used_at: string | null;
   expires_at: string | null;
@@ -758,6 +761,7 @@ export interface OAuthConsent {
   redirect_host: string;
   redirect_host_differs: boolean;
   loopback_redirect: boolean;
+  requested_write: boolean;
 }
 
 export interface OAuthRequestState {
@@ -771,6 +775,7 @@ export interface ConnectedApp {
   client_name: string;
   client_host: string | null;
   verified: boolean;
+  scope: string;
   created_at: string;
   last_used_at: string | null;
 }
@@ -885,10 +890,10 @@ export interface FaultlineApi {
   unlinkTelegram(): Promise<void>;
   setTelegramPreferences(preferences: TelegramPreferences): Promise<TelegramStatus>;
   listApiTokens(): Promise<ApiToken[]>;
-  createApiToken(name: string, expiresInDays: number | null): Promise<CreatedApiToken>;
+  createApiToken(name: string, expiresInDays: number | null, scope: ApiTokenScope): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
   describeOAuthRequest(rid: string): Promise<OAuthRequestState>;
-  decideOAuthRequest(rid: string, approve: boolean): Promise<OAuthRequestState>;
+  decideOAuthRequest(rid: string, approve: boolean, write: boolean): Promise<OAuthRequestState>;
   listConnectedApps(): Promise<ConnectedApp[]>;
   revokeConnectedApp(id: number): Promise<void>;
   listGroups(): Promise<Group[]>;
@@ -1224,10 +1229,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       const body = await request<{ tokens: ApiToken[] }>(fetchImpl, apiTokensPath, { method: "GET" });
       return body.tokens;
     },
-    createApiToken: async (name, expiresInDays) => {
+    createApiToken: async (name, expiresInDays, scope) => {
       return request<CreatedApiToken>(fetchImpl, apiTokensPath, {
         method: "POST",
-        json: { name, expires_in_days: expiresInDays }
+        json: { name, expires_in_days: expiresInDays, scope }
       });
     },
     revokeApiToken: async (id) => {
@@ -1235,10 +1240,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     describeOAuthRequest: async (rid) =>
       request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}`, { method: "GET" }),
-    decideOAuthRequest: async (rid, approve) =>
+    decideOAuthRequest: async (rid, approve, write) =>
       request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}/decision`, {
         method: "POST",
-        json: { approve }
+        json: { approve, write }
       }),
     listConnectedApps: async () => {
       const body = await request<{ grants: ConnectedApp[] }>(fetchImpl, connectedAppsPath, { method: "GET" });

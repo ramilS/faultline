@@ -33,7 +33,12 @@ func postAPIToken(t *testing.T, server *httptest.Server, cookie *http.Cookie, bo
 
 func createAPIToken(t *testing.T, server *httptest.Server, cookie *http.Cookie) mcpToken {
 	t.Helper()
-	response := postAPIToken(t, server, cookie, `{"name":"claude code","expires_in_days":30}`)
+	return createScopedAPIToken(t, server, cookie, `{"name":"claude code","expires_in_days":30}`, "read")
+}
+
+func createScopedAPIToken(t *testing.T, server *httptest.Server, cookie *http.Cookie, body, wantScope string) mcpToken {
+	t.Helper()
+	response := postAPIToken(t, server, cookie, body)
 	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("POST /api/v1/auth/tokens = %d: %s", response.StatusCode, response.body)
 	}
@@ -41,11 +46,12 @@ func createAPIToken(t *testing.T, server *httptest.Server, cookie *http.Cookie) 
 		Token struct {
 			ID        int64     `json:"id"`
 			Name      string    `json:"name"`
+			Scope     string    `json:"scope"`
 			ExpiresAt time.Time `json:"expires_at"`
 		} `json:"token"`
 		RawToken string `json:"raw_token"`
 	}
-	if err := json.Unmarshal([]byte(response.body), &created); err != nil || created.RawToken == "" || created.Token.Name != "claude code" {
+	if err := json.Unmarshal([]byte(response.body), &created); err != nil || created.RawToken == "" || created.Token.Name != "claude code" || created.Token.Scope != wantScope {
 		t.Fatalf("create token body = %s (%v)", response.body, err)
 	}
 	if lifetime := time.Until(created.Token.ExpiresAt); lifetime < 29*24*time.Hour || lifetime > 30*24*time.Hour {
@@ -138,11 +144,12 @@ func TestMCPToolsRunUnderTheTokenOwnersScope(t *testing.T) {
 	names := make([]string, 0, len(tools.Tools))
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
-		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-			t.Errorf("tool %s is not marked read-only", tool.Name)
+		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
+		if readOnly == (tool.Name == "update_issue") {
+			t.Errorf("tool %s read-only hint = %v", tool.Name, readOnly)
 		}
 	}
-	if strings.Join(names, ",") != "get_event,get_issue,get_issue_stats,list_issue_events,list_projects,search_issues" {
+	if strings.Join(names, ",") != "get_event,get_issue,get_issue_stats,list_issue_events,list_projects,search_issues,update_issue" {
 		t.Fatalf("tools = %v", names)
 	}
 
@@ -200,6 +207,89 @@ func TestMCPToolsRunUnderTheTokenOwnersScope(t *testing.T) {
 	secret, isError := callTool(t, session, "search_issues", map[string]any{"project": "secret"})
 	if !isError || secret["error"] != "project not found" {
 		t.Fatalf("search_issues(secret) = %v, error=%v; want project not found", secret, isError)
+	}
+}
+
+func issueTriageState(t *testing.T, fixture *memberFixture, issueID int64) string {
+	t.Helper()
+	var status string
+	var assigneeID *int64
+	if err := fixture.pool.QueryRow(t.Context(), `SELECT status, assignee_id FROM issues WHERE id = $1`, issueID).Scan(&status, &assigneeID); err != nil {
+		t.Fatalf("read issue %d: %v", issueID, err)
+	}
+	if assigneeID != nil {
+		return status + " assigned " + strconv.FormatInt(*assigneeID, 10)
+	}
+	return status
+}
+
+func TestMCPUpdateIssueNeedsAWriteToken(t *testing.T) {
+	server, fixture := startServerForMemberOfWebOnly(t)
+
+	readOnly := connectMCP(t, server, createAPIToken(t, server, fixture.cookie).raw)
+	refused, isError := callTool(t, readOnly, "update_issue", map[string]any{"issue_id": fixture.localIssue, "status": "resolved"})
+	if !isError || !strings.HasPrefix(refused["error"].(string), "this connection is read-only") {
+		t.Fatalf("update_issue with a read token = %v, want a read-only refusal", refused)
+	}
+	if state := issueTriageState(t, fixture, fixture.localIssue); state != "unresolved" {
+		t.Fatalf("issue after a refused write = %q, want unresolved", state)
+	}
+
+	writer := createScopedAPIToken(t, server, fixture.cookie, `{"name":"claude code","expires_in_days":30,"scope":"read_write"}`, "read_write")
+	if listed := fixture.getJSON(t, server, "/api/v1/auth/tokens"); !strings.Contains(listed, `"scope":"read"`) || !strings.Contains(listed, `"scope":"read_write"`) {
+		t.Fatalf("GET /api/v1/auth/tokens = %s, want both scopes", listed)
+	}
+	if response := postAPIToken(t, server, fixture.cookie, `{"name":"ci","scope":"admin"}`); response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("POST with scope admin = %d, want 400: %s", response.StatusCode, response.body)
+	}
+	session := connectMCP(t, server, writer.raw)
+
+	resolved, isError := callTool(t, session, "update_issue", map[string]any{"issue_id": fixture.localIssue, "status": "resolved", "assignee": "me"})
+	if isError || resolved["issue"].(map[string]any)["status"] != "resolved" {
+		t.Fatalf("update_issue(resolve, me) = %v", resolved)
+	}
+	member := strconv.FormatInt(fixture.memberID, 10)
+	if state := issueTriageState(t, fixture, fixture.localIssue); state != "resolved assigned "+member {
+		t.Fatalf("issue after resolve = %q", state)
+	}
+
+	ignored, isError := callTool(t, session, "update_issue", map[string]any{
+		"issue_id": fixture.localIssue, "status": "ignored", "ignore_until": map[string]any{"events": 100}, "assignee": "none",
+	})
+	ignoreUntil, _ := ignored["issue"].(map[string]any)["ignore_until"].(map[string]any)
+	if isError || ignoreUntil["kind"] != "events" || ignoreUntil["count"] != float64(100) {
+		t.Fatalf("update_issue(ignore until 100 events) = %v", ignored)
+	}
+	if state := issueTriageState(t, fixture, fixture.localIssue); state != "ignored" {
+		t.Fatalf("issue after ignore and unassign = %q", state)
+	}
+
+	for name, arguments := range map[string]map[string]any{
+		"bad ignore count":        {"status": "ignored", "ignore_until": map[string]any{"events": 7}},
+		"ignore_until on resolve": {"status": "resolved", "ignore_until": map[string]any{"duration": "1h"}},
+		"unknown assignee":        {"assignee": "nobody@example.com"},
+		"nothing to update":       {},
+	} {
+		arguments["issue_id"] = fixture.localIssue
+		if refused, isError := callTool(t, session, "update_issue", arguments); !isError {
+			t.Errorf("update_issue(%s) = %v, want an error", name, refused)
+		}
+	}
+	if state := issueTriageState(t, fixture, fixture.localIssue); state != "ignored" {
+		t.Fatalf("issue after refused updates = %q, want ignored", state)
+	}
+
+	byEmail, isError := callTool(t, session, "update_issue", map[string]any{"issue_id": fixture.localIssue, "status": "unresolved", "assignee": "Member@Example.com"})
+	if isError || byEmail["issue"].(map[string]any)["assignee"].(map[string]any)["email"] != "member@example.com" {
+		t.Fatalf("update_issue(reopen, by email) = %v", byEmail)
+	}
+
+	foreign, isError := callTool(t, session, "update_issue", map[string]any{"issue_id": fixture.foreignIssue, "status": "resolved"})
+	if !isError || foreign["error"] != "issue not found" {
+		t.Fatalf("update_issue(foreign) = %v, want issue not found", foreign)
+	}
+	if state := issueTriageState(t, fixture, fixture.foreignIssue); state != "unresolved" {
+		t.Fatalf("foreign issue after a refused write = %q, want unresolved", state)
 	}
 }
 

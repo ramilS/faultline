@@ -15,7 +15,28 @@ var (
 	ErrUnauthorized    = errors.New("unauthorized")
 	ErrInvalidName     = errors.New("invalid token name")
 	ErrInvalidLifetime = errors.New("invalid token lifetime")
+	ErrInvalidScope    = errors.New("invalid token scope")
 )
+
+type Scope string
+
+const (
+	ScopeRead      Scope = "read"
+	ScopeReadWrite Scope = "read_write"
+)
+
+func (s Scope) Valid() bool {
+	return s == ScopeRead || s == ScopeReadWrite
+}
+
+func (s Scope) AllowsWrite() bool {
+	return s == ScopeReadWrite
+}
+
+type Access struct {
+	User  auth.User
+	Scope Scope
+}
 
 type Token struct {
 	ID          int64
@@ -23,6 +44,7 @@ type Token struct {
 	Name        string
 	TokenPrefix string
 	TokenHash   [32]byte
+	Scope       Scope
 	CreatedAt   time.Time
 	LastUsedAt  *time.Time
 	ExpiresAt   *time.Time

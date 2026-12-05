@@ -19,10 +19,19 @@ const claude: ConnectedApp = {
   client_name: "Claude",
   client_host: "claude.ai",
   verified: true,
+  scope: "mcp:read mcp:write",
   created_at: "2026-12-01T10:00:00Z",
   last_used_at: "2026-12-02T10:00:00Z"
 };
-const cli: ConnectedApp = { ...claude, id: 10, client_name: "Some CLI", client_host: null, verified: false, last_used_at: null };
+const cli: ConnectedApp = {
+  ...claude,
+  id: 10,
+  client_name: "Some CLI",
+  client_host: null,
+  verified: false,
+  scope: "mcp:read",
+  last_used_at: null
+};
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -39,6 +48,8 @@ describe("ConnectedAppsSection", () => {
     expect(within(first).queryByText("Unverified")).toBeNull();
     expect(within(second).getByText("Unverified")).toBeDefined();
     expect(within(second).getByText(/Never used/)).toBeDefined();
+    expect(within(first).getByText("Read and write")).toBeDefined();
+    expect(within(second).getByText("Read only")).toBeDefined();
   });
 
   it("revokes an app only after confirmation and reloads the list", async () => {

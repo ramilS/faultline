@@ -2,7 +2,7 @@ import { Check, Copy, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { type ApiToken, ApiError } from "@/api";
+import { type ApiToken, type ApiTokenScope, ApiError } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -42,6 +42,16 @@ const LIFETIMES = [
   { value: NO_EXPIRY, label: "No expiry" }
 ] as const;
 
+const DEFAULT_SCOPE: ApiTokenScope = "read";
+const SCOPES = [
+  { value: "read", label: "Read only" },
+  { value: "read_write", label: "Read and write" }
+] as const satisfies readonly { value: ApiTokenScope; label: string }[];
+
+function isScope(value: string): value is ApiTokenScope {
+  return SCOPES.some((option) => option.value === value);
+}
+
 function expiresInDays(lifetime: string): number | null {
   return lifetime === NO_EXPIRY ? null : Number(lifetime);
 }
@@ -50,7 +60,13 @@ function isExpired(token: ApiToken, now: Date): boolean {
   return token.expires_at !== null && new Date(token.expires_at) <= now;
 }
 
-function RevealedApiToken({ rawToken, onDismiss }: { rawToken: string; onDismiss: () => void }) {
+interface RevealedApiTokenProps {
+  rawToken: string;
+  scope: ApiTokenScope;
+  onDismiss: () => void;
+}
+
+function RevealedApiToken({ rawToken, scope, onDismiss }: RevealedApiTokenProps) {
   const command = claudeCodeCommand(window.location.origin, rawToken);
   return (
     <Alert className="border-level-warning/40 bg-level-warning-surface">
@@ -58,7 +74,8 @@ function RevealedApiToken({ rawToken, onDismiss }: { rawToken: string; onDismiss
       <AlertTitle>New API token created</AlertTitle>
       <AlertDescription>
         <p>
-          It cannot be retrieved later. Anyone holding it can read every project you can read until it is revoked.
+          It cannot be retrieved later. Anyone holding it can read every project you can read
+          {scope === "read_write" && " and resolve, ignore, reopen or assign their issues"} until it is revoked.
         </p>
         <div className="mt-3 flex w-full items-center gap-2">
           <code
@@ -112,6 +129,7 @@ function TokenRow({ token, busy, onRevoke }: TokenRowProps) {
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
           <span className="break-all">{token.name}</span>
           <span className="text-muted-foreground font-mono text-xs">{tokenPrefixLabel(token.token_prefix)}</span>
+          <Badge variant="outline">{token.scope === "read_write" ? "Read and write" : "Read only"}</Badge>
           {revoked && <Badge variant="secondary">Revoked</Badge>}
           {expired && <Badge variant="secondary">Expired</Badge>}
         </p>
@@ -138,6 +156,7 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
   const { state, reload } = useAsyncResource<ApiToken[]>(useCallback(() => api.listApiTokens(), []));
   const [name, setName] = useState("");
   const [lifetime, setLifetime] = useState<string>(DEFAULT_LIFETIME);
+  const [scope, setScope] = useState<ApiTokenScope>(DEFAULT_SCOPE);
   const [nameError, setNameError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
@@ -147,6 +166,7 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
   const openCreate = () => {
     setName("");
     setLifetime(DEFAULT_LIFETIME);
+    setScope(DEFAULT_SCOPE);
     setNameError(null);
     setRevealed(null);
     setCreating(true);
@@ -170,7 +190,7 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
     setNameError(null);
     setPending(true);
     try {
-      const created = await api.createApiToken(trimmed, expiresInDays(lifetime));
+      const created = await api.createApiToken(trimmed, expiresInDays(lifetime), scope);
       setRevealed(created.raw_token);
       await reload({ silent: true });
     } catch (caught) {
@@ -226,12 +246,12 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
               <DialogTitle>{revealed === null ? "New API token" : "Copy your token"}</DialogTitle>
               <DialogDescription>
                 {revealed === null
-                  ? "Name it for the client that will use it. It reads every project you can read."
+                  ? "Name it for the client that will use it. It acts on every project you can read."
                   : "It is shown only once."}
               </DialogDescription>
             </DialogHeader>
             {revealed !== null ? (
-              <RevealedApiToken rawToken={revealed} onDismiss={closeCreate} />
+              <RevealedApiToken rawToken={revealed} scope={scope} onDismiss={closeCreate} />
             ) : (
               <form onSubmit={(event) => void create(event)} noValidate className="space-y-4">
                 <div className="space-y-2">
@@ -268,6 +288,26 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="api-token-scope">Access</Label>
+                  <Select value={scope} onValueChange={(value) => isScope(value) && setScope(value)}>
+                    <SelectTrigger id="api-token-scope" className="w-full" aria-describedby="api-token-scope-hint">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SCOPES.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p id="api-token-scope-hint" className="text-muted-foreground text-xs">
+                    {scope === "read_write"
+                      ? "An assistant can also resolve, ignore, reopen and assign issues through MCP."
+                      : "An assistant can search and read issues and events, and change nothing."}
+                  </p>
                 </div>
                 <DialogFooter>
                   <Button type="button" variant="outline" onClick={closeCreate}>
