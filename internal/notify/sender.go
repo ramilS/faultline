@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ramilS/faultline/internal/platform/netguard"
@@ -45,16 +46,18 @@ type SendError struct {
 func (e *SendError) Error() string { return e.Message }
 
 type SenderOptions struct {
-	// AllowPrivateNetworks lets webhooks and Telegram proxies reach private
-	// ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10). Loopback and
-	// link-local stay refused regardless; see netguard.AllowedAddress.
-	AllowPrivateNetworks bool
+	// Network is what webhooks and Telegram proxies may reach beyond public
+	// addresses; see netguard.Policy.Allows.
+	Network netguard.Policy
 	// Client replaces both the Telegram and the guarded webhook client. Only
 	// tests set it, to reach an httptest server on loopback.
 	Client *http.Client
 	// TelegramAPI overrides https://api.telegram.org, for tests.
 	TelegramAPI string
-	Now         func() time.Time
+	// Buttons signs the Resolve and Ignore buttons of channels that have
+	// them; nil sends every message without buttons.
+	Buttons *CallbackSigner
+	Now     func() time.Time
 }
 
 type Sender struct {
@@ -62,6 +65,7 @@ type Sender struct {
 	webhookClient  *http.Client
 	proxyTransport func() *http.Transport
 	telegramAPI    string
+	buttons        *CallbackSigner
 	now            func() time.Time
 }
 
@@ -69,13 +73,14 @@ func NewSender(options SenderOptions) *Sender {
 	sender := &Sender{
 		telegramClient: options.Client,
 		webhookClient:  options.Client,
-		proxyTransport: func() *http.Transport { return netguard.Transport(options.AllowPrivateNetworks) },
+		proxyTransport: func() *http.Transport { return netguard.Transport(options.Network) },
 		telegramAPI:    options.TelegramAPI,
+		buttons:        options.Buttons,
 		now:            options.Now,
 	}
 	if options.Client == nil {
 		sender.telegramClient = netguard.NewClient(http.DefaultTransport, sendTimeout)
-		sender.webhookClient = netguard.NewClient(netguard.Transport(options.AllowPrivateNetworks), sendTimeout)
+		sender.webhookClient = netguard.NewClient(netguard.Transport(options.Network), sendTimeout)
 	}
 	if sender.telegramAPI == "" {
 		sender.telegramAPI = defaultTelegramAPI
@@ -86,16 +91,60 @@ func NewSender(options SenderOptions) *Sender {
 	return sender
 }
 
-// Send delivers n to destination. deliveryID identifies the attempt to a
-// webhook receiver so it can drop a redelivery it already processed.
-func (s *Sender) Send(ctx context.Context, destination Destination, n Notification, deliveryID int64) error {
+// Reply is what the destination answered: its HTTP status and the start of
+// its body. Both are zero when no answer arrived.
+type Reply struct {
+	Status int
+	Body   []byte
+}
+
+// Send delivers n to destination and returns the destination's reply, also
+// on failure. deliveryID identifies the attempt to a webhook receiver so it
+// can drop a redelivery it already processed.
+func (s *Sender) Send(ctx context.Context, destination Destination, n Notification, deliveryID int64) (Reply, error) {
 	switch destination.Kind {
 	case KindTelegram:
 		return s.sendTelegram(ctx, destination, n)
 	case KindWebhook:
 		return s.sendWebhook(ctx, destination, n, deliveryID)
+	case KindSlack, KindDiscord, KindTeams, KindGoogleChat, KindNtfy, KindGotify, KindZulip:
+		return s.sendPreset(ctx, destination, n, presetRequests[destination.Kind])
 	}
-	return &SendError{Message: fmt.Sprintf("unknown channel kind %q", destination.Kind), Permanent: true}
+	return Reply{}, &SendError{Message: fmt.Sprintf("unknown channel kind %q", destination.Kind), Permanent: true}
+}
+
+var presetRequests = map[Kind]func(Destination, Notification) (outgoing, error){
+	KindSlack:      slackRequest,
+	KindDiscord:    discordRequest,
+	KindTeams:      teamsRequest,
+	KindGoogleChat: googleChatRequest,
+	KindNtfy:       ntfyRequest,
+	KindGotify:     gotifyRequest,
+	KindZulip:      zulipRequest,
+}
+
+// sendPreset adds the service's own reason to a refusal: a Test that fails
+// with "zulip: HTTP 400: Stream 'x' does not exist" can be fixed without
+// guessing.
+func (s *Sender) sendPreset(ctx context.Context, destination Destination, n Notification, build func(Destination, Notification) (outgoing, error)) (Reply, error) {
+	prefix := string(destination.Kind)
+	request, err := build(destination, n)
+	if err != nil {
+		return Reply{}, &SendError{Message: prefix + ": encode message: " + err.Error(), Permanent: true}
+	}
+	status, header, body, err := s.post(ctx, s.webhookClient, request)
+	if err != nil {
+		return Reply{}, transportError(prefix, err)
+	}
+	reply := Reply{Status: status, Body: body}
+	if status >= 200 && status < 300 {
+		return reply, nil
+	}
+	message := fmt.Sprintf("%s: HTTP %d", prefix, status)
+	if reason := describeReply(body); reason != "" {
+		message += ": " + reason
+	}
+	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
 }
 
 type telegramRequest struct {
@@ -103,6 +152,7 @@ type telegramRequest struct {
 	Text               string                 `json:"text"`
 	ParseMode          string                 `json:"parse_mode"`
 	LinkPreviewOptions telegramPreviewOptions `json:"link_preview_options"`
+	ReplyMarkup        *InlineKeyboard        `json:"reply_markup,omitempty"`
 }
 
 type telegramPreviewOptions struct {
@@ -117,29 +167,34 @@ type telegramResponse struct {
 	} `json:"parameters"`
 }
 
-func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n Notification) error {
+func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n Notification) (Reply, error) {
+	if destination.Secret == "" {
+		return Reply{}, &SendError{Message: "telegram: no bot token is configured", Permanent: true}
+	}
 	body, err := json.Marshal(telegramRequest{
 		ChatID:             destination.Target,
 		Text:               TelegramText(n),
 		ParseMode:          "HTML",
 		LinkPreviewOptions: telegramPreviewOptions{IsDisabled: true},
+		ReplyMarkup:        s.issueKeyboard(destination, n),
 	})
 	if err != nil {
-		return &SendError{Message: "telegram: encode message: " + err.Error(), Permanent: true}
+		return Reply{}, &SendError{Message: "telegram: encode message: " + err.Error(), Permanent: true}
 	}
 	client, err := s.telegramClientFor(destination.Proxy)
 	if err != nil {
-		return err
+		return Reply{}, err
 	}
 	endpoint := s.telegramAPI + "/bot" + destination.Secret + "/sendMessage"
-	status, header, reply, err := s.post(ctx, client, endpoint, body, nil)
+	status, header, answer, err := s.post(ctx, client, outgoing{url: endpoint, body: body, contentType: contentTypeJSON})
 	if err != nil {
-		return transportError("telegram", err)
+		return Reply{}, transportError("telegram", err)
 	}
+	reply := Reply{Status: status, Body: answer}
 	var parsed telegramResponse
-	_ = json.Unmarshal(reply, &parsed)
+	_ = json.Unmarshal(answer, &parsed)
 	if status >= 200 && status < 300 && parsed.OK {
-		return nil
+		return reply, nil
 	}
 	message := fmt.Sprintf("telegram: HTTP %d", status)
 	if parsed.Description != "" {
@@ -149,7 +204,24 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 	if retryAfter == 0 {
 		retryAfter = retryAfterHeader(header)
 	}
-	return &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfter}
+	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfter}
+}
+
+// issueKeyboard returns the buttons for a message about an issue: Resolve
+// and Ignore for one that is open, Unresolve for one just resolved or
+// ignored. A test message, a new release and a channel without buttons get
+// none.
+func (s *Sender) issueKeyboard(destination Destination, n Notification) *InlineKeyboard {
+	if !destination.TelegramButtons || s.buttons == nil || n.IssueID <= 0 || n.Trigger == TriggerTest || n.Trigger == TriggerRelease {
+		return nil
+	}
+	botID, ok := BotID(destination.Secret)
+	if !ok {
+		return nil
+	}
+	open := n.Trigger != TriggerResolved && n.Trigger != TriggerIgnored
+	keyboard := s.buttons.IssueKeyboard(botID, n.IssueID, open)
+	return &keyboard
 }
 
 func (s *Sender) telegramClientFor(proxy string) (*http.Client, error) {
@@ -160,34 +232,71 @@ func (s *Sender) telegramClientFor(proxy string) (*http.Client, error) {
 	if err != nil {
 		return nil, &SendError{Message: "telegram: stored proxy is invalid; edit the channel to fix it", Permanent: true}
 	}
-	transport := s.proxyTransport()
-	transport.Proxy = http.ProxyURL(proxyURL)
-	transport.DisableKeepAlives = true
-	return netguard.NewClient(transport, sendTimeout), nil
+	return proxiedTelegramClient(s.proxyTransport(), proxyURL, sendTimeout), nil
 }
 
-func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) error {
-	sentAt := s.now()
-	body, err := WebhookBody(n, deliveryID, sentAt)
-	if err != nil {
-		return &SendError{Message: "webhook: encode payload: " + err.Error(), Permanent: true}
+func proxiedTelegramClient(transport *http.Transport, proxyURL *url.URL, timeout time.Duration) *http.Client {
+	transport.Proxy = http.ProxyURL(proxyURL)
+	transport.DisableKeepAlives = true
+	return netguard.NewClient(transport, timeout)
+}
+
+// TelegramClient is an HTTP client for the Bot API that goes through proxy
+// when one is set, checking the proxy's address like a channel's.
+func TelegramClient(proxy string, network netguard.Policy, timeout time.Duration) (*http.Client, error) {
+	if proxy == "" {
+		return netguard.NewClient(http.DefaultTransport, timeout), nil
 	}
-	headers := http.Header{}
-	headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
-	headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
+	proxyURL, err := parseProxyURL(proxy)
+	if err != nil {
+		return nil, err
+	}
+	return proxiedTelegramClient(netguard.Transport(network), proxyURL, timeout), nil
+}
+
+// ValidateTelegramProxy checks a proxy URL as a channel's proxy is checked.
+func ValidateTelegramProxy(raw string, network netguard.Policy) error {
+	return validateProxy(raw, network)
+}
+
+// sendWebhook sends the fixed JSON payload, or the channel's body template
+// rendered for n. Custom headers go first, so the X-Faultline headers always
+// carry Faultline's own values.
+func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) (Reply, error) {
+	sentAt := s.now()
+	request := outgoing{url: destination.Target, contentType: contentTypeJSON, headers: http.Header{}}
+	for _, header := range destination.Headers {
+		if strings.EqualFold(header.Name, "Content-Type") {
+			request.contentType = header.Value
+			continue
+		}
+		request.headers.Set(header.Name, header.Value)
+	}
+	var err error
+	if destination.BodyTemplate == "" {
+		request.body, err = WebhookBody(n, deliveryID, sentAt)
+	} else {
+		request.body, err = RenderBodyTemplate(destination.BodyTemplate, n, deliveryID, sentAt)
+	}
+	if err != nil {
+		return Reply{}, &SendError{Message: "webhook: render body: " + truncate(err.Error(), maxErrorRunes), Permanent: true}
+	}
+	request.headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
+	request.headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
 	if destination.Secret != "" {
 		timestamp := strconv.FormatInt(sentAt.Unix(), 10)
-		headers.Set("X-Faultline-Timestamp", timestamp)
-		headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, body))
+		request.headers.Set("X-Faultline-Timestamp", timestamp)
+		request.headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, request.body))
 	}
-	status, header, _, err := s.post(ctx, s.webhookClient, destination.Target, body, headers)
+	status, header, body, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
-		return transportError("webhook", err)
+		return Reply{}, transportError("webhook", err)
 	}
+	reply := Reply{Status: status, Body: body}
 	if status >= 200 && status < 300 {
-		return nil
+		return reply, nil
 	}
-	return &SendError{Message: fmt.Sprintf("webhook: HTTP %d", status), Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
+	return reply, &SendError{Message: fmt.Sprintf("webhook: HTTP %d", status), Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
 }
 
 // WebhookSignature is the hex HMAC-SHA256 of "<timestamp>.<body>" under
@@ -201,13 +310,13 @@ func WebhookSignature(secret, timestamp string, body []byte) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Sender) post(ctx context.Context, client *http.Client, endpoint string, body []byte, headers http.Header) (int, http.Header, []byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+func (s *Sender) post(ctx context.Context, client *http.Client, out outgoing) (int, http.Header, []byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, out.url, bytes.NewReader(out.body))
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	maps.Copy(request.Header, headers)
-	request.Header.Set("Content-Type", "application/json")
+	maps.Copy(request.Header, out.headers)
+	request.Header.Set("Content-Type", out.contentType)
 	request.Header.Set("User-Agent", userAgent)
 	response, err := client.Do(request)
 	if err != nil {

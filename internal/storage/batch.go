@@ -22,6 +22,9 @@ type EventRow struct {
 	RequestID   *string
 	Fingerprint string
 	Payload     json.RawMessage
+	// Tags are the SDK's tags, read by notification tag filters; they are not
+	// copied into the events table, whose payload already holds them.
+	Tags map[string]string
 }
 
 // SpanRow is a single span ready to be COPYed into the spans hypertable. It is
@@ -37,6 +40,23 @@ type SpanRow struct {
 	DurationMS   float64
 	Status       string
 	Attributes   json.RawMessage
+}
+
+// FeedbackRow is one user feedback submission ready to be inserted into the
+// user_feedback hypertable. Its issue is resolved at insert time from
+// AssociatedEventID, never carried here.
+type FeedbackRow struct {
+	ProjectID         int64
+	FeedbackID        uuid.UUID
+	AssociatedEventID *uuid.UUID
+	ReceivedAt        time.Time
+	Source            string
+	Name              *string
+	ContactEmail      *string
+	Message           string
+	URL               *string
+	Environment       *string
+	Release           *string
 }
 
 // TagDelta is an accumulated count of one (key, value) facet within a flush.
@@ -81,16 +101,21 @@ type IssueDelta struct {
 	// SymbolicatedCulprit is the first non-empty grouping.Result.SymbolicatedCulprit
 	// of the events.
 	SymbolicatedCulprit string
+	// FrameFilenames is the first non-empty newline-separated list of the
+	// distinct stack frame filenames of the events; issue search matches it.
+	FrameFilenames string
 }
 
 // Batch is one shard's flush for a single project: releases to register,
-// issue deltas to upsert, the event rows to COPY, and the span rows to COPY.
+// issue deltas to upsert, the event rows to COPY, the span rows to COPY, and
+// the user feedback to insert.
 type Batch struct {
 	ProjectID int64
 	Releases  []string
 	Issues    []IssueDelta
 	Events    []EventRow
 	Spans     []SpanRow
+	Feedback  []FeedbackRow
 }
 
 // MergeIssueDelta folds incoming into base and returns a new IssueDelta,
@@ -107,6 +132,9 @@ func MergeIssueDelta(base, incoming IssueDelta) IssueDelta {
 	merged.Users = mergeUserDeltas(base.Users, incoming.Users)
 	if merged.SymbolicatedCulprit == "" {
 		merged.SymbolicatedCulprit = incoming.SymbolicatedCulprit
+	}
+	if merged.FrameFilenames == "" {
+		merged.FrameFilenames = incoming.FrameFilenames
 	}
 	merged.LegacyFingerprints = slices.Clone(base.LegacyFingerprints)
 	for _, legacy := range incoming.LegacyFingerprints {

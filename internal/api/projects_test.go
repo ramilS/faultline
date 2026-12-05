@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/faultline/internal/alloweddomains"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/project"
 )
@@ -39,6 +40,34 @@ type projectServiceStub struct {
 	updateSlug   string
 	updateInputs []project.UpdateProject
 	linkUpdates  []project.SourceLinks
+	domainCalls  [][]string
+	limitCalls   []*int
+}
+
+func (s *projectServiceStub) UpdateEventRateLimit(_ context.Context, slug string, perMinute *int) (project.Project, error) {
+	s.updateSlug = slug
+	s.limitCalls = append(s.limitCalls, perMinute)
+	if s.updateErr != nil {
+		return project.Project{}, s.updateErr
+	}
+	updated := s.updated
+	updated.EventRateLimitPerMinute = perMinute
+	return updated, nil
+}
+
+func (s *projectServiceStub) UpdateAllowedDomains(_ context.Context, slug string, domains []string) (project.Project, error) {
+	s.updateSlug = slug
+	s.domainCalls = append(s.domainCalls, domains)
+	if s.updateErr != nil {
+		return project.Project{}, s.updateErr
+	}
+	normalized, err := alloweddomains.Normalize(domains)
+	if err != nil {
+		return project.Project{}, err
+	}
+	updated := s.updated
+	updated.AllowedDomains = normalized
+	return updated, nil
 }
 
 func (s *projectServiceStub) UpdateSourceLinks(_ context.Context, slug string, links project.SourceLinks) (project.Project, error) {

@@ -12,7 +12,6 @@ import (
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
-	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/oauth"
 )
 
@@ -32,11 +31,11 @@ type OAuthService interface {
 	Resource() string
 	StartRequest(ctx context.Context, rawQuery string) (string, error)
 	Describe(ctx context.Context, userID int64, requestID string) (oauth.Consent, *oauth.Refusal, error)
-	Decide(ctx context.Context, userID int64, requestID string, approve bool) (string, *oauth.Refusal, error)
+	Decide(ctx context.Context, userID int64, requestID string, decision oauth.Decision) (string, *oauth.Refusal, error)
 	ExchangeCode(ctx context.Context, exchange oauth.CodeExchange) (oauth.TokenPair, error)
 	Refresh(ctx context.Context, exchange oauth.RefreshExchange) (oauth.TokenPair, error)
 	Register(ctx context.Context, registration oauth.Registration) (oauth.Client, error)
-	Authenticate(ctx context.Context, raw string) (auth.User, error)
+	Authenticate(ctx context.Context, raw string) (oauth.Access, error)
 	ListConnectedApps(ctx context.Context, userID int64) ([]oauth.ConnectedApp, error)
 	RevokeConnectedApp(ctx context.Context, userID, grantID int64) error
 }
@@ -62,9 +61,9 @@ func (h *OAuthHandler) ProtectedResourceMetadata() http.Handler {
 	return mcpauth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
 		Resource:               h.service.Resource(),
 		AuthorizationServers:   []string{h.service.Issuer()},
-		ScopesSupported:        []string{oauth.ScopeRead},
+		ScopesSupported:        []string{oauth.ScopeRead, oauth.ScopeWrite},
 		BearerMethodsSupported: []string{"header"},
-		ResourceName:           "Faultline",
+		ResourceName:           productName,
 	})
 }
 
@@ -92,7 +91,7 @@ func (h *OAuthHandler) AuthorizationServerMetadata(w http.ResponseWriter, r *htt
 		AuthorizationEndpoint:                      issuer + oauthAuthorizePath,
 		TokenEndpoint:                              issuer + OAuthTokenPath,
 		RegistrationEndpoint:                       issuer + OAuthRegisterPath,
-		ScopesSupported:                            []string{oauth.ScopeRead},
+		ScopesSupported:                            []string{oauth.ScopeRead, oauth.ScopeWrite},
 		ResponseTypesSupported:                     []string{"code"},
 		GrantTypesSupported:                        []string{grantAuthorizationCode, grantRefreshToken},
 		TokenEndpointAuthMethodsSupported:          []string{"none"},
@@ -258,7 +257,7 @@ func (h *OAuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 			TokenEndpointAuthMethod: "none",
 			GrantTypes:              []string{grantAuthorizationCode, grantRefreshToken},
 			ResponseTypes:           []string{"code"},
-			Scope:                   oauth.ScopeRead,
+			Scope:                   oauth.GrantScope(true),
 		})
 	}
 }
@@ -306,6 +305,7 @@ type consentResponse struct {
 	RedirectHost        string  `json:"redirect_host"`
 	RedirectHostDiffers bool    `json:"redirect_host_differs"`
 	LoopbackRedirect    bool    `json:"loopback_redirect"`
+	RequestedWrite      bool    `json:"requested_write"`
 }
 
 type refusalResponse struct {
@@ -344,6 +344,7 @@ func (h *OAuthHandler) DescribeRequest(w http.ResponseWriter, r *http.Request) {
 		RedirectHost:        consent.RedirectHost,
 		RedirectHostDiffers: consent.RedirectHostDiffers,
 		LoopbackRedirect:    consent.LoopbackRedirect,
+		RequestedWrite:      consent.RequestedWrite,
 	}})
 }
 
@@ -369,6 +370,7 @@ func (h *OAuthHandler) writeRequestFailure(w http.ResponseWriter, operation stri
 
 type decisionRequest struct {
 	Approve *bool `json:"approve"`
+	Write   bool  `json:"write"`
 }
 
 func (h *OAuthHandler) Decide(w http.ResponseWriter, r *http.Request) {
@@ -387,7 +389,7 @@ func (h *OAuthHandler) Decide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid decision")
 		return
 	}
-	redirect, refusal, err := h.service.Decide(r.Context(), user.ID, r.PathValue("rid"), *input.Approve)
+	redirect, refusal, err := h.service.Decide(r.Context(), user.ID, r.PathValue("rid"), oauth.Decision{Approve: *input.Approve, Write: *input.Approve && input.Write})
 	if !h.writeRequestFailure(w, "decide", err) {
 		return
 	}
@@ -403,6 +405,7 @@ type connectedAppResponse struct {
 	ClientName string  `json:"client_name"`
 	ClientHost *string `json:"client_host"`
 	Verified   bool    `json:"verified"`
+	Scope      string  `json:"scope"`
 	CreatedAt  string  `json:"created_at"`
 	LastUsedAt *string `json:"last_used_at"`
 }
@@ -435,6 +438,7 @@ func (h *OAuthHandler) ListGrants(w http.ResponseWriter, r *http.Request) {
 			ClientName: app.Client.Name,
 			ClientHost: clientHost,
 			Verified:   app.Client.Kind == oauth.ClientKindMetadataDocument,
+			Scope:      app.Scope,
 			CreatedAt:  app.CreatedAt.UTC().Format(time.RFC3339),
 			LastUsedAt: formatOptionalTime(utcTime(app.LastUsedAt)),
 		})

@@ -10,18 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
+import { MfaStep } from "@/features/auth/MfaStep";
+import { ssoProviderEntries, ssoProvidersLabel, ssoStartHref } from "@/features/auth/ssoProvider";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { safeNextPath } from "@/lib/nextPath";
 
 const DEFAULT_LANDING = "/issues";
-
-const SSO_PROVIDER_NAMES: Record<string, string> = { google: "Google", zitadel: "Zitadel" };
-
-function ssoProviderName(provider: string | undefined): string {
-  return (provider !== undefined && SSO_PROVIDER_NAMES[provider]) || "SSO";
-}
 
 function ZitadelLogo() {
   return (
@@ -58,11 +54,11 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [providers, setProviders] = useState<AuthProviders | null>(null);
+  const [step, setStep] = useState<"password" | "mfa">("password");
+  const [ownerPasswordOpen, setOwnerPasswordOpen] = useState(false);
 
   const requestedNext = safeNextPath(searchParams.get("next"));
   const destination = requestedNext ?? DEFAULT_LANDING;
-  const ssoStart =
-    requestedNext === null ? "/api/v1/auth/sso/start" : `/api/v1/auth/sso/start?next=${encodeURIComponent(requestedNext)}`;
 
   // A failed request must leave `providers` at null rather than some partial
   // or error state: null already means "render no SSO control", which is the
@@ -89,12 +85,35 @@ export function LoginPage() {
     return <Navigate to={destination} replace />;
   }
 
+  const sso = providers?.sso;
+  const ssoEntries = ssoProviderEntries(sso);
+  const ssoFirst = ssoEntries.length > 0 && sso?.required_for_members === true;
+  const passwordFormShown = !ssoFirst || ownerPasswordOpen || error !== null;
+
+  const ssoButton =
+    ssoEntries.length > 0 ? (
+      <div className="space-y-2">
+        {ssoEntries.map((entry) => (
+          <Button key={entry.slug} asChild variant={ssoFirst ? "default" : "outline"} className="w-full">
+            <a href={ssoStartHref(entry.slug, { next: requestedNext })}>
+              {entry.slug === "zitadel" && <ZitadelLogo />}
+              Sign in with {entry.name}
+            </a>
+          </Button>
+        ))}
+      </div>
+    ) : null;
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
-      await signIn({ email, password });
+      const outcome = await signIn({ email, password });
+      if (outcome === "mfa_required") {
+        setPassword("");
+        setStep("mfa");
+      }
     } catch (caught) {
       setError(failureMessage(caught));
       setPassword("");
@@ -108,80 +127,104 @@ export function LoginPage() {
       <div className="my-8 w-full max-w-sm">
         <div className="mb-8">
           <h1 className="text-2xl font-semibold tracking-tight">Faultline</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Sign in to continue.</p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {step === "mfa" ? "Two-factor authentication" : "Sign in to continue."}
+          </p>
         </div>
 
-        <form className="space-y-4" onSubmit={submit} noValidate>
-          {error !== null && (
-            <Alert variant="destructive" role="alert">
-              <AlertCircle className="size-4" aria-hidden="true" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+        {step === "mfa" ? (
+          <MfaStep
+            onExpired={(message) => {
+              setStep("password");
+              setError(message);
+            }}
+          />
+        ) : ssoFirst ? (
+          ssoButton
+        ) : null}
 
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              autoFocus
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
+        {step === "password" && ssoFirst && !passwordFormShown && (
+          <button
+            type="button"
+            onClick={() => setOwnerPasswordOpen(true)}
+            className="text-muted-foreground hover:text-foreground mt-6 w-full text-center text-xs underline underline-offset-4"
+          >
+            Owner? Sign in with a password
+          </button>
+        )}
 
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <div className="relative">
+        {step === "password" && ssoFirst && passwordFormShown && <div className="text-muted-foreground my-6 text-center text-xs">Owner sign-in</div>}
+
+        {step === "password" && passwordFormShown && (
+          <form className="space-y-4" onSubmit={submit} noValidate>
+            {error !== null && (
+              <Alert variant="destructive" role="alert">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
               <Input
-                id="password"
-                name="password"
-                type={passwordVisible ? "text" : "password"}
-                autoComplete="current-password"
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                autoFocus
                 required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="pr-10"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
               />
-              <button
-                type="button"
-                onClick={() => setPasswordVisible((visible) => !visible)}
-                aria-label={passwordVisible ? "Hide password" : "Show password"}
-                aria-pressed={passwordVisible}
-                className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-md"
-              >
-                {passwordVisible ? (
-                  <EyeOff className="size-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="size-4" aria-hidden="true" />
-                )}
-              </button>
             </div>
-          </div>
 
-          <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            {submitting ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={passwordVisible ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPasswordVisible((visible) => !visible)}
+                  aria-label={passwordVisible ? "Hide password" : "Show password"}
+                  aria-pressed={passwordVisible}
+                  className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-md"
+                >
+                  {passwordVisible ? (
+                    <EyeOff className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
 
-        {providers?.sso?.enabled === true && (
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+              {submitting ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+        )}
+
+        {step === "password" && !ssoFirst && ssoButton !== null && (
           <>
             <div className="text-muted-foreground my-6 text-center text-xs">or</div>
-            <Button asChild variant="outline" className="w-full">
-              <a href={ssoStart}>
-                {providers.sso.provider === "zitadel" && <ZitadelLogo />}
-                Sign in with {ssoProviderName(providers.sso.provider)}
-              </a>
-            </Button>
+            {ssoButton}
           </>
         )}
 
         <p className="text-muted-foreground mt-6 text-xs">
-          Faultline has no public registration. Ask an owner of this instance to create your account.
+          {ssoFirst
+            ? `Members sign in with ${ssoProvidersLabel(ssoEntries)}. Password sign-in is for the owner of this instance.`
+            : "Faultline has no public registration. Ask an owner of this instance to create your account."}
         </p>
       </div>
       <div className="absolute top-4 right-4">

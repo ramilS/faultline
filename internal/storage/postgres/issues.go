@@ -19,6 +19,7 @@ import (
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/notify"
 )
 
 // maxTimelineSpans bounds the spans returned for one request timeline; legitimate
@@ -147,6 +148,19 @@ func projectRestriction(slug string) (string, any) {
 // after the base WHERE (scopePredicate's own SQL fragment, not its argument
 // position, is what needs to read naturally there).
 func buildListFilterQuery(filters issue.ListFilters) (string, []any, error) {
+	return buildFilteredIssueQuery(filters, listColumns)
+}
+
+// displayTitleExpression is the title an issue is shown under besides its raw
+// title: the one a user gave it, else the symbolicated one.
+const displayTitleExpression = "COALESCE(NULLIF(i.custom_title, ''), i.display_title)"
+
+const listColumns = `i.id, i.fingerprint, i.title, i.culprit, ` + displayTitleExpression + `, i.display_culprit, i.custom_title, i.level, i.status,
+		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, p.slug,
+		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold,
+		       ` + unseenExpression
+
+func buildFilteredIssueQuery(filters issue.ListFilters, columns string) (string, []any, error) {
 	predicates := newPredicateBuilder()
 	cte, windowPredicate := windowClause(filters.Window, filters.ProjectSlug != "", predicates)
 
@@ -163,7 +177,7 @@ func buildListFilterQuery(filters issue.ListFilters) (string, []any, error) {
 	textClause := ""
 	if filters.Text != "" {
 		args = append(args, "%"+filters.Text+"%")
-		textClause = fmt.Sprintf(" AND (i.title ILIKE $%[1]d OR i.culprit ILIKE $%[1]d OR i.display_title ILIKE $%[1]d OR i.display_culprit ILIKE $%[1]d)", len(args))
+		textClause = fmt.Sprintf(" AND (i.title ILIKE $%[1]d OR i.culprit ILIKE $%[1]d OR i.display_title ILIKE $%[1]d OR i.display_culprit ILIKE $%[1]d OR i.custom_title ILIKE $%[1]d)", len(args))
 	}
 
 	scopeClause, scopeArgs := scopePredicate(filters.Scope, "p.id", len(args)+1)
@@ -173,15 +187,12 @@ func buildListFilterQuery(filters issue.ListFilters) (string, []any, error) {
 	builder := &strings.Builder{}
 	builder.WriteString(cte)
 	fmt.Fprintf(builder, `
-		SELECT i.id, i.fingerprint, i.title, i.culprit, i.display_title, i.display_culprit, i.level, i.status,
-		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, p.slug,
-		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold,
-		       %s
+		SELECT %s
 		FROM issues i
 		JOIN projects p ON p.id = i.project_id
 		LEFT JOIN users u ON u.id = i.assignee_id
 		LEFT JOIN issue_views v ON v.issue_id = i.id AND v.user_id = $%d
-		WHERE `, unseenExpression, len(args))
+		WHERE `, columns, len(args))
 	builder.WriteString(projectClause)
 	builder.WriteString(` AND i.merged_into_id IS NULL`)
 	builder.WriteString(scopeClause)
@@ -231,7 +242,7 @@ func (repository *issueRepository) List(ctx context.Context, filters issue.ListF
 			ignore                      ignoreColumns
 		)
 		if err := rows.Scan(&listed.ID, &listed.Fingerprint, &listed.Title, &listed.Culprit,
-			&listed.DisplayTitle, &listed.DisplayCulprit, &listed.Level, &listed.Status, &listed.TimesSeen, &listed.UsersSeen, &listed.FirstSeen, &listed.LastSeen,
+			&listed.DisplayTitle, &listed.DisplayCulprit, &listed.CustomTitle, &listed.Level, &listed.Status, &listed.TimesSeen, &listed.UsersSeen, &listed.FirstSeen, &listed.LastSeen,
 			&assigneeID, &assigneeName, &assigneeEmail, &listed.ProjectSlug,
 			&ignore.until, &ignore.timesSeenTarget, &ignore.usersSeenTarget, &ignore.threshold, &listed.Unseen); err != nil {
 			return issue.Page{}, translateIssueError("scan issue", err)
@@ -279,7 +290,7 @@ func (repository *issueRepository) Detail(ctx context.Context, scope access.Scop
 		ignore                      ignoreColumns
 	)
 	err := repository.pool.QueryRow(ctx, `
-		SELECT i.id, i.fingerprint, i.title, i.culprit, i.display_title, i.display_culprit, i.level, i.status,
+		SELECT i.id, i.fingerprint, i.title, i.culprit, `+displayTitleExpression+`, i.display_culprit, i.custom_title, i.level, i.status,
 		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, i.merged_into_id, p.slug,
 		       i.regressed_at, i.regressed_in_release,
 		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold
@@ -287,7 +298,7 @@ func (repository *issueRepository) Detail(ctx context.Context, scope access.Scop
 		JOIN projects p ON p.id = i.project_id
 		LEFT JOIN users u ON u.id = i.assignee_id
 		WHERE i.id = $1`+predicate, args...).Scan(&detail.Issue.ID, &detail.Issue.Fingerprint, &detail.Issue.Title,
-		&detail.Issue.Culprit, &detail.Issue.DisplayTitle, &detail.Issue.DisplayCulprit, &detail.Issue.Level, &detail.Issue.Status,
+		&detail.Issue.Culprit, &detail.Issue.DisplayTitle, &detail.Issue.DisplayCulprit, &detail.Issue.CustomTitle, &detail.Issue.Level, &detail.Issue.Status,
 		&detail.Issue.TimesSeen, &detail.Issue.UsersSeen, &detail.Issue.FirstSeen, &detail.Issue.LastSeen,
 		&assigneeID, &assigneeName, &assigneeEmail, &detail.Issue.MergedIntoID, &detail.Issue.ProjectSlug,
 		&regressedAt, &regressedInRelease,
@@ -393,22 +404,79 @@ func (repository *issueRepository) RecordView(ctx context.Context, scope access.
 	return nil
 }
 
+// UpdateStatus queues the channels' status notifications in the same
+// transaction, when the status actually changed.
 func (repository *issueRepository) UpdateStatus(ctx context.Context, scope access.Scope, id int64, status issue.Status) error {
-	predicate, scopeArgs := scopePredicate(scope, "project_id", 3)
-	args := append([]any{id, string(status)}, scopeArgs...)
-	var updated int64
-	err := repository.pool.QueryRow(ctx, `
+	tx, err := repository.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin update issue status: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	previous, err := lockIssueStatus(ctx, tx, scope, id)
+	if err != nil {
+		return translateIssueError("update issue status", err)
+	}
+	_, err = tx.Exec(ctx, `
 		UPDATE issues SET status = $2::issue_status,
 		       regressed_at         = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_at END,
 		       regressed_in_release = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_in_release END,
 		       escalated_at         = CASE WHEN $2::issue_status = 'unresolved' THEN escalated_at END,
 		       ignored_until = NULL, ignore_until_times_seen = NULL, ignore_until_users_seen = NULL, ignore_threshold = NULL
-		WHERE id = $1`+predicate+` RETURNING id
-	`, args...).Scan(&updated)
+		WHERE id = $1
+	`, id, string(status))
 	if err != nil {
-		return translateIssueError("update issue status", err)
+		return fmt.Errorf("update issue status: %w", err)
+	}
+	if previous.status != status {
+		if err := enqueueStatusNotifications(ctx, tx, previous.projectID, id, statusTrigger(status), previous.level); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit issue status: %w", err)
 	}
 	return nil
+}
+
+func (repository *issueRepository) Rename(ctx context.Context, scope access.Scope, id int64, title string) error {
+	predicate, scopeArgs := scopePredicate(scope, "project_id", 3)
+	args := append([]any{id, title}, scopeArgs...)
+	var updated int64
+	err := repository.pool.QueryRow(ctx, `
+		UPDATE issues SET custom_title = $2
+		WHERE id = $1 AND merged_into_id IS NULL`+predicate+` RETURNING id
+	`, args...).Scan(&updated)
+	if err != nil {
+		return translateIssueError("rename issue", err)
+	}
+	return nil
+}
+
+type lockedIssueStatus struct {
+	projectID int64
+	status    issue.Status
+	level     string
+}
+
+func lockIssueStatus(ctx context.Context, tx pgx.Tx, scope access.Scope, id int64) (lockedIssueStatus, error) {
+	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
+	var locked lockedIssueStatus
+	err := tx.QueryRow(ctx, `SELECT project_id, status::text, level FROM issues WHERE id = $1`+predicate+` FOR NO KEY UPDATE`,
+		append([]any{id}, scopeArgs...)...).Scan(&locked.projectID, &locked.status, &locked.level)
+	return locked, err
+}
+
+func statusTrigger(status issue.Status) notify.Trigger {
+	switch status {
+	case issue.StatusResolved:
+		return notify.TriggerResolved
+	case issue.StatusIgnored:
+		return notify.TriggerIgnored
+	case issue.StatusUnresolved:
+		return notify.TriggerUnresolved
+	}
+	return notify.TriggerUnresolved
 }
 
 func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scope, id int64, condition issue.IgnoreCondition) error {
@@ -418,8 +486,11 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 	}
 	defer tx.Rollback(ctx)
 
-	predicate, scopeArgs := scopePredicate(scope, "project_id", 5)
-	args := append([]any{id, string(condition.Kind), int64(condition.Duration / time.Second), condition.Count}, scopeArgs...)
+	previous, err := lockIssueStatus(ctx, tx, scope, id)
+	if err != nil {
+		return translateIssueError("ignore issue", err)
+	}
+	args := []any{id, string(condition.Kind), int64(condition.Duration / time.Second), condition.Count}
 	var usersTarget *int64
 	err = tx.QueryRow(ctx, `
 		UPDATE issues SET status = 'ignored',
@@ -428,7 +499,7 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 		       ignore_until_times_seen = CASE WHEN $2::text = 'events' THEN times_seen + $4::bigint END,
 		       ignore_until_users_seen = CASE WHEN $2::text = 'users' THEN users_seen + $4::bigint END,
 		       ignore_threshold        = CASE WHEN $2::text IN ('events', 'users') THEN $4::bigint END
-		WHERE id = $1`+predicate+` RETURNING ignore_until_users_seen
+		WHERE id = $1 RETURNING ignore_until_users_seen
 	`, args...).Scan(&usersTarget)
 	if err != nil {
 		return translateIssueError("ignore issue", err)
@@ -439,24 +510,51 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 			Reason: fmt.Sprintf("the issue would come back only past %d affected users, beyond which users are no longer counted", ingest.MaxUsersPerIssue),
 		}
 	}
+	if previous.status != issue.StatusIgnored {
+		if err := enqueueStatusNotifications(ctx, tx, previous.projectID, id, notify.TriggerIgnored, previous.level); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit ignore issue: %w", err)
 	}
 	return nil
 }
 
-func (repository *issueRepository) Assign(ctx context.Context, scope access.Scope, id int64, assigneeID *int64) error {
-	predicate, scopeArgs := scopePredicate(scope, "project_id", 3)
-	args := append([]any{id, assigneeID}, scopeArgs...)
-	var updated int64
-	err := repository.pool.QueryRow(ctx, `
-		UPDATE issues SET assignee_id = $2 WHERE id = $1`+predicate+` RETURNING id
-	`, args...).Scan(&updated)
+// Assign queues the personal Telegram message in the assignment's own
+// transaction, so a message is owed exactly when the assignment committed.
+// Re-assigning the same user, and assigning oneself, owes none.
+func (repository *issueRepository) Assign(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error {
+	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
+		return fmt.Errorf("begin assign issue: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
+	var previous *int64
+	err = tx.QueryRow(ctx, `SELECT assignee_id FROM issues WHERE id = $1`+predicate+` FOR NO KEY UPDATE`, append([]any{id}, scopeArgs...)...).Scan(&previous)
+	if err != nil {
+		return translateIssueError("assign issue", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE issues SET assignee_id = $2 WHERE id = $1`, id, assigneeID); err != nil {
 		if pgError, ok := errors.AsType[*pgconn.PgError](err); ok && pgError.Code == "23503" {
 			return fmt.Errorf("assign issue: %w", issue.ErrInvalidAssignee)
 		}
-		return translateIssueError("assign issue", err)
+		return fmt.Errorf("assign issue: %w", err)
+	}
+	newlyAssigned := assigneeID != nil && *assigneeID != actorID && (previous == nil || *previous != *assigneeID)
+	if newlyAssigned {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO telegram_direct_messages (user_id, issue_id, trigger, assigned_by)
+			SELECT l.user_id, $2, 'assigned', COALESCE((SELECT COALESCE(NULLIF(name, ''), email) FROM users WHERE id = $3), '')
+			FROM telegram_links l WHERE l.user_id = $1 AND l.notify_assigned
+		`, *assigneeID, id, actorID); err != nil {
+			return fmt.Errorf("queue telegram assignment message: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit assign issue: %w", err)
 	}
 	return nil
 }
@@ -640,9 +738,18 @@ func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.
 	// received_at bucket, and a refresh window derived from first_seen alone
 	// would never reach that oldest bucket. LEAST of the two is a defensive
 	// floor for the (expected empty) case where source has no events at all.
+	//
+	// GREATEST with the oldest events chunk keeps the window out of history
+	// the events retention policy already dropped: refreshing a range with
+	// no raw rows left deletes that range's buckets for every issue, wiping
+	// the 14d/90d graphs the aggregate still holds past retention.
 	var sparklineRefreshWindowStart time.Time
 	if err := tx.QueryRow(ctx, `
-		SELECT LEAST($2::timestamptz, COALESCE(MIN(received_at), $2::timestamptz)) FROM events WHERE issue_id = $1
+		SELECT GREATEST(
+			LEAST($2::timestamptz, COALESCE(MIN(received_at), $2::timestamptz)),
+			(SELECT MIN(range_start) FROM timescaledb_information.chunks
+			 WHERE hypertable_schema = 'public' AND hypertable_name = 'events')
+		) FROM events WHERE issue_id = $1
 	`, sourceID, source.firstSeen).Scan(&sparklineRefreshWindowStart); err != nil {
 		return issue.Detail{}, fmt.Errorf("merge issue: compute sparkline refresh window: %w", err)
 	}
@@ -668,6 +775,9 @@ func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.
 	}
 	if _, err := tx.Exec(ctx, `UPDATE events SET issue_id = $2 WHERE issue_id = $1`, sourceID, targetID); err != nil {
 		return issue.Detail{}, fmt.Errorf("merge issue: reassign events: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE user_feedback SET issue_id = $2 WHERE issue_id = $1`, sourceID, targetID); err != nil {
+		return issue.Detail{}, fmt.Errorf("merge issue: reassign user feedback: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -1226,7 +1336,7 @@ func (repository *issueRepository) Events(ctx context.Context, scope access.Scop
 	statement := `
 		SELECT event_id, timestamp, received_at, level, environment, release, message
 		FROM events
-		WHERE issue_id = $1` + predicate + scopeClause + `
+		WHERE issue_id = $1` + predicate + scopeClause + issueNotDeleted + `
 		ORDER BY received_at ` + keyset.direction + `, event_id ` + keyset.direction + `
 		LIMIT $` + strconv.Itoa(len(args))
 
@@ -1278,12 +1388,16 @@ func scanEventSummary(rows pgx.Rows) (issue.EventSummary, error) {
 	return summary, nil
 }
 
+// issueNotDeleted hides the events of a deleted issue until
+// issueEventPurgeStore.PurgeNextSlice removes them.
+const issueNotDeleted = ` AND EXISTS (SELECT 1 FROM issues WHERE issues.id = events.issue_id)`
+
 func (repository *issueRepository) LatestEvent(ctx context.Context, scope access.Scope, id int64) (issue.EventDetail, error) {
 	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
 	args := append([]any{id}, scopeArgs...)
 	return repository.scanEventDetail(ctx, `
 		SELECT event_id, timestamp, received_at, level, environment, release, message, request_id, payload, project_id, issue_id
-		FROM events WHERE issue_id = $1`+predicate+` ORDER BY received_at DESC, event_id DESC LIMIT 1
+		FROM events WHERE issue_id = $1`+predicate+issueNotDeleted+` ORDER BY received_at DESC, event_id DESC LIMIT 1
 	`, args...)
 }
 
@@ -1292,7 +1406,7 @@ func (repository *issueRepository) Event(ctx context.Context, scope access.Scope
 	args := append([]any{pgtype.UUID{Bytes: [16]byte(eventID), Valid: true}}, scopeArgs...)
 	return repository.scanEventDetail(ctx, `
 		SELECT event_id, timestamp, received_at, level, environment, release, message, request_id, payload, project_id, issue_id
-		FROM events WHERE event_id = $1`+predicate+` ORDER BY received_at DESC LIMIT 1
+		FROM events WHERE event_id = $1`+predicate+issueNotDeleted+` ORDER BY received_at DESC LIMIT 1
 	`, args...)
 }
 
@@ -1327,7 +1441,7 @@ func (repository *issueRepository) Timeline(ctx context.Context, scope access.Sc
 	args := append([]any{pgtype.UUID{Bytes: [16]byte(eventID), Valid: true}}, scopeArgs...)
 	err := repository.pool.QueryRow(ctx, `
 		SELECT project_id, request_id FROM events
-		WHERE event_id = $1`+predicate+` ORDER BY received_at DESC LIMIT 1
+		WHERE event_id = $1`+predicate+issueNotDeleted+` ORDER BY received_at DESC LIMIT 1
 	`, args...).Scan(&projectID, &requestID)
 	if err != nil {
 		return nil, translateIssueError("timeline event lookup", err)

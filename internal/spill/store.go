@@ -250,6 +250,20 @@ func (s *Store) Prune(throughSeq uint64) error {
 	return nil
 }
 
+// Stats is the replay backlog: sealed segments the feeder has not pruned yet,
+// and the bytes on disk counted against MaxBytes, the active segment included.
+type Stats struct {
+	SealedSegments int
+	Bytes          int64
+	MaxBytes       int64
+}
+
+func (s *Store) Stats() Stats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return Stats{SealedSegments: len(s.sealed), Bytes: s.sealedBytes + s.active.size, MaxBytes: s.opts.MaxBytes}
+}
+
 func (s *Store) Notify() <-chan struct{} { return s.notify }
 
 func (s *Store) signal() {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/ramilS/faultline/internal/access"
 	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/platform/netguard"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/storage"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
@@ -199,6 +201,7 @@ func TestNotificationQueueLifecycle(t *testing.T) {
 	ctx, pool, projectID := issueTestEnv(t)
 	channels := storagepostgres.NewNotificationChannelRepository(pool)
 	queue := storagepostgres.NewNotificationQueue(pool)
+	backlog := storagepostgres.NewNotificationBacklog(pool)
 	sink := storagepostgres.NewEventSink(pool)
 	secret := "signing-key"
 	channel := createChannel(t, ctx, channels, projectID, notify.ChannelInput{Name: "hook", Kind: notify.KindWebhook, Target: "https://hooks.example/x", Secret: &secret, Enabled: true, NotifyNew: true})
@@ -213,10 +216,13 @@ func TestNotificationQueueLifecycle(t *testing.T) {
 	if err != nil || len(claimed) != 1 {
 		t.Fatalf("Claim = %+v, %v; want one delivery", claimed, err)
 	}
+	if pending, err := backlog.Pending(ctx); err != nil || pending != 1 {
+		t.Fatalf("Pending with a leased delivery = %d, %v; want 1", pending, err)
+	}
 	delivery := claimed[0]
 	wantNotification := notify.Notification{Trigger: notify.TriggerNew, ProjectSlug: "web", ProjectName: "Web", ProjectEmoji: "🚀", IssueID: delivery.Notification.IssueID, Title: "boom", Culprit: "app.js", Level: "fatal", Environment: "production", EventID: eventID}
 	if delivery.Attempts != 1 || delivery.ChannelID != channel.ID || delivery.Notification != wantNotification ||
-		delivery.Destination != (notify.Destination{Kind: notify.KindWebhook, Target: "https://hooks.example/x", Secret: "signing-key"}) {
+		!reflect.DeepEqual(delivery.Destination, notify.Destination{Kind: notify.KindWebhook, Target: "https://hooks.example/x", Secret: "signing-key", Headers: []notify.Header{}}) {
 		t.Fatalf("claimed %+v", delivery)
 	}
 
@@ -243,6 +249,9 @@ func TestNotificationQueueLifecycle(t *testing.T) {
 	}
 	if left := queuedDeliveries(t, ctx, pool); len(left) != 0 {
 		t.Fatalf("Complete left %+v", left)
+	}
+	if pending, err := backlog.Pending(ctx); err != nil || pending != 0 {
+		t.Fatalf("Pending after Complete = %d, %v; want 0", pending, err)
 	}
 	if stored := listChannel(t, ctx, channels, projectID); stored.LastSuccessAt == nil {
 		t.Fatalf("after Complete channel = %+v, want last_success_at", stored)
@@ -319,6 +328,23 @@ func TestNotificationChannelRepository(t *testing.T) {
 		update.Proxy = new("")
 		if removed, err := channels.Update(ctx, projectID, created.ID, update); err != nil || removed.Proxy != "" {
 			t.Fatalf("Update with an empty proxy = %+v, %v; want it removed", removed, err)
+		}
+	})
+
+	t.Run("a threshold is stored, read back and removed on update", func(t *testing.T) {
+		update := notify.ChannelInput{Name: "Ops", Target: "-100", Enabled: true, Threshold: &notify.Threshold{Count: 50, WindowMinutes: 15}, Environments: []string{}, MinLevel: "error"}
+
+		updated, err := channels.Update(ctx, projectID, created.ID, update)
+
+		if err != nil || updated.Threshold == nil || *updated.Threshold != (notify.Threshold{Count: 50, WindowMinutes: 15}) {
+			t.Fatalf("Update = %+v, %v; want the threshold set", updated.Threshold, err)
+		}
+		if listed := listChannel(t, ctx, channels, projectID); listed.Threshold == nil || listed.Threshold.Count != 50 {
+			t.Fatalf("List threshold = %+v", listed.Threshold)
+		}
+		update.Threshold, update.NotifyNew = nil, true
+		if removed, err := channels.Update(ctx, projectID, created.ID, update); err != nil || removed.Threshold != nil {
+			t.Fatalf("Update without a threshold = %+v, %v; want it removed", removed.Threshold, err)
 		}
 	})
 
@@ -462,7 +488,7 @@ func TestNotificationsRefuseAWebhookOnLoopbackWithTheProductionSender(t *testing
 	server := httptest.NewServer(receiver)
 	t.Cleanup(server.Close)
 	createChannel(t, ctx, channels, projectID, notify.ChannelInput{Name: "hook", Kind: notify.KindWebhook, Target: server.URL, Enabled: true, NotifyNew: true})
-	sender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: true})
+	sender := notify.NewSender(notify.SenderOptions{Network: netguard.Policy{AllowPrivate: true}})
 	worker := notify.NewWorker(storagepostgres.NewNotificationQueue(pool), sender, notify.WorkerOptions{})
 
 	persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, hex64("notify-ssrf"), "error", "production", time.Now())
@@ -505,4 +531,69 @@ func equalDeliveries(got, want []queuedDelivery) bool {
 func jsonNumber(value int64) string {
 	encoded, _ := json.Marshal(value)
 	return string(encoded)
+}
+
+func TestNotificationChannelHeadersTemplateAndSettings(t *testing.T) {
+	ctx, pool, projectID := issueTestEnv(t)
+	channels := storagepostgres.NewNotificationChannelRepository(pool)
+	created := createChannel(t, ctx, channels, projectID, notify.ChannelInput{
+		Name: "hook", Kind: notify.KindWebhook, Target: "https://hooks.example/a", Enabled: true, NotifyNew: true,
+		BodyTemplate: `{"t":{{json .Issue.Title}}}`,
+		Headers:      []notify.HeaderInput{{Name: "Authorization", Value: new("Bearer s3cret")}, {Name: "X-Team", Value: new("ops")}},
+	})
+
+	if created.BodyTemplate != `{"t":{{json .Issue.Title}}}` || strings.Join(created.HeaderNames, ",") != "Authorization,X-Team" {
+		t.Fatalf("created = %+v", created)
+	}
+	if listed := listChannel(t, ctx, channels, projectID); strings.Join(listed.HeaderNames, ",") != "Authorization,X-Team" {
+		t.Fatalf("listed header names = %v", listed.HeaderNames)
+	}
+	_, destination, err := channels.Get(ctx, projectID, created.ID)
+	if err != nil || len(destination.Headers) != 2 || destination.Headers[0] != (notify.Header{Name: "Authorization", Value: "Bearer s3cret"}) {
+		t.Fatalf("Get = %+v, %v", destination, err)
+	}
+
+	update := notify.ChannelInput{Name: "hook", Target: "https://hooks.example/a", Enabled: true, NotifyNew: true, Environments: []string{}, MinLevel: "debug"}
+	if kept, err := channels.Update(ctx, projectID, created.ID, update); err != nil || len(kept.HeaderNames) != 2 || kept.BodyTemplate != "" {
+		t.Fatalf("Update without headers = %+v, %v; want headers kept and the template cleared", kept, err)
+	}
+	update.Headers = []notify.HeaderInput{}
+	if removed, err := channels.Update(ctx, projectID, created.ID, update); err != nil || len(removed.HeaderNames) != 0 {
+		t.Fatalf("Update with no headers = %+v, %v; want them removed", removed, err)
+	}
+
+	zulip := createChannel(t, ctx, channels, projectID, notify.ChannelInput{
+		Name: "zulip", Kind: notify.KindZulip, Target: "https://example.zulipchat.com", Secret: new("key"), Enabled: true, NotifyNew: true,
+		Settings: notify.Settings{BotEmail: "bot@example.zulipchat.com", Stream: "ops", Topic: "errors"},
+	})
+	if zulip.Settings.Stream != "ops" || zulip.Settings.BotEmail != "bot@example.zulipchat.com" {
+		t.Fatalf("zulip = %+v", zulip)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE notification_channels SET headers = '[{"name":"X","value":"y"}]' WHERE id = $1`, zulip.ID); err == nil {
+		t.Fatal("the database accepted headers on a Zulip channel")
+	}
+}
+
+func TestNotificationsReachATemplatedWebhookWithItsHeaders(t *testing.T) {
+	ctx, pool, projectID := issueTestEnv(t)
+	channels := storagepostgres.NewNotificationChannelRepository(pool)
+	receiver := &webhookReceiver{status: http.StatusOK}
+	server := httptest.NewServer(receiver)
+	t.Cleanup(server.Close)
+	createChannel(t, ctx, channels, projectID, notify.ChannelInput{
+		Name: "hook", Kind: notify.KindWebhook, Target: server.URL, Enabled: true, NotifyNew: true,
+		BodyTemplate: `{"title":{{json .Issue.Title}},"env":{{json .Environment}}}`,
+		Headers:      []notify.HeaderInput{{Name: "Authorization", Value: new("Bearer s3cret")}},
+	})
+	worker := notify.NewWorker(storagepostgres.NewNotificationQueue(pool), loopbackSender(), notify.WorkerOptions{})
+
+	persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, hex64("notify-template"), "error", "production", time.Now())
+	if _, err := worker.RunOnce(ctx); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+
+	if len(receiver.requests) != 1 || receiver.requests[0]["title"] != "boom" || receiver.requests[0]["env"] != "production" ||
+		receiver.headers[0].Get("Authorization") != "Bearer s3cret" {
+		t.Fatalf("receiver got %v with %v", receiver.requests, receiver.headers)
+	}
 }

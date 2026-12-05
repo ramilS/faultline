@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { NotificationChannel } from "@/api";
+import type { NotificationChannel, NotificationScope } from "@/api";
 import { api } from "@/apiClient";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,7 @@ import {
 import { messageFor } from "@/errors";
 
 interface DeleteNotificationChannelDialogProps {
-  slug: string;
+  slug: NotificationScope;
   /** The channel awaiting confirmation, or null when the dialog is closed. */
   target: NotificationChannel | null;
   onClose: () => void;

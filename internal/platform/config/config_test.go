@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ramilS/faultline/internal/spike"
 )
 
 func TestLoadUsesDatabaseDefaults(t *testing.T) {
@@ -228,6 +230,130 @@ func TestLoadSSONormalizesDomains(t *testing.T) {
 	}
 }
 
+func TestLoadSSOOnlyMembers(t *testing.T) {
+	cases := map[string]struct {
+		clientID string
+		value    string
+		want     bool
+		wantErr  bool
+	}{
+		"on with sso":                          {clientID: "client", value: "true", want: true},
+		"off by default":                       {clientID: "client"},
+		"read without an environment provider": {value: "true", want: true},
+		"not a boolean":                        {clientID: "client", value: "members", wantErr: true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_SSO_ONLY_MEMBERS", testCase.value)
+			if testCase.clientID != "" {
+				t.Setenv("FAULTLINE_OIDC_CLIENT_ID", testCase.clientID)
+				t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
+				t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
+				t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
+				t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "example.com")
+			}
+
+			cfg, err := Load()
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if cfg.SSO.OnlyMembers != testCase.want {
+				t.Fatalf("OnlyMembers = %v, want %v", cfg.SSO.OnlyMembers, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadGenericSSO(t *testing.T) {
+	base := map[string]string{
+		"FAULTLINE_OIDC_PROVIDER":       "generic",
+		"FAULTLINE_OIDC_ISSUER":         "https://idp.corp.example/realms/corp",
+		"FAULTLINE_OIDC_SCOPES":         "groups offline_access",
+		"FAULTLINE_OIDC_GROUPS_CLAIM":   "roles",
+		"FAULTLINE_OIDC_ALLOWED_GROUPS": "Engineering Team, ops",
+		"FAULTLINE_OIDC_USERINFO":       "true",
+		"FAULTLINE_OIDC_LINK_BY_EMAIL":  "false",
+	}
+	cases := map[string]struct {
+		override map[string]string
+		wantErr  bool
+	}{
+		"groups allowlist":                {nil, false},
+		"domains allowlist":               {map[string]string{"FAULTLINE_OIDC_ALLOWED_GROUPS": "", "FAULTLINE_OIDC_ALLOWED_DOMAINS": "Corp.Example"}, false},
+		"no allowlist":                    {map[string]string{"FAULTLINE_OIDC_ALLOWED_GROUPS": ""}, true},
+		"google allowlist on generic":     {map[string]string{"FAULTLINE_OIDC_ALLOWED_HD": "corp.example"}, true},
+		"generic setting on google":       {map[string]string{"FAULTLINE_OIDC_PROVIDER": "google", "FAULTLINE_OIDC_ALLOWED_HD": "corp.example"}, true},
+		"not a boolean for link by email": {map[string]string{"FAULTLINE_OIDC_LINK_BY_EMAIL": "maybe"}, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
+			t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
+			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
+			for key, value := range base {
+				t.Setenv(key, value)
+			}
+			for key, value := range testCase.override {
+				t.Setenv(key, value)
+			}
+
+			cfg, err := Load()
+			if testCase.wantErr {
+				if err == nil {
+					t.Fatalf("Load() accepted %v", testCase.override)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			sso := cfg.SSO
+			if sso.Provider != SSOProviderGeneric || sso.Slug != "oidc" || sso.DisplayName != "SSO" || !sso.UseUserInfo || sso.LinkByEmail ||
+				sso.GroupsClaim != "roles" || !slices.Equal(sso.Scopes, []string{"groups", "offline_access"}) {
+				t.Fatalf("SSO = %+v", sso)
+			}
+			if name == "groups allowlist" && !slices.Equal(sso.AllowedGroups, []string{"Engineering Team", "ops"}) {
+				t.Fatalf("AllowedGroups = %q, want group names kept whole", sso.AllowedGroups)
+			}
+			if name == "domains allowlist" && !slices.Equal(sso.AllowedDomains, []string{"corp.example"}) {
+				t.Fatalf("AllowedDomains = %q", sso.AllowedDomains)
+			}
+		})
+	}
+}
+
+func TestLoadSSOCallbackURL(t *testing.T) {
+	cases := map[string]struct {
+		redirect, public, want string
+	}{
+		"explicit redirect":       {"https://sso.example/api/v1/auth/sso/callback", "https://faultline.example", "https://sso.example/api/v1/auth/sso/callback"},
+		"derived from public url": {"", "https://faultline.example", "https://faultline.example/api/v1/auth/sso/callback"},
+		"plaintext public url":    {"", "http://faultline.example", ""},
+		"loopback public url":     {"", "http://localhost:8080", "http://localhost:8080/api/v1/auth/sso/callback"},
+		"neither":                 {"", "", ""},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", testCase.redirect)
+			t.Setenv("FAULTLINE_PUBLIC_URL", testCase.public)
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if cfg.SSO.CallbackURL != testCase.want || cfg.SSO.Enabled() {
+				t.Fatalf("CallbackURL = %q (enabled %v), want %q without an environment provider", cfg.SSO.CallbackURL, cfg.SSO.Enabled(), testCase.want)
+			}
+		})
+	}
+}
+
 func TestLoadSSORequiresEverySetting(t *testing.T) {
 	for _, missing := range []string{
 		"FAULTLINE_OIDC_CLIENT_SECRET",
@@ -338,6 +464,9 @@ func clearEnvironment(t *testing.T) {
 	for _, key := range []string{
 		"FAULTLINE_ADDR",
 		"FAULTLINE_COOKIE_SECURE",
+		"FAULTLINE_SSO_ONLY_MEMBERS",
+		"FAULTLINE_TELEGRAM_BOT_TOKEN",
+		"FAULTLINE_TELEGRAM_PROXY",
 		"DATABASE_URL",
 		"DATABASE_MAX_CONNS",
 		"DATABASE_MIN_CONNS",
@@ -345,6 +474,8 @@ func clearEnvironment(t *testing.T) {
 		"DATABASE_MAX_CONN_IDLE_TIME",
 		"DATABASE_HEALTH_CHECK_PERIOD",
 		"FAULTLINE_DEBUG_FILE_RETENTION",
+		"FAULTLINE_EVENT_RETENTION_DAYS",
+		"FAULTLINE_SPAN_RETENTION_DAYS",
 		"FAULTLINE_SPILL_ENABLED",
 		"SPILL_DIR",
 		"FAULTLINE_SPILL_SEGMENT_BYTES",
@@ -353,6 +484,9 @@ func clearEnvironment(t *testing.T) {
 		"FAULTLINE_SPILL_MAX_BYTES",
 		"FAULTLINE_PUBLIC_URL",
 		"FAULTLINE_NOTIFY_ALLOW_PRIVATE",
+		"FAULTLINE_NOTIFY_ALLOWED_NETWORKS",
+		"FAULTLINE_METRICS_ADDR",
+		"FAULTLINE_METRICS_TOKEN",
 		"FAULTLINE_OIDC_CLIENT_ID",
 		"FAULTLINE_OIDC_CLIENT_SECRET",
 		"FAULTLINE_OIDC_ISSUER",
@@ -360,6 +494,18 @@ func clearEnvironment(t *testing.T) {
 		"FAULTLINE_OIDC_ALLOWED_HD",
 		"FAULTLINE_OIDC_PROVIDER",
 		"FAULTLINE_OIDC_ALLOWED_ORGS",
+		"FAULTLINE_OIDC_SLUG",
+		"FAULTLINE_OIDC_NAME",
+		"FAULTLINE_OIDC_SCOPES",
+		"FAULTLINE_OIDC_USERINFO",
+		"FAULTLINE_OIDC_EMAIL_CLAIM",
+		"FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM",
+		"FAULTLINE_OIDC_NAME_CLAIM",
+		"FAULTLINE_OIDC_DOMAIN_CLAIM",
+		"FAULTLINE_OIDC_GROUPS_CLAIM",
+		"FAULTLINE_OIDC_ALLOWED_DOMAINS",
+		"FAULTLINE_OIDC_ALLOWED_GROUPS",
+		"FAULTLINE_OIDC_LINK_BY_EMAIL",
 	} {
 		t.Setenv(key, "")
 	}
@@ -420,6 +566,64 @@ func TestLoadDebugFileRetentionFromEnv(t *testing.T) {
 				t.Fatalf("DebugFileRetention = %d, want %d", got.Database.DebugFileRetention, testCase.want)
 			}
 		})
+	}
+}
+
+func TestLoadRetentionDefaults(t *testing.T) {
+	clearEnvironment(t)
+	t.Setenv("DATABASE_URL", "postgres://db/faultline")
+
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if want := (RetentionConfig{EventDays: 30, SpanDays: 7}); got.Retention != want {
+		t.Fatalf("Retention = %#v, want %#v", got.Retention, want)
+	}
+}
+
+func TestLoadRetentionFromEnv(t *testing.T) {
+	for _, name := range []string{"FAULTLINE_EVENT_RETENTION_DAYS", "FAULTLINE_SPAN_RETENTION_DAYS"} {
+		cases := map[string]struct {
+			value   string
+			want    int
+			wantErr bool
+		}{
+			"explicit":       {"14", 14, false},
+			"one day":        {"1", 1, false},
+			"ten years":      {"3650", 3650, false},
+			"zero":           {"0", 0, true},
+			"negative":       {"-3", 0, true},
+			"over ten years": {"3651", 0, true},
+			"not a number":   {"week", 0, true},
+		}
+		for caseName, testCase := range cases {
+			t.Run(name+"/"+caseName, func(t *testing.T) {
+				clearEnvironment(t)
+				t.Setenv("DATABASE_URL", "postgres://db/faultline")
+				t.Setenv(name, testCase.value)
+
+				got, err := Load()
+
+				if (err != nil) != testCase.wantErr {
+					t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+				}
+				if err != nil {
+					if !strings.Contains(err.Error(), name) {
+						t.Fatalf("error %q does not name %s", err, name)
+					}
+					return
+				}
+				days := got.Retention.EventDays
+				if name == "FAULTLINE_SPAN_RETENTION_DAYS" {
+					days = got.Retention.SpanDays
+				}
+				if days != testCase.want {
+					t.Fatalf("%s = %d, want %d", name, days, testCase.want)
+				}
+			})
+		}
 	}
 }
 
@@ -510,8 +714,148 @@ func TestLoadNotifyAllowPrivate(t *testing.T) {
 			if (err != nil) != testCase.wantErr {
 				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
 			}
-			if err == nil && got.NotifyAllowPrivate != testCase.want {
-				t.Fatalf("NotifyAllowPrivate = %v, want %v", got.NotifyAllowPrivate, testCase.want)
+			if err == nil && got.NotifyNetwork.AllowPrivate != testCase.want {
+				t.Fatalf("NotifyNetwork.AllowPrivate = %v, want %v", got.NotifyNetwork.AllowPrivate, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadNotifyAllowedNetworks(t *testing.T) {
+	cases := map[string]struct {
+		value   string
+		want    []string
+		wantErr bool
+	}{
+		"none by default":           {"", nil, false},
+		"comma separated":           {"10.20.0.0/16, 127.0.0.1", []string{"10.20.0.0/16", "127.0.0.1/32"}, false},
+		"host bits set are refused": {"10.20.0.1/16", nil, true},
+		"a hostname is refused":     {"internal.example.com", nil, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_NOTIFY_ALLOWED_NETWORKS", testCase.value)
+
+			got, err := Load()
+
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			networks := make([]string, 0, len(got.NotifyNetwork.Networks))
+			for _, network := range got.NotifyNetwork.Networks {
+				networks = append(networks, network.String())
+			}
+			if !slices.Equal(networks, testCase.want) && (len(networks) != 0 || testCase.want != nil) {
+				t.Fatalf("NotifyNetwork.Networks = %v, want %v", networks, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadMetrics(t *testing.T) {
+	cases := map[string]struct {
+		address string
+		token   string
+		want    MetricsConfig
+		wantErr bool
+	}{
+		"off by default":                     {"", "", MetricsConfig{}, false},
+		"own address without a token":        {"127.0.0.1:9090", "", MetricsConfig{Address: "127.0.0.1:9090"}, false},
+		"own address with a token":           {":9090", "0123456789abcdef", MetricsConfig{Address: ":9090", Token: "0123456789abcdef"}, false},
+		"a token without an address":         {"", "0123456789abcdef", MetricsConfig{}, true},
+		"the public address is refused":      {":8080", "", MetricsConfig{}, true},
+		"a token shorter than 16 is refused": {":9090", "short", MetricsConfig{}, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_METRICS_ADDR", testCase.address)
+			t.Setenv("FAULTLINE_METRICS_TOKEN", testCase.token)
+
+			got, err := Load()
+
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if err == nil && got.Metrics != testCase.want {
+				t.Fatalf("Metrics = %+v, want %+v", got.Metrics, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadTelegram(t *testing.T) {
+	const token = "123456789:AAEhBP0av28fsJz-2kqEs_a1b2c3d4e5f6g"
+	cases := map[string]struct {
+		token   string
+		proxy   string
+		want    TelegramConfig
+		wantErr bool
+	}{
+		"off by default":                   {"", "", TelegramConfig{}, false},
+		"a token":                          {token, "", TelegramConfig{BotToken: token}, false},
+		"a token through a socks5 proxy":   {token, "socks5://u:p@proxy.example:1080", TelegramConfig{BotToken: token, Proxy: "socks5://u:p@proxy.example:1080"}, false},
+		"a malformed token":                {"not-a-token", "", TelegramConfig{}, true},
+		"a proxy without a token":          {"", "socks5://proxy.example:1080", TelegramConfig{}, true},
+		"an mtproto proxy link is refused": {token, "tg://proxy?server=x", TelegramConfig{}, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_TELEGRAM_BOT_TOKEN", testCase.token)
+			t.Setenv("FAULTLINE_TELEGRAM_PROXY", testCase.proxy)
+
+			got, err := Load()
+
+			if (err != nil) != testCase.wantErr {
+				t.Fatalf("Load() error = %v, wantErr %v", err, testCase.wantErr)
+			}
+			if err == nil && got.Telegram != testCase.want {
+				t.Fatalf("Telegram = %+v, want %+v", got.Telegram, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadSpikeProtection(t *testing.T) {
+	cases := map[string]struct {
+		env     map[string]string
+		want    spike.Settings
+		wantErr string
+	}{
+		"defaults": {want: spike.Settings{Enabled: true, Multiplier: 10, FloorPerHour: 1000}},
+		"configured": {
+			env:  map[string]string{"FAULTLINE_SPIKE_PROTECTION_ENABLED": "false", "FAULTLINE_SPIKE_PROTECTION_MULTIPLIER": "5", "FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR": "200"},
+			want: spike.Settings{Enabled: false, Multiplier: 5, FloorPerHour: 200},
+		},
+		"multiplier too low": {env: map[string]string{"FAULTLINE_SPIKE_PROTECTION_MULTIPLIER": "1"}, wantErr: "FAULTLINE_SPIKE_PROTECTION_MULTIPLIER must be between 2 and 1000"},
+		"floor zero":         {env: map[string]string{"FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR": "0"}, wantErr: "FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between 1 and 10000000"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			for key, value := range tc.env {
+				t.Setenv(key, value)
+			}
+			got, err := Load()
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.SpikeProtection != tc.want {
+				t.Fatalf("spike protection = %+v, want %+v", got.SpikeProtection, tc.want)
 			}
 		})
 	}

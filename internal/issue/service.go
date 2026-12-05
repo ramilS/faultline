@@ -15,8 +15,13 @@ type Repository interface {
 	List(context.Context, ListFilters) (Page, error)
 	Detail(context.Context, access.Scope, int64) (Detail, error)
 	UpdateStatus(context.Context, access.Scope, int64, Status) error
+	// Rename stores the issue's custom title; "" clears it.
+	Rename(ctx context.Context, scope access.Scope, id int64, title string) error
 	Ignore(context.Context, access.Scope, int64, IgnoreCondition) error
-	Assign(context.Context, access.Scope, int64, *int64) error
+	// Assign sets or clears the assignee. When it hands the issue to a new
+	// user other than actorID, the user is owed a personal Telegram message
+	// if they asked for one, queued in the same transaction.
+	Assign(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error
 	// CanBeAssigned reports whether userID may be assigned issueID: the
 	// account exists, is not deactivated, and reaches the issue's project.
 	// The foreign key on issues.assignee_id already proves existence;
@@ -28,6 +33,13 @@ type Repository interface {
 	Stats(context.Context, access.Scope, int64, Period) ([]Bucket, error)
 	Timeline(context.Context, access.Scope, uuid.UUID) ([]Span, error)
 	MergeIssue(context.Context, access.Scope, int64, int64) (Detail, error)
+	// DeleteIssues deletes the live issues among ids that scope reaches, with
+	// the issues merged into them, and queues their events for purging. It
+	// returns how many of ids it deleted.
+	DeleteIssues(ctx context.Context, scope access.Scope, ids []int64) (int, error)
+	// DeleteMatching deletes up to limit live issues matching filters, as
+	// DeleteIssues does. Its Cursor, Sort and Limit are ignored.
+	DeleteMatching(ctx context.Context, filters ListFilters, limit int) (DeleteResult, error)
 	TagKeys(context.Context, access.Scope, string) ([]TagKey, error)
 	TagValues(context.Context, access.Scope, string, string, string, int) ([]TagValue, error)
 	IssueUsers(context.Context, access.Scope, int64, int) (UserFacet, error)
@@ -185,7 +197,7 @@ func (s *Service) Ignore(ctx context.Context, scope access.Scope, id int64, cond
 // Deactivation and access changes are never retroactive, so past assignments
 // made while a user qualified stay exactly as they were — this guards the
 // write, not the history.
-func (s *Service) SetAssignee(ctx context.Context, scope access.Scope, id int64, assigneeID *int64) error {
+func (s *Service) SetAssignee(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error {
 	if assigneeID != nil {
 		if *assigneeID <= 0 {
 			return fmt.Errorf("invalid assignee id: %w", ErrInvalidAssignee)
@@ -198,7 +210,7 @@ func (s *Service) SetAssignee(ctx context.Context, scope access.Scope, id int64,
 			return fmt.Errorf("assignee %d is not assignable: %w", *assigneeID, ErrInvalidAssignee)
 		}
 	}
-	if err := s.repository.Assign(ctx, scope, id, assigneeID); err != nil {
+	if err := s.repository.Assign(ctx, scope, id, assigneeID, actorID); err != nil {
 		return fmt.Errorf("set issue assignee: %w", err)
 	}
 	return nil

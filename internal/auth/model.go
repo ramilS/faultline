@@ -48,6 +48,8 @@ type User struct {
 	Role          Role
 	DeactivatedAt *time.Time
 	CreatedAt     time.Time
+	// MFAEnabled is loaded by UserRepository.List alone, the owner's roster.
+	MFAEnabled bool
 }
 
 // IsActive reports whether the account has not been deactivated.
@@ -134,7 +136,8 @@ type UserRepository interface {
 	// when the row's column is NULL. This is the self-service
 	// password-change lookup.
 	FindByID(context.Context, int64) (User, error)
-	// List returns every user, ordered by email, without password hashes.
+	// List returns every user, ordered by email, without password hashes
+	// and with User.MFAEnabled loaded.
 	List(context.Context) ([]User, error)
 	// ListActive returns users with deactivated_at IS NULL, ordered by
 	// email, without password hashes.
@@ -155,13 +158,6 @@ type UserRepository interface {
 	Update(context.Context, int64, UserChanges) (User, error)
 	UpdatePasswordHash(context.Context, int64, string) error
 }
-
-// Identity providers faultline speaks to. The name is stored in
-// user_identities.provider, so a subject is unique per provider.
-const (
-	ProviderGoogle  = "google"
-	ProviderZitadel = "zitadel"
-)
 
 // NewIdentityUser is an account created from an external identity. It carries
 // no password: CreateWithIdentity writes SQL NULL, and Login refuses an

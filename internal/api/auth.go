@@ -16,13 +16,16 @@ import (
 )
 
 const (
-	SessionCookieName = "faultline_session"
-	loginBodyLimit    = 16 << 10
+	SessionCookieName      = "faultline_session"
+	MFAChallengeCookieName = "faultline_mfa"
+	mfaChallengeCookiePath = "/api/v1/auth/login"
+	loginBodyLimit         = 16 << 10
 )
 
 // AuthService is the authentication behavior required by the HTTP layer.
 type AuthService interface {
-	Login(context.Context, string, string, auth.SessionClient) (auth.User, string, error)
+	Login(context.Context, string, string, auth.SessionClient) (auth.LoginOutcome, error)
+	CompleteMFALogin(ctx context.Context, challengeToken, code string, client auth.SessionClient) (auth.User, string, error)
 	Authenticate(context.Context, string) (auth.Session, auth.User, error)
 	Logout(context.Context, string) error
 }
@@ -32,6 +35,8 @@ type AuthService interface {
 type ScopeResolver interface {
 	ScopeFor(context.Context, auth.User) (access.Scope, error)
 }
+
+const productName = "Faultline"
 
 type Options struct {
 	CookieSecure bool
@@ -70,6 +75,14 @@ type authResponse struct {
 	User userResponse `json:"user"`
 }
 
+type mfaRequiredResponse struct {
+	MFARequired bool `json:"mfa_required"`
+}
+
+type loginMFARequest struct {
+	Code string `json:"code"`
+}
+
 type errorResponse struct {
 	Error string `json:"error"`
 }
@@ -98,7 +111,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	user, token, err := h.service.Login(r.Context(), input.Email, input.Password, auth.SessionClient{UserAgent: r.UserAgent()})
+	outcome, err := h.service.Login(r.Context(), input.Email, input.Password, auth.SessionClient{UserAgent: r.UserAgent()})
 	if errors.Is(err, auth.ErrAuthenticationBusy) {
 		w.Header().Set("Retry-After", "1")
 		writeError(w, http.StatusTooManyRequests, "authentication temporarily unavailable")
@@ -113,8 +126,71 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
+	if outcome.ChallengeToken != "" {
+		h.setMFAChallengeCookie(w, outcome.ChallengeToken, sessionCookieMaxAge(auth.MFAChallengeLifetime))
+		writeJSON(w, http.StatusOK, mfaRequiredResponse{MFARequired: true})
+		return
+	}
+	setSessionCookie(w, outcome.SessionToken, sessionCookieMaxAge(auth.SessionLifetime), h.cookieSecure)
+	writeUser(w, outcome.User)
+}
+
+func (h *AuthHandler) LoginMFA(w http.ResponseWriter, r *http.Request) {
+	setAuthCacheControl(w)
+	if !SameOrigin(r) {
+		writeError(w, http.StatusForbidden, "origin not allowed")
+		return
+	}
+	if !declaredJSONBody(r) {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	var input loginMFARequest
+	if err := decodeSingleJSON(w, r, loginBodyLimit, &input); err != nil || input.Code == "" {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	cookie, err := r.Cookie(MFAChallengeCookieName)
+	if err != nil || cookie.Value == "" {
+		writeError(w, http.StatusGone, "sign-in expired")
+		return
+	}
+
+	user, token, err := h.service.CompleteMFALogin(r.Context(), cookie.Value, input.Code, auth.SessionClient{UserAgent: r.UserAgent()})
+	if throttled, ok := errors.AsType[*auth.MFAThrottledError](err); ok {
+		writeRetryAfter(w, throttled.RetryAfter)
+		writeError(w, http.StatusTooManyRequests, "too many attempts")
+		return
+	}
+	switch {
+	case errors.Is(err, auth.ErrInvalidMFACode):
+		writeError(w, http.StatusUnauthorized, "invalid code")
+		return
+	case errors.Is(err, auth.ErrMFAChallengeExpired):
+		h.setMFAChallengeCookie(w, "", -1)
+		writeError(w, http.StatusGone, "sign-in expired")
+		return
+	case err != nil:
+		h.reportError(fmt.Errorf("login second factor: %w", err))
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	h.setMFAChallengeCookie(w, "", -1)
 	setSessionCookie(w, token, sessionCookieMaxAge(auth.SessionLifetime), h.cookieSecure)
 	writeUser(w, user)
+}
+
+func (h *AuthHandler) setMFAChallengeCookie(w http.ResponseWriter, value string, maxAge int) {
+	//nolint:gosec // G124: Secure follows FAULTLINE_COOKIE_SECURE, as for the session cookie.
+	http.SetCookie(w, &http.Cookie{
+		Name:     MFAChallengeCookieName,
+		Value:    value,
+		Path:     mfaChallengeCookiePath,
+		MaxAge:   maxAge,
+		Secure:   h.cookieSecure,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
 }
 
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {

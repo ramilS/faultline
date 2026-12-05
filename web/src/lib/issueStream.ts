@@ -63,3 +63,24 @@ function withoutDuplicates(
   const seen = new Set(base.map((issue) => issue.id));
   return [...base, ...incoming.filter((issue) => !seen.has(issue.id))];
 }
+
+export interface StreamRefresh {
+  readonly stream: IssueStream;
+  /** Issues on the fresh first page that the accumulation has not loaded. */
+  readonly newIds: readonly number[];
+}
+
+/**
+ * Folds a re-fetched first page into the accumulation without reordering it:
+ * loaded rows take their fresh counts and state in place, and issues the
+ * accumulation lacks are only reported, so nothing moves under the cursor.
+ * Rows that dropped out of the first page stay as they are.
+ */
+export function refreshStream(stream: IssueStream, firstPage: readonly ListedIssue[]): StreamRefresh {
+  const fresh = new Map(firstPage.map((issue) => [issue.id, issue]));
+  const loaded = new Set(stream.issues.map((issue) => issue.id));
+  return {
+    stream: { ...stream, issues: stream.issues.map((issue) => fresh.get(issue.id) ?? issue) },
+    newIds: firstPage.filter((issue) => !loaded.has(issue.id)).map((issue) => issue.id)
+  };
+}

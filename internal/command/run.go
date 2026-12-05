@@ -20,10 +20,13 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/durable"
+	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/metrics"
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/oauth"
@@ -34,9 +37,12 @@ import (
 	migrate "github.com/ramilS/faultline/internal/platform/migrate"
 	"github.com/ramilS/faultline/internal/proguard"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/faultline/internal/spike"
 	"github.com/ramilS/faultline/internal/spill"
+	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
 )
 
 // persistenceShutdownTimeout bounds the final pipeline drain during shutdown.
@@ -65,6 +71,12 @@ func (r reportingResolver) Resolve(ctx context.Context, input sourcemap.EventInp
 	return exception, nil
 }
 
+const inboundFilterDropFlushInterval = 10 * time.Second
+
+// spikeFlushInterval bounds how stale one instance's view of the other
+// instances' events is.
+const spikeFlushInterval = 10 * time.Second
+
 // feederDrainGrace bounds how long shutdown waits for the feeder to exit on
 // its own (DB healthy) before cancelling durable retries to unwedge it.
 const feederDrainGrace = 2 * time.Second
@@ -90,6 +102,7 @@ type commandDependencies struct {
 	openDatabase      func(context.Context, config.DatabaseConfig, func(error)) (*runtimeDatabase, error)
 	serveHTTP         func(context.Context, string, http.Handler) error
 	runMigration      func(string, migrate.Action, io.Writer) error
+	applyRetention    func(context.Context, config.Config, io.Writer) error
 	newUserCreator    func(auth.UserRepository, auth.SessionRepository) userCreator
 	newUserAdmin      func(auth.UserRepository, auth.SessionRepository) userAdmin
 	readPassword      passwordReader
@@ -102,6 +115,7 @@ func defaultDependencies(passwordFD int) commandDependencies {
 		openDatabase:      assembleDatabase,
 		serveHTTP:         httpserver.Run,
 		runMigration:      migrate.Run,
+		applyRetention:    applyRetention,
 		newUserCreator: func(users auth.UserRepository, sessions auth.SessionRepository) userCreator {
 			return auth.NewService(users, sessions, auth.ServiceOptions{})
 		},
@@ -138,6 +152,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			fmt.Fprintf(stderr, "faultline: %v\n", err)
 			return 1
 		}
+		if action != migrate.Up {
+			return 0
+		}
+		if err := dependencies.applyRetention(ctx, configuration, stdout); err != nil {
+			fmt.Fprintf(stderr, "faultline: retention: %v\n", err)
+			return 1
+		}
 		return 0
 	}
 
@@ -161,6 +182,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		return runUserDeactivate(ctx, userOptions, stdout, stderr, database, dependencies)
 	case "user-password":
 		return runUserPassword(ctx, userOptions, stdout, stderr, database, dependencies)
+	case "user-mfa-reset":
+		return runUserMFAReset(ctx, userOptions, stdout, stderr, database)
 	case "group-list":
 		return runGroupList(ctx, stdout, stderr, database)
 	case "group-create":
@@ -173,6 +196,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		return runGroupProjects(ctx, groupOptions, stdout, stderr, database)
 	}
 
+	warnRetentionDrift(ctx, database, configuration.Retention, stderr)
+
 	if limit, ok := memlimit.FromCgroup(os.Getenv("GOMEMLIMIT"), os.ReadFile); ok {
 		debug.SetMemoryLimit(limit)
 		fmt.Fprintf(stderr, "faultline: memory: soft limit %d MiB from the container's limit\n", limit>>20)
@@ -182,11 +207,38 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		fmt.Fprintf(stderr, "faultline: authentication: %v\n", err)
 	}
 
+	// One limiter instance for both sign-in paths: the SSO callback and the
+	// password login share the leaky bucket rather than each getting its own
+	// allowance per address.
+	loginLimiter := auth.NewLoginLimiter(nil)
+	reportAudit := func(event string) {
+		fmt.Fprintf(stderr, "faultline: audit: %s\n", event)
+	}
+
+	ssoDirectory, err := newSSODirectory(ctx, configuration.SSO, database.OIDCProviders, reportAudit)
+	if err != nil {
+		fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
+		return 1
+	}
+	membersUseSSOOnly, err := ssoRequiredForMembers(ctx, configuration.SSO, ssoDirectory)
+	if err != nil {
+		fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
+		return 1
+	}
 	authService := auth.NewService(database.Users, database.Sessions, auth.ServiceOptions{
-		Identities:  database.Identities,
-		ReportError: reportAuthError,
+		Identities:        database.Identities,
+		ReportError:       reportAuthError,
+		MFA:               database.MFA,
+		MFALimiter:        loginLimiter,
+		Invites:           database.Invites,
+		Audit:             reportAudit,
+		MembersUseSSOOnly: membersUseSSOOnly,
 	})
-	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{})
+	var mfaService api.MFAService
+	if database.MFA != nil {
+		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit, MembersUseSSOOnly: membersUseSSOOnly})
+	}
+	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{Invites: database.Invites, MembersUseSSOOnly: membersUseSSOOnly})
 	scopeResolver := access.NewResolver(database.Access)
 	projectService := project.NewService(database.Projects, database.Keys)
 	artifactService := artifactauth.NewService(database.ArtifactTokens, artifactauth.Options{})
@@ -210,8 +262,39 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		defer stopLabeller()
 		go database.IssueLabeller.Run(labellerCtx, symbolicationResolver)
 	}
+	if database.IssueEventPurges != nil {
+		purger := issue.NewEventPurger(database.IssueEventPurges, issue.EventPurgerOptions{
+			ReportError: func(err error) {
+				fmt.Fprintf(stderr, "faultline: issue deletion: %v\n", err)
+			},
+		})
+		purgerCtx, stopPurger := context.WithCancel(ctx)
+		defer stopPurger()
+		go purger.Run(purgerCtx)
+	}
 	reportIngestError := func(err error) {
 		fmt.Fprintf(stderr, "faultline: ingestion: %v\n", err)
+	}
+
+	var registry *metrics.Registry
+	var ingestObserver ingest.Observer
+	var observeDelivery func(notify.DeliveryOutcome)
+	if configuration.Metrics.Enabled() {
+		registry = metricsRegistry(database)
+		ingestObserver = registry
+		observeDelivery = registry.DeliveryObserved
+	}
+
+	// Started before the persistence pipeline so its deferred stop runs after
+	// the pipeline's: the feeder's drain at shutdown can still drop events.
+	recordDrop := startInboundFilterDropCounter(database.InboundFilterDrops, stderr)
+	if recordDrop.stop != nil {
+		defer recordDrop.stop()
+	}
+
+	spikeGuard := startSpikeGuard(database.Spikes, configuration.SpikeProtection, stderr)
+	if spikeGuard.stop != nil {
+		defer spikeGuard.stop()
 	}
 
 	var persistence *pipeline.Pipeline
@@ -231,20 +314,25 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			fmt.Fprintf(stderr, "faultline: spill: %v\n", err)
 			return 1
 		}
+		if registry != nil {
+			registry.Register(metrics.SpillCollector(store.Stats))
+		}
 
 		persistence = pipeline.NewWithOptions(database.EventSink, pipeline.Options{Now: time.Now, ReportError: reportPersistenceError, Durable: true})
 		persistence.Start()
 
 		feeder := durable.New(durable.Config{
-			Store:         store,
-			Dedup:         dedup,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Flush:         persistence.Flush,
-			ReportError:   reportPersistenceError,
-			Rules:         database.GroupingRuleCache.Get,
-			Settings:      database.settingsLookup(),
-			Symbols:       nativeResolver.FunctionNames,
+			Store:            store,
+			Dedup:            dedup,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Flush:            persistence.Flush,
+			ReportError:      reportPersistenceError,
+			Rules:            database.GroupingRuleCache.Get,
+			Settings:         database.settingsLookup(),
+			Symbols:          nativeResolver.FunctionNames,
+			Drops:            recordDrop.record,
 		})
 		feederCtx, stopFeeder := context.WithCancel(context.Background())
 		feederDone := make(chan struct{})
@@ -284,14 +372,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		// ip-identity gate and data scrubbing in durable mode, once envelopes are replayed out of
 		// the spill log.
 		envelopeHandler = ingest.NewHandlerWithOptions(ingest.HandlerOptions{
-			Store:         database.IngestKeys,
-			Now:           time.Now,
-			ReportError:   reportIngestError,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Dedup:         dedup,
-			Spiller:       storeSpiller{store},
-			Durable:       true,
+			Store:            database.IngestKeys,
+			Now:              time.Now,
+			ReportError:      reportIngestError,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Dedup:            dedup,
+			Spiller:          storeSpiller{store},
+			Durable:          true,
+			Spikes:           spikeGuard.guard,
+			Observer:         ingestObserver,
 		})
 	} else {
 		persistence = pipeline.New(database.EventSink, 0, time.Now, reportPersistenceError)
@@ -305,70 +396,75 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		}()
 
 		envelopeHandler = ingest.NewHandlerWithOptions(ingest.HandlerOptions{
-			Store:         database.IngestKeys,
-			Now:           time.Now,
-			ReportError:   reportIngestError,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Rules:         database.GroupingRuleCache.Get,
-			Settings:      database.settingsLookup(),
-			Symbols:       nativeResolver.FunctionNames,
+			Store:            database.IngestKeys,
+			Now:              time.Now,
+			ReportError:      reportIngestError,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Rules:            database.GroupingRuleCache.Get,
+			Settings:         database.settingsLookup(),
+			Symbols:          nativeResolver.FunctionNames,
+			Spikes:           spikeGuard.guard,
+			Observer:         ingestObserver,
+			Drops:            recordDrop.record,
 		})
 	}
 
-	// One limiter instance for both sign-in paths: the SSO callback and the
-	// password login share the leaky bucket rather than each getting its own
-	// allowance per address.
-	loginLimiter := auth.NewLoginLimiter(nil)
-
-	var ssoHandler *api.SSOHandler
-	if configuration.SSO.Enabled() {
-		provider, err := auth.NewOIDCProvider(ctx, auth.OIDCOptions{
-			Provider:     configuration.SSO.Provider,
-			Issuer:       configuration.SSO.Issuer,
-			ClientID:     configuration.SSO.ClientID,
-			ClientSecret: configuration.SSO.ClientSecret,
-			RedirectURL:  configuration.SSO.RedirectURL,
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
-			return 1
-		}
-		ssoHandler = api.NewSSOHandler(provider, authService, loginLimiter, ssoPolicy(configuration.SSO), api.Options{
-			CookieSecure: configuration.CookieSecure,
-			ReportError:  reportAuthError,
-		})
+	ssoProviders := api.DirectoryProviders(ssoDirectory)
+	ssoHandler := api.NewSSOHandler(ssoProviders, authService, loginLimiter, api.Options{
+		CookieSecure: configuration.CookieSecure,
+		ReportError:  reportAuthError,
+	})
+	var ssoAdministration api.SSOProviderAdministration
+	if database.OIDCProviders != nil {
+		ssoAdministration = ssoDirectory
 	}
 
 	scrubService := scrub.NewService(database.Scrubbing)
+	var inboundFilterService api.InboundFilterService
+	if database.InboundFilters != nil {
+		inboundFilterService = inboundfilter.NewService(database.InboundFilters)
+	}
+	var spikeProtectionService api.SpikeProtectionService
+	if database.Spikes != nil {
+		spikeProtectionService = spike.NewService(database.Spikes, configuration.SpikeProtection, time.Now)
+	}
 
-	notificationSender := notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: configuration.NotifyAllowPrivate})
+	telegram, err := startTelegram(ctx, configuration, database, database.Users, scopeResolver, issueService, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "faultline: telegram: %v\n", err)
+		return 1
+	}
+	defer telegram.stop()
+
+	notificationSender := notify.NewSender(notify.SenderOptions{Network: configuration.NotifyNetwork, Buttons: telegram.signer})
 	var notificationService api.NotificationService
 	if database.NotificationChannels != nil {
 		notificationService = notify.NewService(database.NotificationChannels, notificationSender, notify.ServiceOptions{
-			PublicURL:            configuration.PublicURL,
-			AllowPrivateNetworks: configuration.NotifyAllowPrivate,
+			PublicURL: configuration.PublicURL,
+			Network:   configuration.NotifyNetwork,
 		})
 	}
 	if database.NotificationQueue != nil {
-		worker := notify.NewWorker(database.NotificationQueue, notificationSender, notify.WorkerOptions{
+		defer startWorker(notify.NewWorker(database.NotificationQueue, notificationSender, notify.WorkerOptions{
 			PublicURL: configuration.PublicURL,
 			ReportError: func(err error) {
 				fmt.Fprintf(stderr, "faultline: notifications: %v\n", err)
 			},
-		})
-		workerCtx, stopWorker := context.WithCancel(context.Background())
-		workerDone := make(chan struct{})
-		go func() {
-			defer close(workerDone)
-			worker.Run(workerCtx)
-		}()
-		// A send cut off here is retried by whichever instance claims it once
-		// its lease expires, so shutdown does not wait for in-flight sends.
-		defer func() {
-			stopWorker()
-			<-workerDone
-		}()
+			ObserveDelivery: observeDelivery,
+			Log:             database.NotificationChannels,
+		}))()
+	}
+	if database.TelegramDirectQueue != nil {
+		reportTelegram := func(err error) {
+			fmt.Fprintf(stderr, "faultline: telegram: %v\n", err)
+		}
+		queue := reportingQueue{Queue: database.TelegramDirectQueue(configuration.Telegram.BotToken, configuration.Telegram.Proxy), report: reportTelegram}
+		defer startWorker(notify.NewWorker(queue, notificationSender, notify.WorkerOptions{
+			PublicURL:   configuration.PublicURL,
+			ReportError: reportTelegram,
+		}))()
 	}
 
 	var oauthService api.OAuthService
@@ -384,11 +480,19 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		digestLinkService = digestlink.NewService(database.DigestLinks, digestlink.Options{})
 	}
 
+	var fixPromptService api.FixPromptService
+	if database.FixPrompts != nil {
+		fixPromptService = fixprompt.NewService(database.FixPrompts)
+	}
+
 	handler := app.New(app.Dependencies{
 		Database:                   database.Pool,
 		AuthService:                authService,
 		UserAdminService:           userAdminService,
+		InviteAdminService:         userAdminService,
+		InviteAcceptService:        authService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
+		MFAService:                 mfaService,
 		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),
 		OAuthService:               oauthService,
 		ProjectService:             projectService,
@@ -401,36 +505,87 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		Releases:                   database.Releases,
 		IssueService:               issueService,
 		DigestLinkService:          digestLinkService,
+		Feedback:                   database.Feedback,
 		PublicURL:                  configuration.PublicURL,
 		GroupingRuleService:        groupingRuleService,
 		DataScrubbingService:       scrubService,
 		GlobalDataScrubbingService: scrubService,
+		InboundFilterService:       inboundFilterService,
+		SpikeProtectionService:     spikeProtectionService,
+		SavedFilterService:         savedfilter.NewService(database.SavedFilters),
+		FixPromptService:           fixPromptService,
 		NotificationService:        notificationService,
+		TelegramLinkService:        telegram.linker,
 		GroupService:               groupService,
 		EnvelopeHandler:            http.HandlerFunc(envelopeHandler.ServeSentry),
+		StoreHandler:               http.HandlerFunc(envelopeHandler.ServeStore),
+		SecurityHandler:            http.HandlerFunc(envelopeHandler.ServeSecurity),
+		IngestOriginGate:           envelopeHandler.RefusesOrigin,
 		LoginLimiter:               loginLimiter,
 		ScopeResolver:              scopeResolver,
 		SSOHandler:                 ssoHandler,
+		SSOProviders:               ssoProviders,
+		SSOProviderAdministration:  ssoAdministration,
+		MembersUseSSOOnly:          membersUseSSOOnly,
 		CookieSecure:               configuration.CookieSecure,
 		ReportError:                reportAuthError,
 	})
-	if err := dependencies.serveHTTP(ctx, configuration.Address, handler); err != nil {
-		fmt.Fprintf(stderr, "faultline: server: %v\n", err)
-		return 1
+	var metricsHandler http.Handler
+	if registry != nil {
+		metricsHandler = registry.Handler(metrics.HandlerOptions{
+			Token: configuration.Metrics.Token,
+			ReportError: func(err error) {
+				fmt.Fprintf(stderr, "faultline: metrics: %v\n", err)
+			},
+		})
 	}
-	return 0
+	return serve(ctx, dependencies.serveHTTP, configuration, handler, metricsHandler, stderr)
+}
+
+func metricsRegistry(database *runtimeDatabase) *metrics.Registry {
+	registry := metrics.New()
+	if database.PoolStat != nil {
+		registry.Register(metrics.PoolCollector(database.PoolStat))
+	}
+	if database.NotificationBacklog != nil {
+		registry.Register(metrics.NotificationBacklogCollector(database.NotificationBacklog))
+	}
+	return registry
+}
+
+func serve(ctx context.Context, serveHTTP func(context.Context, string, http.Handler) error, configuration config.Config, handler, metricsHandler http.Handler, stderr io.Writer) int {
+	serveCtx, stopServing := context.WithCancel(ctx)
+	defer stopServing()
+
+	metricsDone := make(chan error, 1)
+	if metricsHandler == nil {
+		metricsDone <- nil
+	} else {
+		go func() {
+			err := serveHTTP(serveCtx, configuration.Metrics.Address, metricsHandler)
+			if err != nil {
+				stopServing()
+			}
+			metricsDone <- err
+		}()
+	}
+
+	exitCode := 0
+	if err := serveHTTP(serveCtx, configuration.Address, handler); err != nil {
+		fmt.Fprintf(stderr, "faultline: server: %v\n", err)
+		exitCode = 1
+	}
+	stopServing()
+	if err := <-metricsDone; err != nil {
+		fmt.Fprintf(stderr, "faultline: metrics server: %v\n", err)
+		exitCode = 1
+	}
+	return exitCode
 }
 
 // storeSpiller adapts *spill.Store to ingest.Spiller, keeping internal/spill
 // free of an ingest import.
 type storeSpiller struct{ store *spill.Store }
-
-func ssoPolicy(sso config.SSOConfig) auth.IdentityPolicy {
-	if sso.Provider == config.SSOProviderZitadel {
-		return auth.AllowedOrganizations(sso.AllowedOrganizations)
-	}
-	return auth.AllowedDomains(sso.AllowedDomains)
-}
 
 func (s storeSpiller) Append(projectID int64, receivedAt time.Time, envelope []byte) error {
 	return s.store.Append(spill.Record{ProjectID: projectID, ReceivedAt: receivedAt, Payload: envelope})
@@ -466,9 +621,74 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "       faultline user list")
 	fmt.Fprintln(output, "       faultline user deactivate --email <email>")
 	fmt.Fprintln(output, "       faultline user password --email <email>")
+	fmt.Fprintln(output, "       faultline user mfa-reset --email <email>")
 	fmt.Fprintln(output, "       faultline group create --name <name>")
 	fmt.Fprintln(output, "       faultline group list")
 	fmt.Fprintln(output, "       faultline group delete --name <name>")
 	fmt.Fprintln(output, "       faultline group members --name <name> (--add|--remove) <email>")
 	fmt.Fprintln(output, "       faultline group projects --name <name> (--add|--remove) <project slug>")
+}
+
+// startWorker runs worker in the background and returns its stop. A send
+// cut off by the stop is retried by whichever instance claims it once its
+// lease expires, so stopping does not wait for in-flight sends.
+func startWorker(worker *notify.Worker) func() {
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		worker.Run(ctx)
+	}()
+	return func() {
+		stop()
+		<-done
+	}
+}
+
+type runningSpikeGuard struct {
+	guard *spike.Guard
+	stop  func()
+}
+
+func startSpikeGuard(store *storagepostgres.SpikeStore, defaults spike.Settings, stderr io.Writer) runningSpikeGuard {
+	if store == nil {
+		return runningSpikeGuard{}
+	}
+	guard := spike.NewGuard(defaults, time.Now)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		guard.Run(ctx, store, spikeFlushInterval, persistenceShutdownTimeout, func(err error) {
+			fmt.Fprintf(stderr, "faultline: spike protection: %v\n", err)
+		})
+	}()
+	return runningSpikeGuard{guard: guard, stop: func() {
+		cancel()
+		<-done
+	}}
+}
+
+type inboundFilterDropCounter struct {
+	record ingest.DropRecorder
+	stop   func()
+}
+
+func startInboundFilterDropCounter(store inboundfilter.DropStore, stderr io.Writer) inboundFilterDropCounter {
+	if store == nil {
+		return inboundFilterDropCounter{}
+	}
+	counter := inboundfilter.NewDropCounter(time.Now)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		counter.Run(ctx, store, inboundFilterDropFlushInterval, persistenceShutdownTimeout, func(err error) {
+			fmt.Fprintf(stderr, "faultline: inbound filters: %v\n", err)
+		})
+	}()
+	return inboundFilterDropCounter{record: counter.Record, stop: func() {
+		cancel()
+		<-done
+	}}
 }

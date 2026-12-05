@@ -1,27 +1,27 @@
+import { Bot } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { fetchAuthProviders } from "@/api";
-
 import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { accountTabFrom } from "@/features/account/accountTabs";
 import { ApiTokensSection } from "@/features/account/ApiTokensSection";
 import { ConnectAssistant } from "@/features/account/ConnectAssistant";
 import { ConnectedAppsSection } from "@/features/account/ConnectedAppsSection";
-import { ChangePasswordForm } from "@/features/account/ChangePasswordForm";
 import { SessionsSection } from "@/features/account/SessionsSection";
+import { SettingRow, SettingsCard } from "@/features/account/SettingsCard";
+import { SignInSection } from "@/features/account/SignInSection";
+import { TelegramSection } from "@/features/account/TelegramSection";
 import { useSession } from "@/features/auth/SessionProvider";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 
-const MEMBER_ROLE_EXPLANATION =
-  "Members can read and triage. Ingest keys, grouping rules and users are managed by an owner.";
-
-const ACCOUNT_TABS = ["profile", "sessions", "api"] as const;
-type AccountTab = (typeof ACCOUNT_TABS)[number];
-
-function isAccountTab(value: string | null): value is AccountTab {
-  return ACCOUNT_TABS.some((tab) => tab === value);
-}
+const ROLE_EXPLANATION = {
+  owner: "Owners manage projects, ingest keys, notifications and users.",
+  member: "Members can read and triage. Ingest keys, grouping rules and users are managed by an owner."
+} as const;
 
 function useMcpOAuthEnabled(): boolean {
   const [enabled, setEnabled] = useState(false);
@@ -37,17 +37,36 @@ function useMcpOAuthEnabled(): boolean {
   return enabled;
 }
 
+function ConnectAssistantDialog({ oauthEnabled }: { oauthEnabled: boolean }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm">
+          <Bot aria-hidden="true" />
+          Connect an AI assistant
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Connect an AI assistant</DialogTitle>
+          <DialogDescription>
+            Claude Code, Cursor and other MCP clients search and read issues as you, limited to your projects.
+          </DialogDescription>
+        </DialogHeader>
+        <ConnectAssistant oauthEnabled={oauthEnabled} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function AccountPage() {
   const { session } = useSession();
   useDocumentTitle("Account");
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTab = searchParams.get("tab");
-  const activeTab: AccountTab = isAccountTab(requestedTab) ? requestedTab : "profile";
+  const activeTab = accountTabFrom(searchParams.get("tab"));
   const oauthEnabled = useMcpOAuthEnabled();
 
   if (session.state !== "authenticated") {
-    // AccountPage only ever renders inside RequireSession, so this is
-    // unreachable in practice; it keeps the type honest without a cast.
     return null;
   }
 
@@ -59,92 +78,72 @@ export function AccountPage() {
 
   return (
     <>
-      <PageHeader
-        title="Account"
-        description={user.role === "member" ? MEMBER_ROLE_EXPLANATION : undefined}
-      />
+      <PageHeader title="Account" />
 
-      <Tabs value={activeTab} onValueChange={selectTab} className="max-w-2xl gap-6 p-4 sm:p-6">
+      <Tabs value={activeTab} onValueChange={selectTab} className="max-w-3xl gap-6 p-4 sm:p-6">
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="sessions">Sessions</TabsTrigger>
+          <TabsTrigger value="security">Security</TabsTrigger>
+          <TabsTrigger value="notifications">Notifications</TabsTrigger>
           <TabsTrigger value="api">API access</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="profile" className="space-y-8">
-          <section className="space-y-3" aria-labelledby="account-details-heading">
-            <h2 id="account-details-heading" className="text-sm font-medium">
-              Your details
-            </h2>
-            <dl className="max-w-sm space-y-2 text-sm">
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Name</dt>
-                <dd className="text-right">{user.name}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Email</dt>
-                <dd className="text-right font-mono break-all">{user.email}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Role</dt>
-                <dd className="text-right capitalize">{user.role}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className="space-y-3" aria-labelledby="change-password-heading">
-            <h2 id="change-password-heading" className="text-sm font-medium">
-              Change password
-            </h2>
-            <p className="text-muted-foreground text-sm">
-              Changing your password signs you out everywhere else. This session stays open.
-            </p>
-            <ChangePasswordForm />
-          </section>
+        <TabsContent value="profile" className="space-y-4">
+          <SettingsCard id="account-details" title="Your details">
+            <div className="divide-border divide-y">
+              <SettingRow title="Name" description={user.name} />
+              <SettingRow title="Email" description={<span className="font-mono break-all">{user.email}</span>} />
+              <SettingRow
+                title="Role"
+                status={<span className="text-muted-foreground font-normal capitalize">{user.role}</span>}
+                description={ROLE_EXPLANATION[user.role]}
+              />
+            </div>
+          </SettingsCard>
         </TabsContent>
 
-        <TabsContent value="sessions">
-          <section className="space-y-3" aria-labelledby="sessions-heading">
-            <h2 id="sessions-heading" className="text-sm font-medium">
-              Sessions
-            </h2>
-            <p className="text-muted-foreground text-sm">
-              Every browser signed in to your account. Signing one out ends it on its next request.
-            </p>
+        <TabsContent value="security" className="space-y-4">
+          <SettingsCard id="sign-in" title="Sign-in">
+            <SignInSection />
+          </SettingsCard>
+          <SettingsCard
+            id="sessions"
+            title="Sessions"
+            description="Every browser signed in to your account. Signing one out ends it on its next request."
+          >
             <SessionsSection />
-          </section>
+          </SettingsCard>
         </TabsContent>
 
-        <TabsContent value="api" className="space-y-8">
-          <section className="space-y-3" aria-labelledby="api-tokens-heading">
-            <h2 id="api-tokens-heading" className="text-sm font-medium">
-              API tokens
-            </h2>
-            <p className="text-muted-foreground text-sm">
-              Tokens let AI assistants and scripts read issues as you, through the MCP endpoint. They see exactly the
-              projects you see.
-            </p>
+        <TabsContent value="notifications" className="space-y-4">
+          <SettingsCard
+            id="telegram"
+            title="Telegram"
+            description="Link your Telegram account to act on alert buttons and get personal messages."
+          >
+            <TelegramSection />
+          </SettingsCard>
+        </TabsContent>
+
+        <TabsContent value="api" className="space-y-4">
+          <SettingsCard
+            id="api-tokens"
+            title="API tokens"
+            description="Tokens let AI assistants and scripts read issues as you through the MCP endpoint. They see exactly the projects you see."
+            action={<ConnectAssistantDialog oauthEnabled={oauthEnabled} />}
+          >
             <ApiTokensSection oauthEnabled={oauthEnabled} />
-          </section>
+          </SettingsCard>
 
           {oauthEnabled && (
-            <section className="space-y-3" aria-labelledby="connected-apps-heading">
-              <h2 id="connected-apps-heading" className="text-sm font-medium">
-                Connected apps
-              </h2>
-              <p className="text-muted-foreground text-sm">
-                Apps you approved in the browser. They read issues as you until you disconnect them.
-              </p>
+            <SettingsCard
+              id="connected-apps"
+              title="Connected apps"
+              description="Apps you approved in the browser. They read issues as you until you disconnect them."
+            >
               <ConnectedAppsSection />
-            </section>
+            </SettingsCard>
           )}
-
-          <section className="space-y-3" aria-labelledby="connect-assistant-heading">
-            <h2 id="connect-assistant-heading" className="text-sm font-medium">
-              Connect an AI assistant
-            </h2>
-            <ConnectAssistant oauthEnabled={oauthEnabled} />
-          </section>
         </TabsContent>
       </Tabs>
     </>

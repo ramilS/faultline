@@ -110,6 +110,44 @@ test("updateSourceLinks puts all three source-link fields at the escaped slug", 
   assert.equal(updated.source_stack_root, "/app/");
 });
 
+test("updateAllowedDomains puts the list under allowed_domains at the escaped slug", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      project: {
+        id: 2, slug: "api", name: "API", platform: "javascript", created_at: "2026-07-13T08:00:00Z",
+        source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: ["app.example.com"]
+      }
+    }),
+  );
+  const api = createApi(fetch);
+
+  const updated = await api.updateAllowedDomains("a/b", ["app.example.com"]);
+
+  assert.equal(calls[0].url, "/api/v1/projects/a%2Fb/allowed-domains");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { allowed_domains: ["app.example.com"] });
+  assert.deepEqual(updated.allowed_domains, ["app.example.com"]);
+});
+
+test("updateEventRateLimit puts the limit, or null, under event_rate_limit_per_minute", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      project: {
+        id: 2, slug: "api", name: "API", platform: "go", created_at: "2026-07-13T08:00:00Z", source_link_template: "",
+        source_stack_root: "", source_root: "", allowed_domains: [], event_rate_limit_per_minute: null
+      }
+    }),
+  );
+  const api = createApi(fetch);
+
+  const updated = await api.updateEventRateLimit("a/b", null);
+
+  assert.equal(calls[0].url, "/api/v1/projects/a%2Fb/rate-limit");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { event_rate_limit_per_minute: null });
+  assert.equal(updated.event_rate_limit_per_minute, null);
+});
+
 test("createKey returns raw key material only at the top level", async () => {
   const { fetch, calls } = recordingFetch(
     jsonResponse(201, {
@@ -359,6 +397,38 @@ test("listIssueUsers requests the users facet with no query string and returns t
   assert.equal(facet.saturated, false);
   assert.equal(facet.users[0].key, "email");
   assert.equal(facet.users[0].value, "a@example.com");
+});
+
+test("listIssueFeedback requests the issue's feedback and returns the page", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      feedback: [
+        {
+          id: "9ec79c33-ec99-42ab-8353-589fcb2e04dc",
+          event_id: null,
+          issue_id: 5,
+          received_at: "2026-11-30T10:15:02Z",
+          source: "user_report",
+          name: "John Me",
+          contact_email: null,
+          message: "It broke.",
+          url: null,
+          environment: null,
+          release: null,
+        },
+      ],
+      total: 1,
+    }),
+  );
+  const api = createApi(fetch);
+
+  const page = await api.listIssueFeedback(5);
+
+  assert.equal(calls[0].url, "/api/v1/issues/5/feedback");
+  assert.equal(calls[0].init.method ?? "GET", "GET");
+  assert.equal(page.total, 1);
+  assert.equal(page.feedback[0].message, "It broke.");
+  assert.equal(page.feedback[0].source, "user_report");
 });
 
 test("patchIssue sends a PATCH with the changed fields", async () => {
@@ -896,6 +966,31 @@ test("testNotificationChannel surfaces the destination's refusal from a 502", as
   assert.equal(calls[0].init.method, "POST");
 });
 
+test("a null slug addresses the instance-wide channels", async () => {
+  const created = recordingFetch(jsonResponse(201, { ...notificationChannelInput, id: 3 }));
+  const tested = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(created.fetch).createNotificationChannel(null, { ...notificationChannelInput, all_projects: false, projects: ["web", "api"] });
+  await createApi(tested.fetch).testNotificationChannel(null, 3);
+
+  assert.equal(created.calls[0].url, "/api/v1/notification-channels");
+  assert.deepEqual(JSON.parse(created.calls[0].init.body as string).projects, ["web", "api"]);
+  assert.equal(tested.calls[0].url, "/api/v1/notification-channels/3/test");
+});
+
+test("updateNotificationMuteRules puts the rules and returns them as stored", async () => {
+  const stored = [{ field: "exception_type", pattern: "^ChunkLoadError$" }];
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { rules: stored }));
+  const api = createApi(fetch);
+
+  const rules = await api.updateNotificationMuteRules("web", [{ field: "exception_type", pattern: " ^ChunkLoadError$ " }]);
+
+  assert.equal(calls[0].url, "/api/v1/projects/web/notification-mute-rules");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { rules: [{ field: "exception_type", pattern: " ^ChunkLoadError$ " }] });
+  assert.deepEqual(rules, stored);
+});
+
 test("getIssueDigest reads the selected event's digest as text", async () => {
   const { fetch, calls } = recordingFetch(
     new Response("# Issue 5 · web\n", { status: 200, headers: { "Content-Type": "text/markdown; charset=utf-8" } }),
@@ -1007,6 +1102,7 @@ test("createApiToken posts the name and returns the one-time raw token", async (
       id: 5,
       name: "cursor",
       token_prefix: "x",
+      scope: "read_write",
       created_at: "2026-12-03T10:00:00Z",
       last_used_at: null,
       expires_at: null,
@@ -1017,12 +1113,24 @@ test("createApiToken posts the name and returns the one-time raw token", async (
   const { fetch, calls } = recordingFetch(jsonResponse(201, created));
   const api = createApi(fetch);
 
-  const result = await api.createApiToken("cursor", 90);
+  const result = await api.createApiToken("cursor", 90, "read_write");
 
   assert.equal(calls[0].url, "/api/v1/auth/tokens");
   assert.equal(calls[0].init.method, "POST");
-  assert.deepEqual(JSON.parse(calls[0].init.body as string), { name: "cursor", expires_in_days: 90 });
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { name: "cursor", expires_in_days: 90, scope: "read_write" });
   assert.equal(result.raw_token, "fl_pat_secret");
+});
+
+test("decideOAuthRequest posts the approval and the write choice to the request's decision path", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { redirect: "https://claude.ai/cb?code=c" }));
+  const api = createApi(fetch);
+
+  const state = await api.decideOAuthRequest("r/1", true, true);
+
+  assert.equal(calls[0].url, "/api/v1/oauth/requests/r%2F1/decision");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { approve: true, write: true });
+  assert.equal(state.redirect, "https://claude.ai/cb?code=c");
 });
 
 test("revokeApiToken posts to the token's revoke path", async () => {
@@ -1033,4 +1141,191 @@ test("revokeApiToken posts to the token's revoke path", async () => {
 
   assert.equal(calls[0].url, "/api/v1/auth/tokens/9/revoke");
   assert.equal(calls[0].init.method, "POST");
+});
+
+test("deleteIssue sends DELETE for the one issue and expects no content", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(fetch).deleteIssue(5);
+
+  assert.equal(calls[0].url, "/api/v1/issues/5");
+  assert.equal(calls[0].init.method, "DELETE");
+});
+
+test("deleteIssues sends every id and returns the server's deleted count", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { deleted: 1 }));
+
+  const deleted = await createApi(fetch).deleteIssues([5, 9]);
+
+  assert.equal(calls[0].url, "/api/v1/issues?id=5&id=9");
+  assert.equal(calls[0].init.method, "DELETE");
+  assert.equal(deleted, 1);
+});
+
+test("deleteMatchingIssues sends the list filters without paging and returns has_more", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { deleted: 1000, has_more: true }));
+
+  const result = await createApi(fetch).deleteMatchingIssues("web app", {
+    statuses: ["unresolved"],
+    query: "Boom",
+    sort: "times_seen",
+    limit: 25,
+    cursor: "abc"
+  });
+
+  assert.equal(calls[0].url, "/api/v1/projects/web%20app/issues?status=unresolved&query=Boom");
+  assert.equal(calls[0].init.method, "DELETE");
+  assert.deepEqual(result, { deleted: 1000, has_more: true });
+});
+
+test("getInboundFilters GETs the project's inbound filters", async () => {
+  const filters = { presets: [], rules: [] };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, filters));
+  const api = createApi(fetch);
+
+  const result = await api.getInboundFilters("my app");
+
+  assert.equal(calls[0].url, "/api/v1/projects/my%20app/inbound-filters");
+  assert.equal(calls[0].init.method, "GET");
+  assert.deepEqual(result, filters);
+});
+
+test("updateInboundFilters PUTs presets and rules as JSON", async () => {
+  const input = {
+    presets: ["crawlers" as const],
+    rules: [{ kind: "message" as const, mode: "glob" as const, pattern: "*ResizeObserver*" }]
+  };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { presets: [], rules: [] }));
+  const api = createApi(fetch);
+
+  await api.updateInboundFilters("web", input);
+
+  assert.equal(calls[0].url, "/api/v1/projects/web/inbound-filters");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), {
+    presets: ["crawlers"],
+    rules: [{ kind: "message", mode: "glob", pattern: "*ResizeObserver*" }]
+  });
+});
+
+test("updateFixPrompt PUTs the template, and null to restore the default", async () => {
+  const settings = { template: "x", default_template: "x", custom: false, variables: [], max_template_length: 8000 };
+  const custom = recordingFetch(jsonResponse(200, settings));
+  const reset = recordingFetch(jsonResponse(200, settings));
+
+  await createApi(custom.fetch).updateFixPrompt("web", "Fix {{title}}");
+  await createApi(reset.fetch).updateFixPrompt("web", null);
+
+  assert.equal(custom.calls[0].url, "/api/v1/projects/web/fix-prompt");
+  assert.equal(custom.calls[0].init.method, "PUT");
+  assert.equal(custom.calls[0].init.body, '{"template":"Fix {{title}}"}');
+  assert.equal(reset.calls[0].init.body, '{"template":null}');
+});
+
+test("previewFixPrompt posts the draft template", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { prompt: "Fix boom", issue_id: 5 }));
+
+  const preview = await createApi(fetch).previewFixPrompt("web", "Fix {{title}}");
+
+  assert.equal(calls[0].url, "/api/v1/projects/web/fix-prompt/preview");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.body, '{"template":"Fix {{title}}"}');
+  assert.deepEqual(preview, { prompt: "Fix boom", issue_id: 5 });
+});
+
+test("getIssueFixPrompt reads the selected event's prompt as text", async () => {
+  const selected = recordingFetch(new Response("Fix boom", { status: 200 }));
+  const latest = recordingFetch(new Response("Fix boom", { status: 200 }));
+
+  const prompt = await createApi(selected.fetch).getIssueFixPrompt(5, "11111111-1111-4111-8111-111111111111");
+  await createApi(latest.fetch).getIssueFixPrompt(5, null);
+
+  assert.equal(selected.calls[0].url, "/api/v1/issues/5/fix-prompt?event=11111111-1111-4111-8111-111111111111");
+  assert.equal(latest.calls[0].url, "/api/v1/issues/5/fix-prompt");
+  assert.equal(prompt, "Fix boom");
+});
+
+test("login reports the two-factor step when the server asks for it", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { mfa_required: true }));
+
+  const result = await createApi(fetch).login({ email: "ann@example.com", password: "correct horse" });
+
+  assert.equal(calls[0].url, "/api/v1/auth/login");
+  assert.deepEqual(result, { kind: "mfa_required" });
+});
+
+test("login returns the user when no second step is needed", async () => {
+  const user = { id: 1, name: "Ann", email: "ann@example.com", role: "member" };
+  const { fetch } = recordingFetch(jsonResponse(200, { user }));
+
+  const result = await createApi(fetch).login({ email: "ann@example.com", password: "correct horse" });
+
+  assert.deepEqual(result, { kind: "authenticated", user });
+});
+
+test("completeMfaLogin posts the code to the second login step", async () => {
+  const user = { id: 1, name: "Ann", email: "ann@example.com", role: "member" };
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { user }));
+
+  const signedIn = await createApi(fetch).completeMfaLogin("123456");
+
+  assert.equal(calls[0].url, "/api/v1/auth/login/mfa");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { code: "123456" });
+  assert.deepEqual(signedIn, user);
+});
+
+test("enableMfa returns the recovery codes from the response", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { recovery_codes: ["aaaaa-bbbbb"] }));
+
+  const codes = await createApi(fetch).enableMfa("123456");
+
+  assert.equal(calls[0].url, "/api/v1/auth/mfa/enable");
+  assert.deepEqual(codes, ["aaaaa-bbbbb"]);
+});
+
+test("resetUserMfa deletes the user's factor", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(fetch).resetUserMfa(7);
+
+  assert.equal(calls[0].url, "/api/v1/users/7/mfa");
+  assert.equal(calls[0].init.method, "DELETE");
+});
+
+test("createInvite posts the invite and returns the one-time path", async () => {
+  const invite = {
+    id: 4,
+    email: "ann@example.com",
+    group_id: 2,
+    status: "pending",
+    created_at: "2026-12-05T12:00:00Z",
+    expires_at: "2026-12-12T12:00:00Z",
+    accepted_at: null,
+    revoked_at: null,
+  };
+  const { fetch, calls } = recordingFetch(jsonResponse(201, { invite, path: "/invite/abc" }));
+  const api = createApi(fetch);
+
+  const created = await api.createInvite({ email: "ann@example.com", group_id: 2, expires_in_days: 7 });
+
+  assert.equal(calls[0].url, "/api/v1/users/invites");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { email: "ann@example.com", group_id: 2, expires_in_days: 7 });
+  assert.equal(created.path, "/invite/abc");
+  assert.equal(created.invite.status, "pending");
+});
+
+test("revokeInvite posts to the invite's revoke route", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      invite: { id: 4, email: "a@example.com", group_id: null, status: "revoked", created_at: "", expires_at: "", accepted_at: null, revoked_at: "" },
+    }),
+  );
+  const api = createApi(fetch);
+
+  const revoked = await api.revokeInvite(4);
+
+  assert.equal(calls[0].url, "/api/v1/users/invites/4/revoke");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(revoked.status, "revoked");
 });

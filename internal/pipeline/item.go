@@ -15,8 +15,10 @@ type Item struct {
 	Culprit           string
 	// SymbolicatedCulprit is grouping.Result.SymbolicatedCulprit.
 	SymbolicatedCulprit string
-	Tags                map[string]string
-	Release             string
+	// FrameFilenames is storage.IssueDelta.FrameFilenames for this event.
+	FrameFilenames string
+	Tags           map[string]string
+	Release        string
 	// User is the event's identity contribution to its issue's distinct-user
 	// count, already reduced to one key/value pair by the ingest package. It
 	// is nil when the event carried no identity, or when the identity was an
@@ -34,8 +36,10 @@ type UserIdentity struct {
 	Value string
 }
 
-// spanWork is a batch of spans dispatched to a shard for a single project.
-type spanWork struct {
+// rowWork is an envelope's spans or user feedback dispatched to a shard for a
+// single project. Neither takes part in issue aggregation.
+type rowWork struct {
 	projectID int64
-	rows      []storage.SpanRow
+	spans     []storage.SpanRow
+	feedback  []storage.FeedbackRow
 }

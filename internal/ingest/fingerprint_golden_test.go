@@ -74,9 +74,9 @@ func TestFingerprintsOfEventsWithoutDebugFilesAreUnchanged(t *testing.T) {
 				t.Fatalf("map: %v", err)
 			}
 			var got string
-			DispatchEnvelope(t.Context(), Envelope{Events: []Event{event}}, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, nil, unnamedSymbols,
+			DispatchEnvelope(t.Context(), Envelope{Events: []Event{event}}, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, nil, unnamedSymbols, nil,
 				func(_ string, _ int64, item pipeline.Item) { got = item.Row.Fingerprint },
-				func(int64, []storage.SpanRow) {}, func(err error) { t.Errorf("reported %v", err) })
+				func(int64, []storage.SpanRow) {}, nil, func(err error) { t.Errorf("reported %v", err) })
 			if got != testCase.want {
 				t.Fatalf("fingerprint = %s, want %s", got, testCase.want)
 			}

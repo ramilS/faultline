@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/ramilS/faultline/internal/auth"
 )
 
 const (
@@ -48,13 +46,22 @@ func NewService(repository Repository, options Options) *Service {
 	return &Service{repository: repository, random: random, now: now}
 }
 
-func (s *Service) Create(ctx context.Context, userID int64, name string, lifetime *time.Duration) (Token, string, error) {
-	name = strings.TrimSpace(name)
+type NewToken struct {
+	Name     string
+	Lifetime *time.Duration
+	Scope    Scope
+}
+
+func (s *Service) Create(ctx context.Context, userID int64, input NewToken) (Token, string, error) {
+	name := strings.TrimSpace(input.Name)
 	if name == "" || utf8.RuneCountInString(name) > maximumNameLength {
 		return Token{}, "", fmt.Errorf("%w: must be 1-%d characters", ErrInvalidName, maximumNameLength)
 	}
+	if !input.Scope.Valid() {
+		return Token{}, "", fmt.Errorf("%w: must be %s or %s", ErrInvalidScope, ScopeRead, ScopeReadWrite)
+	}
 	var expiresAt *time.Time
-	if lifetime != nil {
+	if lifetime := input.Lifetime; lifetime != nil {
 		if *lifetime <= 0 || *lifetime > MaximumLifetime {
 			return Token{}, "", fmt.Errorf("%w: must be positive and at most %s", ErrInvalidLifetime, MaximumLifetime)
 		}
@@ -75,6 +82,7 @@ func (s *Service) Create(ctx context.Context, userID int64, name string, lifetim
 		Name:        name,
 		TokenPrefix: prefix,
 		TokenHash:   sha256.Sum256([]byte(raw)),
+		Scope:       input.Scope,
 		ExpiresAt:   expiresAt,
 	})
 	if err != nil {
@@ -106,29 +114,29 @@ func (s *Service) Revoke(ctx context.Context, userID, tokenID int64) error {
 	return nil
 }
 
-func (s *Service) Authenticate(ctx context.Context, raw string) (auth.User, error) {
+func (s *Service) Authenticate(ctx context.Context, raw string) (Access, error) {
 	prefix, ok := parseToken(raw)
 	if !ok {
-		return auth.User{}, ErrUnauthorized
+		return Access{}, ErrUnauthorized
 	}
 	token, user, err := s.repository.FindByPrefix(ctx, prefix)
 	if errors.Is(err, ErrNotFound) {
-		return auth.User{}, ErrUnauthorized
+		return Access{}, ErrUnauthorized
 	}
 	if err != nil {
-		return auth.User{}, fmt.Errorf("find api token: %w", err)
+		return Access{}, fmt.Errorf("find api token: %w", err)
 	}
 	providedHash := sha256.Sum256([]byte(raw))
 	if subtle.ConstantTimeCompare(providedHash[:], token.TokenHash[:]) != 1 || token.RevokedAt != nil || !user.IsActive() || token.expiredAt(s.now()) {
-		return auth.User{}, ErrUnauthorized
+		return Access{}, ErrUnauthorized
 	}
 	if err := s.repository.Touch(ctx, token.ID); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return auth.User{}, ErrUnauthorized
+			return Access{}, ErrUnauthorized
 		}
-		return auth.User{}, fmt.Errorf("touch api token: %w", err)
+		return Access{}, fmt.Errorf("touch api token: %w", err)
 	}
-	return user, nil
+	return Access{User: user, Scope: token.Scope}, nil
 }
 
 func parseToken(raw string) (string, bool) {

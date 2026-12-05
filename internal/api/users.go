@@ -70,8 +70,13 @@ type assignableUserResponse struct {
 	Email string `json:"email"`
 }
 
+type listedUserResponse struct {
+	managedUserResponse
+	MFAEnabled bool `json:"mfa_enabled"`
+}
+
 type usersResponse struct {
-	Users []managedUserResponse `json:"users"`
+	Users []listedUserResponse `json:"users"`
 }
 
 type assignableUsersResponse struct {
@@ -112,9 +117,9 @@ func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	items := make([]managedUserResponse, 0, len(users))
+	items := make([]listedUserResponse, 0, len(users))
 	for _, user := range users {
-		items = append(items, toManagedUserResponse(user))
+		items = append(items, listedUserResponse{managedUserResponse: toManagedUserResponse(user), MFAEnabled: user.MFAEnabled})
 	}
 	writeJSON(w, http.StatusOK, usersResponse{Users: items})
 }
@@ -356,6 +361,8 @@ func (h *UserHandler) applyUserError(w http.ResponseWriter, operation string, er
 		writeError(w, http.StatusBadRequest, "an owner cannot deactivate their own account")
 	case errors.Is(err, auth.ErrSelfRoleChange):
 		writeError(w, http.StatusBadRequest, "an owner cannot change their own role")
+	case errors.Is(err, auth.ErrPasswordSignInDisabled):
+		writeError(w, http.StatusForbidden, "members sign in with single sign-on")
 	case errors.Is(err, auth.ErrCurrentPasswordMismatch):
 		writeError(w, http.StatusForbidden, "current password is incorrect")
 	case errors.Is(err, auth.ErrNotFound):

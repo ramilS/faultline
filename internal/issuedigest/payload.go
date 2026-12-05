@@ -49,6 +49,7 @@ type payloadFields struct {
 	tags        []keyValue
 	contexts    []namedContext
 	breadcrumbs []breadcrumb
+	request     string
 }
 
 func readPayload(raw json.RawMessage) payloadFields {
@@ -56,6 +57,7 @@ func readPayload(raw json.RawMessage) payloadFields {
 		Tags        json.RawMessage `json:"tags"`
 		Contexts    json.RawMessage `json:"contexts"`
 		Breadcrumbs json.RawMessage `json:"breadcrumbs"`
+		Request     json.RawMessage `json:"request"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return payloadFields{}
@@ -64,7 +66,21 @@ func readPayload(raw json.RawMessage) payloadFields {
 		tags:        readTags(payload.Tags),
 		contexts:    readContexts(payload.Contexts),
 		breadcrumbs: readBreadcrumbs(payload.Breadcrumbs),
+		request:     readRequest(payload.Request),
 	}
+}
+
+func readRequest(raw json.RawMessage) string {
+	var request struct {
+		Method string `json:"method"`
+		URL    string `json:"url"`
+	}
+	if err := json.Unmarshal(raw, &request); err != nil {
+		return ""
+	}
+	location, _, _ := strings.Cut(request.URL, "?")
+	location, _, _ = strings.Cut(location, "#")
+	return strings.TrimSpace(strings.ToUpper(request.Method) + " " + location)
 }
 
 func readTags(raw json.RawMessage) []keyValue {

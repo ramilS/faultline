@@ -3,12 +3,14 @@ import {
   Bug,
   Boxes,
   FileKey,
+  Filter,
   KeyRound,
   LayoutGrid,
   ListFilter,
   Settings,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Users,
   UsersRound,
   type LucideIcon
@@ -44,7 +46,9 @@ export function administrationNavItems(role: UserRole): readonly NavItem[] {
   return [
     { to: "/settings/users", label: "Users", icon: Users },
     { to: "/settings/groups", label: "Groups", icon: UsersRound },
-    { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck }
+    { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck },
+    { to: "/settings/notifications", label: "Notifications", icon: BellRing },
+    { to: "/settings/sso", label: "Single sign-on", icon: KeyRound }
   ];
 }
 
@@ -60,8 +64,8 @@ export function projectNavItems(slug: string): readonly NavItem[] {
 }
 
 /**
- * The project settings screens. Notifications is owner-only on the server,
- * reads included, so a member gets no link to it.
+ * The project settings screens. Inbound filters and notifications are
+ * owner-only on the server, reads included, so a member gets no link to them.
  */
 export function projectSettingsNavItems(slug: string, role: UserRole): readonly NavItem[] {
   const items: NavItem[] = [
@@ -72,7 +76,9 @@ export function projectSettingsNavItems(slug: string, role: UserRole): readonly 
     { to: `/${slug}/settings/data-scrubbing`, label: "Data scrubbing", icon: ShieldCheck }
   ];
   if (role === "owner") {
+    items.push({ to: `/${slug}/settings/inbound-filters`, label: "Inbound filters", icon: Filter });
     items.push({ to: `/${slug}/settings/notifications`, label: "Notifications", icon: BellRing });
+    items.push({ to: `/${slug}/settings/fix-prompt`, label: "Fix with AI", icon: Sparkles });
   }
   items.push({ to: `/${slug}/settings/general`, label: "General", icon: Settings2 });
   return items;

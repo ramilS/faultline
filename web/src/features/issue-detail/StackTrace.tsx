@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 
 import type { SourceLinkSetting, SymbolicatedException, SymbolicatedFrame } from "@/api";
 import { EmptyState } from "@/components/EmptyState";
+import { LinkifiedText } from "@/components/LinkifiedText";
 import { cn } from "@/lib/utils";
 import { flattenCauses } from "@/stacktrace";
 
@@ -156,7 +157,11 @@ function ExceptionFrames({
     <section>
       {isCause && <p className="text-muted-foreground mb-0.5 text-xs">Caused by</p>}
       <h3 className="font-mono text-sm font-semibold break-words">{exception.type}</h3>
-      {exception.value !== "" && <p className="text-foreground/80 mt-0.5 text-sm break-words">{exception.value}</p>}
+      {exception.value !== "" && (
+        <p className="text-foreground/80 mt-0.5 text-sm break-words">
+          <LinkifiedText text={exception.value} />
+        </p>
+      )}
 
       {exception.frames.length === 0 ? (
         <EmptyState

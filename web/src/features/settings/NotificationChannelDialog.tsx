@@ -1,9 +1,9 @@
-import type { NotificationChannel } from "@/api";
+import type { NotificationChannel, NotificationScope } from "@/api";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NotificationChannelForm } from "@/features/settings/NotificationChannelForm";
 
 interface NotificationChannelDialogProps {
-  slug: string;
+  slug: NotificationScope;
   open: boolean;
   /** null creates a channel; a channel edits it. */
   channel: NotificationChannel | null;
@@ -22,7 +22,7 @@ export function NotificationChannelDialog({ slug, open, channel, onClose, onSave
       }}
     >
       {open && (
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{channel === null ? "New notification channel" : "Edit notification channel"}</DialogTitle>
             <DialogDescription>

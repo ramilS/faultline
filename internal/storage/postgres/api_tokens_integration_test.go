@@ -27,7 +27,7 @@ func TestAPITokenRepositoryKeepsTokensToTheirOwner(t *testing.T) {
 	alice, bob := createUser("alice@example.com"), createUser("bob@example.com")
 	service := apitoken.NewService(storagepostgres.NewAPITokenRepository(pool), apitoken.Options{})
 
-	token, raw, err := service.Create(ctx, alice.ID, "laptop", nil)
+	token, raw, err := service.Create(ctx, alice.ID, apitoken.NewToken{Name: "laptop", Scope: apitoken.ScopeRead})
 	if err != nil {
 		t.Fatalf("create token: %v", err)
 	}
@@ -38,9 +38,9 @@ func TestAPITokenRepositoryKeepsTokensToTheirOwner(t *testing.T) {
 	if listed, err := service.List(ctx, bob.ID); err != nil || len(listed) != 0 {
 		t.Fatalf("bob's tokens = %+v, %v; want none", listed, err)
 	}
-	user, err := service.Authenticate(ctx, raw)
-	if err != nil || user.ID != alice.ID {
-		t.Fatalf("authenticate after a foreign revoke = %+v, %v; want alice", user, err)
+	granted, err := service.Authenticate(ctx, raw)
+	if err != nil || granted.User.ID != alice.ID || granted.Scope != apitoken.ScopeRead {
+		t.Fatalf("authenticate after a foreign revoke = %+v, %v; want alice with read access", granted, err)
 	}
 	listed, err := service.List(ctx, alice.ID)
 	if err != nil || len(listed) != 1 || listed[0].LastUsedAt == nil {
@@ -55,12 +55,12 @@ func TestAPITokenRepositoryKeepsTokensToTheirOwner(t *testing.T) {
 	}
 
 	lifetime := 30 * 24 * time.Hour
-	second, secondRaw, err := service.Create(ctx, alice.ID, "ci", &lifetime)
-	if err != nil {
-		t.Fatalf("create second token: %v", err)
+	second, secondRaw, err := service.Create(ctx, alice.ID, apitoken.NewToken{Name: "ci", Lifetime: &lifetime, Scope: apitoken.ScopeReadWrite})
+	if err != nil || second.Scope != apitoken.ScopeReadWrite {
+		t.Fatalf("create second token = %+v, %v", second, err)
 	}
-	if _, err := service.Authenticate(ctx, secondRaw); err != nil {
-		t.Fatalf("authenticate an unexpired token: %v", err)
+	if granted, err := service.Authenticate(ctx, secondRaw); err != nil || granted.Scope != apitoken.ScopeReadWrite {
+		t.Fatalf("authenticate an unexpired read and write token = %+v, %v", granted, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE api_tokens SET expires_at = now() - interval '1 second' WHERE id = $1`, second.ID); err != nil {
 		t.Fatalf("expire token: %v", err)

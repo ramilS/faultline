@@ -17,6 +17,8 @@ import (
 	"github.com/ramilS/faultline/internal/artifactcatalog"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
+	"github.com/ramilS/faultline/internal/feedback"
+	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/ingest"
@@ -24,6 +26,7 @@ import (
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/proguard"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/sentrycli"
 	"github.com/ramilS/faultline/internal/sourcemap"
@@ -48,8 +51,11 @@ type authServiceStub struct {
 	authErr  error
 }
 
-func (*authServiceStub) Login(context.Context, string, string, auth.SessionClient) (auth.User, string, error) {
-	return auth.User{}, "", auth.ErrInvalidCredentials
+func (*authServiceStub) Login(context.Context, string, string, auth.SessionClient) (auth.LoginOutcome, error) {
+	return auth.LoginOutcome{}, auth.ErrInvalidCredentials
+}
+func (*authServiceStub) CompleteMFALogin(context.Context, string, string, auth.SessionClient) (auth.User, string, error) {
+	return auth.User{}, "", auth.ErrMFAChallengeExpired
 }
 func (s *authServiceStub) Authenticate(context.Context, string) (auth.Session, auth.User, error) {
 	return auth.Session{}, s.authUser, s.authErr
@@ -314,13 +320,18 @@ func (*stubIssueService) ListIssues(context.Context, issue.ListFilters) (issue.P
 func (*stubIssueService) IssueDetail(context.Context, access.Scope, int64) (issue.Detail, error) {
 	return issue.Detail{}, nil
 }
+func (*stubIssueService) Rename(context.Context, access.Scope, int64, string) error {
+	return nil
+}
 func (*stubIssueService) SetStatus(context.Context, access.Scope, int64, issue.Status) error {
 	return nil
 }
 func (*stubIssueService) Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error {
 	return nil
 }
-func (*stubIssueService) SetAssignee(context.Context, access.Scope, int64, *int64) error { return nil }
+func (*stubIssueService) SetAssignee(context.Context, access.Scope, int64, *int64, int64) error {
+	return nil
+}
 func (*stubIssueService) IssueEvents(context.Context, access.Scope, issue.EventQuery) (issue.EventPage, error) {
 	return issue.EventPage{}, nil
 }
@@ -338,6 +349,15 @@ func (*stubIssueService) Timeline(context.Context, access.Scope, uuid.UUID) ([]i
 }
 func (*stubIssueService) MergeIssue(context.Context, access.Scope, int64, int64) (issue.Detail, error) {
 	return issue.Detail{}, nil
+}
+func (*stubIssueService) DeleteIssue(context.Context, access.Scope, int64) error {
+	return nil
+}
+func (*stubIssueService) DeleteIssues(context.Context, access.Scope, []int64) (int, error) {
+	return 0, nil
+}
+func (*stubIssueService) DeleteMatching(context.Context, issue.ListFilters) (issue.DeleteResult, error) {
+	return issue.DeleteResult{}, nil
 }
 func (*stubIssueService) TagKeys(context.Context, access.Scope, string) ([]issue.TagKey, error) {
 	return nil, nil
@@ -375,7 +395,7 @@ func authDependencies(service api.AuthService) Dependencies {
 
 // testDependencies builds a fully-wired Dependencies: every optional service
 // (ArtifactService, GroupingRuleService, GroupService, UploadChunks,
-// EnvelopeHandler) is populated, so routeTable registers every route this
+// EnvelopeHandler, StoreHandler, SecurityHandler) is populated, so routeTable registers every route this
 // package can produce, including all four conditional blocks. Tests that
 // want to exercise the "absent" branches build a narrower Dependencies of
 // their own, as the routing tests already do.
@@ -389,14 +409,19 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.SourceMaps = &appSourceMapRepositoryStub{}
 	dependencies.IssueService = &stubIssueService{}
 	dependencies.DigestLinkService = appDigestLinkServiceStub{}
+	dependencies.Feedback = appFeedbackRepositoryStub{}
+	dependencies.FixPromptService = appFixPromptServiceStub{}
 	dependencies.GroupingRuleService = &appGroupingRuleServiceStub{}
 	dependencies.DataScrubbingService = &appDataScrubbingServiceStub{}
 	dependencies.GlobalDataScrubbingService = &appGlobalDataScrubbingServiceStub{}
 	dependencies.NotificationService = &appNotificationServiceStub{}
 	dependencies.GroupService = &appGroupServiceStub{}
+	dependencies.SavedFilterService = appSavedFilterServiceStub{}
 	dependencies.UploadChunks = stubChunkStore{}
 	dependencies.Releases = stubReleaseStore{}
 	dependencies.EnvelopeHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	dependencies.StoreHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	dependencies.SecurityHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	return dependencies
 }
 
@@ -428,6 +453,26 @@ func assertStatusBody(t *testing.T, recorder *httptest.ResponseRecorder, want st
 	}
 }
 
+type appFeedbackRepositoryStub struct{}
+
+func (appFeedbackRepositoryStub) IssueFeedback(context.Context, access.Scope, int64, int) (feedback.Page, error) {
+	return feedback.Page{}, nil
+}
+
+func (appFeedbackRepositoryStub) ProjectFeedback(context.Context, int64, int) (feedback.Page, error) {
+	return feedback.Page{}, nil
+}
+
+type appFixPromptServiceStub struct{}
+
+func (appFixPromptServiceStub) Get(context.Context, int64) (fixprompt.Setting, error) {
+	return fixprompt.Setting{Template: fixprompt.DefaultTemplate}, nil
+}
+
+func (appFixPromptServiceStub) Update(context.Context, int64, *string) (fixprompt.Setting, error) {
+	return fixprompt.Setting{Template: fixprompt.DefaultTemplate}, nil
+}
+
 type appDigestLinkServiceStub struct{}
 
 func (appDigestLinkServiceStub) Create(context.Context, access.Scope, int64, *int64, string) (string, time.Time, error) {
@@ -439,5 +484,19 @@ func (appDigestLinkServiceStub) Resolve(context.Context, string) (digestlink.Tar
 }
 
 func (appDigestLinkServiceStub) RevokeAll(context.Context, access.Scope, int64) error {
+	return nil
+}
+
+type appSavedFilterServiceStub struct{}
+
+func (appSavedFilterServiceStub) List(context.Context, access.Scope, int64, string) ([]savedfilter.Filter, error) {
+	return nil, nil
+}
+
+func (appSavedFilterServiceStub) Create(context.Context, access.Scope, int64, savedfilter.Input) (savedfilter.Filter, error) {
+	return savedfilter.Filter{}, nil
+}
+
+func (appSavedFilterServiceStub) Delete(context.Context, int64, int64) error {
 	return nil
 }

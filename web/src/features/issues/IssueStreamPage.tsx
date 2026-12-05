@@ -1,20 +1,26 @@
-import { Bug, SearchX } from "lucide-react";
-import { useMemo } from "react";
+import { ArrowUp, Bug, RefreshCw, SearchX } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { NotFoundPage } from "@/app/NotFoundPage";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/features/auth/SessionProvider";
 import { BulkActionBar } from "@/features/issues/BulkActionBar";
+import { DeleteIssuesDialog } from "@/features/issues/DeleteIssuesDialog";
 import { IssueFilterBar } from "@/features/issues/IssueFilterBar";
 import { IssueTable, IssueTableSkeleton } from "@/features/issues/IssueTable";
+import { SavedFiltersMenu } from "@/features/issues/SavedFiltersMenu";
+import { useAutoRefresh, useAutoRefreshPreference } from "@/features/issues/useAutoRefresh";
 import { useBulkTriage } from "@/features/issues/useBulkTriage";
 import { useIssueStream } from "@/features/issues/useIssueStream";
 import { useUrlFilters } from "@/features/issues/useUrlFilters";
 import { useProjects } from "@/features/projects/ProjectsProvider";
-import { hasFiltersToClear, isFilteredEmptyState, streamKey, windowColumnLabel } from "@/lib/issueFilters";
+import type { IssueDeletion } from "@/features/issues/issueDeletion";
+import { hasFiltersToClear, isFilteredEmptyState, issueRequestFrom, streamKey, windowColumnLabel } from "@/lib/issueFilters";
 import { hasMore } from "@/lib/issueStream";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 
@@ -44,11 +50,14 @@ function IssueStreamView({ slug }: { slug: string | null }) {
     [projects]
   );
   useDocumentTitle(slug === null ? "All issues" : `Issues · ${projectNames.get(slug) ?? slug}`);
-  const { phase, stream, loadingMore, loadMoreError, loadMore, reload, applyUpdates } = useIssueStream(
-    slug,
-    filters
-  );
+  const { phase, stream, loadingMore, loadMoreError, loadMore, reload, applyUpdates, refresh, newCount, refreshError } =
+    useIssueStream(slug, filters);
+  const autoRefresh = useAutoRefreshPreference();
+  useAutoRefresh(autoRefresh.enabled, refresh);
   const triage = useBulkTriage(streamKey(slug, filters), applyUpdates);
+  const { session } = useSession();
+  const isOwner = session.state === "authenticated" && session.user.role === "owner";
+  const [deletion, setDeletion] = useState<IssueDeletion | null>(null);
 
   // A 404 here means this project is outside the caller's scope — the whole
   // screen is the wrong chrome for that, not just this one slot, so it
@@ -62,13 +71,37 @@ function IssueStreamView({ slug }: { slug: string | null }) {
   return (
     <>
       <PageHeader
+        className="flex-wrap"
         title={slug === null ? "All issues" : "Issues"}
         description={
           slug === null
             ? "Errors reported to every project you can access, grouped by cause."
             : `Errors reported to ${projectNames.get(slug) ?? slug}, grouped by cause.`
         }
-      />
+      >
+        {newCount > 0 && (
+          <Button size="sm" onClick={reload}>
+            <ArrowUp aria-hidden="true" />
+            {newCount} new
+          </Button>
+        )}
+        <SavedFiltersMenu slug={slug} filters={filters} />
+        {autoRefresh.enabled && refreshError !== null && (
+          <span role="status" className="text-level-error text-xs" title={refreshError}>
+            Refresh failed
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={autoRefresh.enabled}
+          title={autoRefresh.enabled ? "Updates the list every 30 seconds while this tab is open" : "Auto-refresh is off"}
+          onClick={() => autoRefresh.setEnabled(!autoRefresh.enabled)}
+        >
+          <RefreshCw aria-hidden="true" className={autoRefresh.enabled ? undefined : "opacity-50"} />
+          <span className="max-sm:sr-only">Auto-refresh {autoRefresh.enabled ? "on" : "off"}</span>
+        </Button>
+      </PageHeader>
 
       <IssueFilterBar slug={slug} controls={controls} />
 
@@ -132,6 +165,26 @@ function IssueStreamView({ slug }: { slug: string | null }) {
         onResolve={() => triage.apply("resolved")}
         onIgnore={(condition) => triage.apply("ignored", condition)}
         onClear={triage.clear}
+        onDelete={isOwner ? () => setDeletion({ kind: "selected", ids: [...triage.selectedIds] }) : undefined}
+      />
+
+      <DeleteIssuesDialog
+        deletion={deletion}
+        alternative={
+          slug === null
+            ? null
+            : {
+                deletion: { kind: "matching", slug, filters: issueRequestFrom(filters, 1) },
+                label: "Delete every issue in this project that matches the current filters, not only the selected ones"
+              }
+        }
+        onClose={() => setDeletion(null)}
+        onDeleted={(deleted) => {
+          setDeletion(null);
+          triage.clear();
+          reload();
+          toast.success(`${deleted} ${deleted === 1 ? "issue" : "issues"} deleted.`);
+        }}
       />
     </>
   );

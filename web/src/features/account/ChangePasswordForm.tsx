@@ -89,7 +89,11 @@ function PasswordField({ id, label, value, onChange, error, helpText, autoComple
  * says so directly, next to this form: a user acting because they suspect
  * another session is compromised needs to know the change actually ends it.
  */
-export function ChangePasswordForm() {
+interface ChangePasswordFormProps {
+  onDone: () => void;
+}
+
+export function ChangePasswordForm({ onDone }: ChangePasswordFormProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -112,9 +116,7 @@ export function ChangePasswordForm() {
     try {
       await api.changeOwnPassword(parsed.currentPassword, parsed.newPassword);
       toast.success("Password updated.");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      onDone();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) {
         setFieldErrors({ currentPassword: "Current password is incorrect." });
@@ -127,7 +129,7 @@ export function ChangePasswordForm() {
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} aria-label="Change password" className="max-w-sm space-y-4">
+    <form onSubmit={(event) => void submit(event)} aria-label="Change password" className="space-y-4">
       {submitError !== null && (
         <p role="alert" className="text-destructive text-sm">
           {submitError}
@@ -163,9 +165,14 @@ export function ChangePasswordForm() {
         autoComplete="new-password"
       />
 
-      <Button type="submit" disabled={submitting}>
-        {submitting ? "Saving…" : "Update password"}
-      </Button>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={submitting}>
+          {submitting ? "Saving…" : "Update password"}
+        </Button>
+      </div>
     </form>
   );
 }

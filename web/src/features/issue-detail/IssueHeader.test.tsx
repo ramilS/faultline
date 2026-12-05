@@ -20,6 +20,7 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     culprit: "billing.charge_customer",
     display_title: "",
     display_culprit: "",
+    custom_title: "",
     level: "error",
     status: "unresolved",
     assignee: null,
@@ -48,6 +49,20 @@ describe("IssueHeader", () => {
     );
 
     expect(screen.getByText("Ignored until 100 more events · 37 so far")).toBeDefined();
+  });
+
+  it("links the URLs of the event message, keeping markup as text", () => {
+    const { container } = renderHeader(
+      buildIssue(),
+      'Fetch https://api.example.com/v1/x failed <img src=x onerror="alert(1)"> javascript:alert(1)'
+    );
+
+    const link = screen.getByRole("link", { name: "https://api.example.com/v1/x" });
+    expect(link.getAttribute("href")).toBe("https://api.example.com/v1/x");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.queryByRole("link", { name: /javascript/ })).toBeNull();
   });
 
   it("says only Ignored for an issue ignored forever", () => {

@@ -22,12 +22,15 @@ import (
 	"github.com/ramilS/faultline/internal/artifactauth"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
+	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/oauth"
+	"github.com/ramilS/faultline/internal/platform/netguard"
 	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/storage"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
@@ -255,7 +258,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 	var notificationService api.NotificationService
 	if options.notifyAllowPrivate {
 		notificationService = notify.NewService(storagepostgres.NewNotificationChannelRepository(pool),
-			notify.NewSender(notify.SenderOptions{AllowPrivateNetworks: true}), notify.ServiceOptions{AllowPrivateNetworks: true})
+			notify.NewSender(notify.SenderOptions{Network: netguard.Policy{AllowPrivate: true}}), notify.ServiceOptions{Network: netguard.Policy{AllowPrivate: true}})
 	}
 	handler := New(Dependencies{
 		OAuthService:         oauthService,
@@ -270,9 +273,12 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		SourceMaps:           storagepostgres.NewSourceMapRepository(pool),
 		IssueService:         issue.NewService(storagepostgres.NewIssueRepository(pool)),
 		DigestLinkService:    digestlink.NewService(storagepostgres.NewDigestLinkRepository(pool), digestlink.Options{}),
+		Feedback:             storagepostgres.NewFeedbackRepository(pool),
+		FixPromptService:     fixprompt.NewService(storagepostgres.NewFixPromptStore(pool)),
 		GroupingRuleService:  grouping.NewRuleService(storagepostgres.NewGroupingRuleRepository(pool)),
 		DataScrubbingService: scrub.NewService(storagepostgres.NewProjectSettingsStore(pool)),
 		GroupService:         group.NewService(storagepostgres.NewGroupRepository(pool)),
+		SavedFilterService:   savedfilter.NewService(storagepostgres.NewSavedFilterStore(pool)),
 		LoginLimiter:         auth.NewLoginLimiter(nil),
 		ScopeResolver:        access.NewResolver(storagepostgres.NewAccessRepository(pool)),
 		ReportError:          func(err error) { t.Errorf("server reported: %v", err) },

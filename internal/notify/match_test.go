@@ -7,10 +7,11 @@ import (
 
 func TestMatch(t *testing.T) {
 	everything := ChannelFilter{ID: 1, NotifyNew: true, NotifyRegression: true, MinLevel: "debug"}
-	newIssue := IssueChange{
-		IssueID: 10, Trigger: TriggerNew, Level: "error", Environments: []string{"staging", "production"},
-		EventIDs: map[string]string{"staging": "evt-staging", "production": "evt-production"},
-	}
+	newIssue := IssueChange{IssueID: 10, Trigger: TriggerNew, Level: "error", Events: []ChangeEvent{
+		{Environment: "staging", EventID: "evt-staging", Tags: map[string]string{"environment": "staging", "customer": "acme"}},
+		{Environment: "production", EventID: "evt-production", Tags: map[string]string{"environment": "production", "customer": "globex"}},
+		{Environment: "production", EventID: "evt-production-acme", Tags: map[string]string{"environment": "production", "customer": "acme-eu"}},
+	}}
 
 	cases := map[string]struct {
 		channel ChannelFilter
@@ -67,6 +68,26 @@ func TestMatch(t *testing.T) {
 		"an environment filter with no overlap skips the change": {
 			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug", Environments: []string{"development"}}, newIssue, nil,
 		},
+		"a tag filter reports the first event it accepts": {
+			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug", TagFilters: []TagFilter{{Key: "customer", Value: "acme-*"}}}, newIssue,
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerNew, Environment: "production", EventID: "evt-production-acme"}},
+		},
+		"a tag filter with no matching event skips the change": {
+			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug", TagFilters: []TagFilter{{Key: "customer", Value: "initech"}}}, newIssue, nil,
+		},
+		"tag and environment filters must hold on the same event": {
+			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug", Environments: []string{"production"}, TagFilters: []TagFilter{{Key: "customer", Value: "acme"}}},
+			newIssue, nil,
+		},
+		"every tag filter must match": {
+			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug", TagFilters: []TagFilter{{Key: "customer", Value: "acme"}, {Key: "environment", Value: "staging"}}},
+			newIssue,
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerNew, Environment: "staging", EventID: "evt-staging"}},
+		},
+		"a tag filter skips a change that carried no event": {
+			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug", TagFilters: []TagFilter{{Key: "customer", Value: "*"}}},
+			IssueChange{IssueID: 10, Trigger: TriggerNew, Level: "error"}, nil,
+		},
 		"an environment filter skips an issue whose events carried no environment": {
 			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug", Environments: []string{"production"}},
 			IssueChange{IssueID: 10, Trigger: TriggerNew, Level: "error"}, nil,
@@ -76,6 +97,52 @@ func TestMatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := Match([]ChannelFilter{tc.channel}, []IssueChange{tc.change})
 			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("Match = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMatchStatusChangesAndReleases(t *testing.T) {
+	statusChannel := ChannelFilter{ID: 1, NotifyResolved: true, NotifyIgnored: true, NotifyUnresolved: true, NotifyRelease: true, MinLevel: "error", Environments: []string{"production"}}
+	latest := []ChangeEvent{{Environment: "production", EventID: "evt-latest"}}
+	cases := map[string]struct {
+		channel ChannelFilter
+		change  IssueChange
+		want    []Delivery
+	}{
+		"a resolve reaches a channel that wants it": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "error", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerResolved, Environment: "production", EventID: "evt-latest"}},
+		},
+		"an ignore reaches a channel that wants it": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerIgnored, Level: "error", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerIgnored, Environment: "production", EventID: "evt-latest"}},
+		},
+		"an unresolve reaches a channel that wants it": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerUnresolved, Level: "error", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerUnresolved, Environment: "production", EventID: "evt-latest"}},
+		},
+		"a status change is judged on the issue's latest event": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "error", Events: []ChangeEvent{{Environment: "staging", EventID: "evt-staging"}}}, nil,
+		},
+		"a status change below the minimum level is skipped": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "warning", Events: latest}, nil,
+		},
+		"a channel that wants only new issues skips a resolve": {
+			ChannelFilter{ID: 1, NotifyNew: true, NotifyRegression: true, MinLevel: "debug"}, IssueChange{IssueID: 10, Trigger: TriggerResolved, Level: "error", Events: latest}, nil,
+		},
+		"a new release ignores the minimum level and carries its name": {
+			statusChannel, IssueChange{IssueID: 10, Trigger: TriggerRelease, Level: "debug", Release: "2.4.0", Events: latest},
+			[]Delivery{{ChannelID: 1, IssueID: 10, Trigger: TriggerRelease, Environment: "production", EventID: "evt-latest", Release: "2.4.0"}},
+		},
+		"a channel that does not want releases skips one": {
+			ChannelFilter{ID: 1, NotifyNew: true, MinLevel: "debug"}, IssueChange{IssueID: 10, Trigger: TriggerRelease, Release: "2.4.0", Events: latest}, nil,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := Match([]ChannelFilter{tc.channel}, []IssueChange{tc.change}); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("Match = %+v, want %+v", got, tc.want)
 			}
 		})

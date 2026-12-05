@@ -3,6 +3,7 @@ package ingest
 import (
 	"bytes"
 	"compress/gzip"
+	"compress/zlib"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ type SentryItem struct {
 // header and is echoed in the ingest response.
 type SentryEnvelope struct {
 	EventID string
+	DSN     string
 	Items   []SentryItem
 }
 
@@ -31,34 +33,58 @@ type SentryEnvelope struct {
 // parsed envelope alongside the decompressed bytes, which the durable path
 // spills so the feeder can re-parse them on replay.
 func DecodeSentryEnvelope(body io.Reader, options RequestOptions) (SentryEnvelope, []byte, error) {
+	buffer, err := readRequestBody(body, options)
+	if err != nil {
+		return SentryEnvelope{}, nil, err
+	}
+	envelope, err := parseSentryEnvelope(buffer)
+	if err != nil {
+		return SentryEnvelope{}, nil, err
+	}
+	return envelope, buffer, nil
+}
+
+// readRequestBody decompresses body under the compressed and decompressed size
+// caps, reporting either cap as ErrTooLarge.
+func readRequestBody(body io.Reader, options RequestOptions) ([]byte, error) {
 	compressed := &cappedReader{reader: body, remaining: MaxCompressedBytes + 1}
 	var source io.Reader = compressed
-	if options.Gzip {
-		reader, err := gzip.NewReader(compressed)
+	if options.Gzip || options.Deflate {
+		reader, err := decompressor(compressed, options)
 		if err != nil {
 			if compressed.exceeded {
-				return SentryEnvelope{}, nil, ErrTooLarge
+				return nil, ErrTooLarge
 			}
-			return SentryEnvelope{}, nil, fmt.Errorf("%w: gzip: %w", ErrInvalidEnvelope, err)
+			return nil, fmt.Errorf("%w: %w", ErrInvalidEnvelope, err)
 		}
-		defer reader.Close()
+		defer func() { _ = reader.Close() }()
 		source = reader
 	}
 	decompressed := &cappedReader{reader: source, remaining: MaxDecompressedBytes + 1}
 
 	buffer, err := io.ReadAll(decompressed)
 	if compressed.exceeded || decompressed.exceeded {
-		return SentryEnvelope{}, nil, ErrTooLarge
+		return nil, ErrTooLarge
 	}
 	if err != nil {
-		return SentryEnvelope{}, nil, wrapDecodeError(err)
+		return nil, wrapDecodeError(err)
 	}
+	return buffer, nil
+}
 
-	envelope, err := parseSentryEnvelope(buffer)
-	if err != nil {
-		return SentryEnvelope{}, nil, err
+func decompressor(compressed io.Reader, options RequestOptions) (io.ReadCloser, error) {
+	if options.Gzip {
+		reader, err := gzip.NewReader(compressed)
+		if err != nil {
+			return nil, fmt.Errorf("gzip: %w", err)
+		}
+		return reader, nil
 	}
-	return envelope, buffer, nil
+	reader, err := zlib.NewReader(compressed)
+	if err != nil {
+		return nil, fmt.Errorf("deflate: %w", err)
+	}
+	return reader, nil
 }
 
 type sentryItemHeader struct {
@@ -76,13 +102,14 @@ func parseSentryEnvelope(data []byte) (SentryEnvelope, error) {
 	offset = newOffset
 
 	var header struct {
-		EventID string `json:"event_id"`
+		EventID string          `json:"event_id"`
+		DSN     json.RawMessage `json:"dsn"`
 	}
 	if err := json.Unmarshal(headerLine, &header); err != nil {
 		return SentryEnvelope{}, fmt.Errorf("%w: envelope header: %w", ErrInvalidEnvelope, err)
 	}
 
-	envelope := SentryEnvelope{EventID: header.EventID, Items: []SentryItem{}}
+	envelope := SentryEnvelope{EventID: header.EventID, DSN: dsnString(header.DSN), Items: []SentryItem{}}
 	for offset < len(data) {
 		itemHeaderLine, newOffset, err := readLine(data, offset)
 		if err != nil {
@@ -115,6 +142,17 @@ func parseSentryEnvelope(data []byte) (SentryEnvelope, error) {
 	}
 
 	return envelope, nil
+}
+
+// dsnString drops a dsn that is not a JSON string instead of failing the
+// envelope: requests authenticated by a query or header key never read it, and
+// spilled envelopes accepted before it was parsed must still replay.
+func dsnString(raw json.RawMessage) string {
+	var dsn string
+	if json.Unmarshal(raw, &dsn) != nil {
+		return ""
+	}
+	return dsn
 }
 
 // readLine returns the next line without its terminator, and the new offset after the line.

@@ -1,6 +1,6 @@
 import { Ban, CircleCheck } from "lucide-react";
 
-import type { ManagedUser } from "@/api";
+import type { ListedUser, ManagedUser } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,14 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 interface UserRowProps {
-  user: ManagedUser;
+  user: ListedUser;
   /** The signed-in user's own row: no Deactivate or Set-password action. */
   isSelf: boolean;
-  onSetPasswordRequested: (user: ManagedUser) => void;
+  /** Omitted when members cannot have a password (members sign in only with SSO). */
+  onSetPasswordRequested?: (user: ManagedUser) => void;
   onDeactivateRequested: (user: ManagedUser) => void;
   onReactivateRequested: (user: ManagedUser) => void;
+  onResetMfaRequested: (user: ManagedUser) => void;
 }
 
 export function UserRow({
@@ -21,7 +23,8 @@ export function UserRow({
   isSelf,
   onSetPasswordRequested,
   onDeactivateRequested,
-  onReactivateRequested
+  onReactivateRequested,
+  onResetMfaRequested
 }: UserRowProps) {
   const deactivatedAt = user.deactivated_at;
   const isDeactivated = deactivatedAt !== null;
@@ -75,15 +78,28 @@ export function UserRow({
         )}
         {!isSelf && !isDeactivated && (
           <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onSetPasswordRequested(user)}
-              aria-label={`Set password for ${user.email}`}
-            >
-              Set password
-            </Button>
+            {user.mfa_enabled && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onResetMfaRequested(user)}
+                aria-label={`Reset two-factor authentication for ${user.email}`}
+              >
+                Reset 2FA
+              </Button>
+            )}
+            {onSetPasswordRequested !== undefined && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onSetPasswordRequested(user)}
+                aria-label={`Set password for ${user.email}`}
+              >
+                Set password
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

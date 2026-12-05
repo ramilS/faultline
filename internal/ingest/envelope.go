@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/sourcemap"
 )
 
@@ -52,6 +53,9 @@ var (
 // RequestOptions carries per-request decoding hints from the HTTP boundary.
 type RequestOptions struct {
 	Gzip bool
+	// Deflate reads a zlib stream: Sentry's Content-Encoding: deflate is the
+	// zlib format, not raw DEFLATE.
+	Deflate bool
 }
 
 // DefaultEnvironment labels events that omit an explicit environment.
@@ -70,10 +74,40 @@ type Event struct {
 	RequestID   *string
 	Logger      string
 	Exception   *grouping.Exception
+	Violation   *grouping.Violation
 	Tags        map[string]string
 	User        *EventUser
 	Payload     json.RawMessage
 	DebugMeta   json.RawMessage
+
+	filterFacts eventFilterFacts
+}
+
+// eventFilterFacts are the fields inbound filters read that grouping does not
+// keep: every exception in the chain, not only the outermost one.
+type eventFilterFacts struct {
+	userAgent         string
+	exceptionTypes    []string
+	exceptionValues   []string
+	hasStacktrace     bool
+	throwingFrameURLs []string
+}
+
+func (e Event) inboundFilterEvent() inboundfilter.Event {
+	release := ""
+	if e.Release != nil {
+		release = *e.Release
+	}
+	return inboundfilter.Event{
+		Message:           e.Message,
+		ExceptionTypes:    e.filterFacts.exceptionTypes,
+		ExceptionValues:   e.filterFacts.exceptionValues,
+		Release:           release,
+		Environment:       e.Environment,
+		UserAgent:         e.filterFacts.userAgent,
+		HasStacktrace:     e.filterFacts.hasStacktrace,
+		ThrowingFrameURLs: e.filterFacts.throwingFrameURLs,
+	}
 }
 
 // EventUser is the single identity an event contributes to its issue's
@@ -86,7 +120,7 @@ type EventUser struct {
 
 // groupingInput adapts a decoded event to the input grouping.Fingerprint needs.
 func (e Event) groupingInput() grouping.GroupingInput {
-	return grouping.GroupingInput{Logger: e.Logger, Message: e.Message, Exception: e.Exception}
+	return grouping.GroupingInput{Logger: e.Logger, Message: e.Message, Exception: e.Exception, Violation: e.Violation}
 }
 
 // groupingRuleInput adapts a decoded event to the input grouping.EvaluateRules
@@ -115,8 +149,9 @@ type Span struct {
 
 // Envelope is the validated result of decoding one ingestion envelope.
 type Envelope struct {
-	Events []Event
-	Spans  []Span
+	Events   []Event
+	Spans    []Span
+	Feedback []Feedback
 }
 
 // validateSpanAttributes defaults an absent attributes object to "{}" and

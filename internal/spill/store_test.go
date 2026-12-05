@@ -255,3 +255,34 @@ func TestOpenTightensPreExistingSegments(t *testing.T) {
 		t.Fatalf("segment mode = %04o, want 0600", got)
 	}
 }
+
+func TestStoreStatsCountsBacklogUntilPruned(t *testing.T) {
+	dir := t.TempDir()
+	now := func() time.Time { return time.Unix(100, 0) }
+	opts := testOptions(dir, now)
+	opts.SegmentBytes = 40
+	store, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	for i := range 3 {
+		if err := store.Append(Record{ProjectID: 1, ReceivedAt: now(), Payload: []byte("payload")}); err != nil {
+			t.Fatalf("append %d: %v", i, err)
+		}
+	}
+	stats := store.Stats()
+	if stats.SealedSegments != 2 || stats.Bytes <= 0 || stats.MaxBytes != opts.MaxBytes {
+		t.Fatalf("stats before prune = %+v, want 2 sealed segments, positive bytes, max %d", stats, opts.MaxBytes)
+	}
+
+	sealed := store.Sealed()
+	if err := store.Prune(sealed[len(sealed)-1].Seq); err != nil {
+		t.Fatal(err)
+	}
+	after := store.Stats()
+	if after.SealedSegments != 0 || after.Bytes >= stats.Bytes || after.Bytes <= 0 {
+		t.Fatalf("stats after prune = %+v, want no sealed segments and only the active segment's bytes", after)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/pipeline"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/storage"
@@ -25,9 +26,9 @@ func TestDispatchEnvelopeDedupsAndDispatches(t *testing.T) {
 	}}
 
 	var dispatched int
-	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, nil, nil, nil,
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, nil, nil, nil, nil,
 		func(string, int64, pipeline.Item) { dispatched++ },
-		func(int64, []storage.SpanRow) {}, func(error) {})
+		func(int64, []storage.SpanRow) {}, nil, func(error) {})
 
 	if dispatched != 1 {
 		t.Fatalf("dispatched %d, want 1 (the second event is a duplicate and must be dropped)", dispatched)
@@ -46,12 +47,12 @@ func TestDispatchEnvelopeAppliesMatchingTextRule(t *testing.T) {
 
 	var hint string
 	var item pipeline.Item
-	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil,
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil, nil,
 		func(fingerprintHint string, _ int64, dispatched pipeline.Item) {
 			hint = fingerprintHint
 			item = dispatched
 		},
-		func(int64, []storage.SpanRow) {}, func(error) {})
+		func(int64, []storage.SpanRow) {}, nil, func(error) {})
 
 	if hint != want.Fingerprint {
 		t.Fatalf("fingerprint hint = %q, want %q (rule-derived)", hint, want.Fingerprint)
@@ -86,9 +87,9 @@ func TestDispatchEnvelopeMatchesRawCaseNotNormalizedMessage(t *testing.T) {
 	want := grouping.EvaluateRules([]grouping.Rule{rule}, event.groupingRuleInput(), deterministic)
 
 	var hint string
-	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil,
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil, nil,
 		func(fingerprintHint string, _ int64, _ pipeline.Item) { hint = fingerprintHint },
-		func(int64, []storage.SpanRow) {}, func(error) {})
+		func(int64, []storage.SpanRow) {}, nil, func(error) {})
 
 	if hint != want.Fingerprint {
 		t.Fatalf("fingerprint hint = %q, want %q (rule-derived)", hint, want.Fingerprint)
@@ -118,12 +119,12 @@ func TestDispatchEnvelopeReportsRuleLookupErrorOncePerEnvelope(t *testing.T) {
 
 	var reported, dispatched int
 	hints := make([]string, 0, len(events))
-	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil,
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil, nil,
 		func(fingerprintHint string, _ int64, _ pipeline.Item) {
 			hints = append(hints, fingerprintHint)
 			dispatched++
 		},
-		func(int64, []storage.SpanRow) {},
+		func(int64, []storage.SpanRow) {}, nil,
 		func(error) { reported++ })
 
 	if dispatched != len(events) {
@@ -161,9 +162,9 @@ func TestDispatchEnvelopeLooksUpRulesOncePerEnvelope(t *testing.T) {
 		return nil, nil
 	}
 
-	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil,
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, lookup, nil, nil, nil,
 		func(string, int64, pipeline.Item) { dispatched++ },
-		func(int64, []storage.SpanRow) {}, func(error) {})
+		func(int64, []storage.SpanRow) {}, nil, func(error) {})
 
 	if dispatched != 3 {
 		t.Fatalf("dispatched = %d, want 3", dispatched)
@@ -195,9 +196,9 @@ func TestDispatchEnvelopeGatesIPIdentityBySettingsLookup(t *testing.T) {
 			}}
 
 			var item pipeline.Item
-			DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, nil, testCase.settings, nil,
+			DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, nil, testCase.settings, nil, nil,
 				func(_ string, _ int64, dispatched pipeline.Item) { item = dispatched },
-				func(int64, []storage.SpanRow) {}, func(error) {})
+				func(int64, []storage.SpanRow) {}, nil, func(error) {})
 
 			if testCase.wantUser {
 				if item.User == nil || item.User.Key != userKeyIP || item.User.Value != "203.0.113.5" {
@@ -232,9 +233,9 @@ func TestDispatchEnvelopeFailsClosedAndReportsOnceWhenSettingsLookupErrors(t *te
 
 	var reported int
 	var items []pipeline.Item
-	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, nil, failingLookup, nil,
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), dedup, nil, failingLookup, nil, nil,
 		func(_ string, _ int64, dispatched pipeline.Item) { items = append(items, dispatched) },
-		func(int64, []storage.SpanRow) {},
+		func(int64, []storage.SpanRow) {}, nil,
 		func(error) { reported++ })
 
 	if lookups != 1 {
@@ -258,11 +259,11 @@ func dispatchWithSettings(t *testing.T, event Event, settings SettingsLookup) (s
 	var fingerprint string
 	var item pipeline.Item
 	reported := 0
-	DispatchEnvelope(t.Context(), Envelope{Events: []Event{event}}, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, settings, nil,
+	DispatchEnvelope(t.Context(), Envelope{Events: []Event{event}}, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, settings, nil, nil,
 		func(dispatchedFingerprint string, _ int64, dispatched pipeline.Item) {
 			fingerprint, item = dispatchedFingerprint, dispatched
 		},
-		func(int64, []storage.SpanRow) {}, func(error) { reported++ })
+		func(int64, []storage.SpanRow) {}, nil, func(error) { reported++ })
 	return fingerprint, item, reported
 }
 
@@ -389,9 +390,9 @@ func TestDispatchEnvelopeScrubsSpanNamesAndAttributes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var rows []storage.SpanRow
-			DispatchEnvelope(t.Context(), Envelope{Spans: []Span{span}}, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, fixedSettings(testCase.settings), nil,
+			DispatchEnvelope(t.Context(), Envelope{Spans: []Span{span}}, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, fixedSettings(testCase.settings), nil, nil,
 				func(string, int64, pipeline.Item) {},
-				func(_ int64, dispatched []storage.SpanRow) { rows = dispatched }, func(error) {})
+				func(_ int64, dispatched []storage.SpanRow) { rows = dispatched }, nil, func(error) {})
 
 			if len(rows) != 1 || rows[0].Name != testCase.wantName || string(rows[0].Attributes) != testCase.wantAttributes {
 				t.Fatalf("rows = %+v, want name %q attributes %s", rows, testCase.wantName, testCase.wantAttributes)
@@ -475,5 +476,47 @@ func TestDispatchEnvelopeAppliesGlobalRulesToTagsWhenProjectScrubbingIsOff(t *te
 	want := map[string]string{"token": "abc", "endpoint": "https://api.telegram.org/bot[Filtered]/sendMessage"}
 	if !maps.Equal(item.Tags, want) {
 		t.Fatalf("tags = %v, want %v", item.Tags, want)
+	}
+}
+
+func TestDispatchEnvelopeDropsFilteredEventsBeforeGrouping(t *testing.T) {
+	settings := ProjectSettings{
+		Scrub:   scrub.DefaultConfig(),
+		Filters: inboundfilter.Config{Presets: []inboundfilter.PresetID{inboundfilter.PresetScriptError}},
+	}
+	kept := Event{EventID: uuid.New(), Timestamp: time.Unix(0, 0).UTC(), Level: "error", Message: "boom", Environment: "production"}
+	scriptError := Event{EventID: uuid.New(), Timestamp: time.Unix(0, 0).UTC(), Level: "error", Message: "Script error.", Environment: "production"}
+	env := Envelope{Events: []Event{scriptError, kept, scriptError}}
+
+	var dispatched []string
+	var drops []string
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, fixedSettings(settings), nil,
+		func(projectID int64, filterKey string) {
+			if projectID != 5 {
+				t.Errorf("drop counted for project %d", projectID)
+			}
+			drops = append(drops, filterKey)
+		},
+		func(_ string, _ int64, item pipeline.Item) { dispatched = append(dispatched, item.Row.Message) },
+		func(int64, []storage.SpanRow) {}, nil, func(err error) { t.Error(err) })
+
+	if len(dispatched) != 1 || dispatched[0] != "boom" {
+		t.Fatalf("dispatched %v, want only the unfiltered event", dispatched)
+	}
+	if len(drops) != 1 || drops[0] != "preset:script_error" {
+		t.Fatalf("drops = %v, want one (the retry is a duplicate)", drops)
+	}
+}
+
+func TestDispatchEnvelopeKeepsEventsWhenSettingsCannotLoad(t *testing.T) {
+	failing := func(context.Context, int64) (ProjectSettings, error) { return ProjectSettings{}, errors.New("down") }
+	env := Envelope{Events: []Event{{EventID: uuid.New(), Timestamp: time.Unix(0, 0).UTC(), Level: "error", Message: "Script error.", Environment: "production"}}}
+	var dispatched int
+	DispatchEnvelope(t.Context(), env, 5, time.Unix(0, 0).UTC(), NewDeduplicator(), nil, failing, nil,
+		func(int64, string) { t.Error("an event was dropped without loaded filters") },
+		func(string, int64, pipeline.Item) { dispatched++ },
+		func(int64, []storage.SpanRow) {}, nil, func(error) {})
+	if dispatched != 1 {
+		t.Fatalf("dispatched %d, want 1", dispatched)
 	}
 }

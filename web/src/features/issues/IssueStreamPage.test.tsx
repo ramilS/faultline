@@ -16,10 +16,16 @@ const projects: Project[] = [
     platform: "apple-ios",
     source_link_template: "",
     source_stack_root: "",
-    source_root: "",
+    source_root: "", allowed_domains: [], event_rate_limit_per_minute: null,
     created_at: "2026-09-01T00:00:00Z"
   }
 ];
+
+vi.mock("@/features/auth/SessionProvider", () => ({
+  useSession: () => ({
+    session: { state: "authenticated", user: { id: 1, name: "Ada", email: "ada@example.com", role: "member" } }
+  })
+}));
 
 vi.mock("@/features/projects/ProjectsProvider", () => ({
   useProjects: () => ({ state: { status: "ready", projects }, reload: vi.fn() })

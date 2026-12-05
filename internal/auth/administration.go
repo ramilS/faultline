@@ -44,6 +44,9 @@ var ErrSelfRoleChange = errors.New("cannot change own role")
 type Administration struct {
 	users            UserRepository
 	sessions         SessionRepository
+	invites          InviteRepository
+	membersSSOOnly   bool
+	clock            Clock
 	entropy          io.Reader
 	verifyPassword   func(string, string) (bool, error)
 	verificationGate *passwordVerificationGate
@@ -55,9 +58,16 @@ func NewAdministration(users UserRepository, sessions SessionRepository, options
 	if entropy == nil {
 		entropy = rand.Reader
 	}
+	clock := options.Clock
+	if clock == nil {
+		clock = systemClock{}
+	}
 	return &Administration{
 		users:            users,
 		sessions:         sessions,
+		invites:          options.Invites,
+		membersSSOOnly:   options.MembersUseSSOOnly,
+		clock:            clock,
 		entropy:          entropy,
 		verifyPassword:   VerifyPassword,
 		verificationGate: resolveVerificationGate(options),
@@ -109,6 +119,9 @@ func (a *Administration) Create(ctx context.Context, email, name, password strin
 	role, err := ParseRole(string(role))
 	if err != nil {
 		return User{}, err
+	}
+	if !passwordAllowed(role, a.membersSSOOnly) {
+		return User{}, ErrPasswordSignInDisabled
 	}
 
 	passwordHash, err := HashPassword(password, a.entropy)
@@ -212,6 +225,9 @@ func (a *Administration) ChangeOwnPassword(ctx context.Context, id int64, curren
 	if err != nil {
 		return fmt.Errorf("find user: %w", err)
 	}
+	if !passwordAllowed(user.Role, a.membersSSOOnly) {
+		return ErrPasswordSignInDisabled
+	}
 	matches, err := a.verificationGate.verify(a.verifyPassword, user.PasswordHash, current)
 	if errors.Is(err, ErrAuthenticationBusy) {
 		return ErrAuthenticationBusy
@@ -254,6 +270,15 @@ func (a *Administration) ChangeOwnPassword(ctx context.Context, id int64, curren
 func (a *Administration) SetPassword(ctx context.Context, id int64, password string) error {
 	if err := ValidatePassword(password); err != nil {
 		return err
+	}
+	if a.membersSSOOnly {
+		user, err := a.users.FindByID(ctx, id)
+		if err != nil {
+			return fmt.Errorf("find user: %w", err)
+		}
+		if !passwordAllowed(user.Role, a.membersSSOOnly) {
+			return ErrPasswordSignInDisabled
+		}
 	}
 	passwordHash, err := HashPassword(password, a.entropy)
 	if err != nil {

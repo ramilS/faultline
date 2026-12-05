@@ -14,6 +14,8 @@ import (
 	"github.com/ramilS/faultline/internal/artifactcatalog"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/dashboard"
+	"github.com/ramilS/faultline/internal/feedback"
+	"github.com/ramilS/faultline/internal/ingest"
 	nativedebug "github.com/ramilS/faultline/internal/native"
 	"github.com/ramilS/faultline/internal/platform/httpjson"
 	"github.com/ramilS/faultline/internal/proguard"
@@ -27,7 +29,10 @@ type Dependencies struct {
 	Database                   storage.HealthChecker
 	AuthService                api.AuthService
 	UserAdminService           api.UserAdminService
+	InviteAdminService         api.InviteAdminService
+	InviteAcceptService        api.InviteAcceptService
 	AccountSessionService      api.AccountSessionService
+	MFAService                 api.MFAService
 	APITokenService            api.APITokenService
 	OAuthService               api.OAuthService
 	ProjectService             api.ProjectService
@@ -40,16 +45,28 @@ type Dependencies struct {
 	Releases                   sentrycli.ReleaseStore
 	IssueService               api.IssueService
 	DigestLinkService          api.DigestLinkService
+	Feedback                   feedback.Repository
 	PublicURL                  string
 	GroupingRuleService        api.GroupingRuleService
 	DataScrubbingService       api.DataScrubbingService
 	GlobalDataScrubbingService api.GlobalDataScrubbingService
+	InboundFilterService       api.InboundFilterService
+	SpikeProtectionService     api.SpikeProtectionService
+	SavedFilterService         api.SavedFilterService
+	FixPromptService           api.FixPromptService
 	NotificationService        api.NotificationService
+	TelegramLinkService        api.TelegramLinkService
 	GroupService               api.GroupService
 	EnvelopeHandler            http.Handler
+	StoreHandler               http.Handler
+	SecurityHandler            http.Handler
+	IngestOriginGate           ingest.OriginGate
 	LoginLimiter               *auth.LoginLimiter
 	ScopeResolver              api.ScopeResolver
 	SSOHandler                 *api.SSOHandler
+	SSOProviders               api.SSOProviders
+	SSOProviderAdministration  api.SSOProviderAdministration
+	MembersUseSSOOnly          bool
 	CookieSecure               bool
 	ReportError                func(error)
 }
@@ -110,6 +127,8 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, authRoutes(authHandler)...)
 	routes = append(routes, ssoRoutes(dependencies)...)
 	routes = append(routes, userRoutes(dependencies)...)
+	routes = append(routes, inviteRoutes(dependencies)...)
+	routes = append(routes, mfaRoutes(dependencies)...)
 	routes = append(routes, apiTokenRoutes(dependencies)...)
 	routes = append(routes, mcpRoutes(dependencies)...)
 	routes = append(routes, oauthRoutes(dependencies)...)
@@ -118,9 +137,15 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, groupingRuleRoutes(dependencies)...)
 	routes = append(routes, dataScrubbingRoutes(dependencies)...)
 	routes = append(routes, globalDataScrubbingRoutes(dependencies)...)
+	routes = append(routes, inboundFilterRoutes(dependencies)...)
+	routes = append(routes, spikeProtectionRoutes(dependencies)...)
 	routes = append(routes, notificationRoutes(dependencies)...)
+	routes = append(routes, telegramRoutes(dependencies)...)
 	routes = append(routes, issueRoutes(dependencies)...)
+	routes = append(routes, savedFilterRoutes(dependencies)...)
 	routes = append(routes, digestLinkRoutes(dependencies)...)
+	routes = append(routes, fixPromptRoutes(dependencies)...)
+	routes = append(routes, feedbackRoutes(dependencies)...)
 	routes = append(routes, groupRoutes(dependencies)...)
 	routes = append(routes, sentryCLIRoutes(dependencies)...)
 	routes = append(routes, ingestRoutes(dependencies)...)

@@ -32,7 +32,7 @@ type HTTPMetadataFetcher struct {
 }
 
 func NewHTTPMetadataFetcher() *HTTPMetadataFetcher {
-	return &HTTPMetadataFetcher{client: netguard.NewClient(netguard.Transport(false), metadataFetchTimeout)}
+	return &HTTPMetadataFetcher{client: netguard.NewClient(netguard.Transport(netguard.Policy{}), metadataFetchTimeout)}
 }
 
 func (f *HTTPMetadataFetcher) Fetch(ctx context.Context, documentURL string) ([]byte, error) {

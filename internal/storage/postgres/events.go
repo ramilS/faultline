@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,6 +27,7 @@ const otherTagValue = "<other>"
 type eventSink struct {
 	pool        *pgxpool.Pool
 	afterCommit func(storage.Batch, map[string]int64)
+	reportError func(error)
 }
 
 var _ storage.EventSink = (*eventSink)(nil)
@@ -44,6 +44,8 @@ func NewEventSink(pool *pgxpool.Pool) storage.EventSink {
 // on; it runs on the persisting shard, so it must not block.
 type EventSinkOptions struct {
 	AfterCommit func(storage.Batch, map[string]int64)
+	// ReportError receives failures of the work done after a batch commits.
+	ReportError func(error)
 }
 
 func NewEventSinkWithOptions(pool *pgxpool.Pool, options EventSinkOptions) storage.EventSink {
@@ -51,17 +53,23 @@ func NewEventSinkWithOptions(pool *pgxpool.Pool, options EventSinkOptions) stora
 	if afterCommit == nil {
 		afterCommit = func(storage.Batch, map[string]int64) {}
 	}
-	return &eventSink{pool: pool, afterCommit: afterCommit}
+	reportError := options.ReportError
+	if reportError == nil {
+		reportError = func(error) {}
+	}
+	return &eventSink{pool: pool, afterCommit: afterCommit, reportError: reportError}
 }
 
 // PersistBatch writes one shard flush in a single transaction: it registers new
 // releases, upserts issue counters (auto-reopening resolved issues), COPYs the
-// event rows, COPYs the span rows, accumulates tag facets and users, and
-// reopens ignored issues whose ignore condition the batch met. Callers must
-// ensure each fingerprint appears at most once in Issues; ON CONFLICT DO UPDATE
-// rejects a fingerprint that would be affected twice in the same statement.
+// event rows, COPYs the span rows, stores user feedback, accumulates tag facets
+// and users, and reopens ignored issues whose ignore condition the batch met.
+// After the commit it links feedback to events another batch stored at the
+// same time. Callers must ensure each fingerprint appears at most once in
+// Issues; ON CONFLICT DO UPDATE rejects a fingerprint that would be affected
+// twice in the same statement.
 func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) error {
-	if len(batch.Issues) == 0 && len(batch.Events) == 0 && len(batch.Spans) == 0 {
+	if len(batch.Issues) == 0 && len(batch.Events) == 0 && len(batch.Spans) == 0 && len(batch.Feedback) == 0 {
 		return nil
 	}
 
@@ -71,7 +79,8 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	}
 	defer tx.Rollback(ctx)
 
-	if err := insertReleases(ctx, tx, batch); err != nil {
+	newReleases, err := insertReleases(ctx, tx, batch)
+	if err != nil {
 		return err
 	}
 	issueIDs, transitions, err := upsertIssues(ctx, tx, batch)
@@ -82,6 +91,10 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 		return err
 	}
 	if err := copySpans(ctx, tx, batch); err != nil {
+		return err
+	}
+	pending, err := insertFeedback(ctx, tx, batch)
+	if err != nil {
 		return err
 	}
 	if err := upsertTagValues(ctx, tx, batch, issueIDs); err != nil {
@@ -96,7 +109,7 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	if err := markRegressions(ctx, tx, batch, issueIDs, transitions); err != nil {
 		return err
 	}
-	if err := enqueueNotifications(ctx, tx, batch.ProjectID, issueChanges(batch, issueIDs, transitions)); err != nil {
+	if err := enqueueNotifications(ctx, tx, batch, issueIDs, transitions, newReleases); err != nil {
 		return err
 	}
 
@@ -104,22 +117,57 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 		return fmt.Errorf("commit persist batch: %w", err)
 	}
 	sink.afterCommit(batch, issueIDs)
+	sink.linkFeedbackAfterCommit(ctx, batch, issueIDs, pending)
 	return nil
 }
 
-func insertReleases(ctx context.Context, tx pgx.Tx, batch storage.Batch) error {
-	if len(batch.Releases) == 0 {
-		return nil
+// linkFeedbackAfterCommit links feedback and events that two concurrent
+// batches stored. A failure is reported, not returned: the batch is committed,
+// and a durable pipeline would persist it a second time.
+func (sink *eventSink) linkFeedbackAfterCommit(ctx context.Context, batch storage.Batch, issueIDs map[string]int64, pending pendingFeedback) {
+	if err := linkFeedbackToEvents(ctx, sink.pool, batch, issueIDs); err != nil {
+		sink.reportError(err)
 	}
-	_, err := tx.Exec(ctx, `
+	if err := linkPendingFeedback(ctx, sink.pool, batch.ProjectID, pending); err != nil {
+		sink.reportError(err)
+	}
+}
+
+// insertReleases registers the batch's releases and returns the ones that
+// receive their first event with it. Locking the rows in id order makes a
+// second batch of the same release wait, without deadlocking against one that
+// holds another release, and then see first_event_at set, so each release is
+// returned once.
+func insertReleases(ctx context.Context, tx pgx.Tx, batch storage.Batch) ([]string, error) {
+	if len(batch.Releases) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO releases (project_id, version)
 		SELECT $1, version FROM unnest($2::text[]) AS version
 		ON CONFLICT (project_id, version) DO NOTHING
+	`, batch.ProjectID, batch.Releases); err != nil {
+		return nil, fmt.Errorf("insert releases: %w", err)
+	}
+	rows, err := tx.Query(ctx, `
+		WITH unseen AS (
+			SELECT id FROM releases
+			WHERE project_id = $1 AND version = ANY($2::text[]) AND first_event_at IS NULL
+			ORDER BY id
+			FOR UPDATE
+		)
+		UPDATE releases r SET first_event_at = now()
+		FROM unseen WHERE r.id = unseen.id AND r.first_event_at IS NULL
+		RETURNING r.version
 	`, batch.ProjectID, batch.Releases)
 	if err != nil {
-		return fmt.Errorf("insert releases: %w", err)
+		return nil, fmt.Errorf("mark first events of releases: %w", err)
 	}
-	return nil
+	live, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("mark first events of releases: %w", err)
+	}
+	return live, nil
 }
 
 // issueTransition is an issue a batch created, reopened from resolved, or
@@ -129,9 +177,6 @@ type issueTransition struct {
 	level   string
 }
 
-// issueChanges attaches to each transition the environments of the batch's
-// events that landed on that issue, for the channels' environment filter,
-// and the first such event in each environment, for the notification's link.
 func escalateIgnoredIssues(ctx context.Context, tx pgx.Tx, issueIDs map[string]int64, transitions map[int64]issueTransition) error {
 	if len(issueIDs) == 0 {
 		return nil
@@ -167,26 +212,28 @@ func escalateIgnoredIssues(ctx context.Context, tx pgx.Tx, issueIDs map[string]i
 	return nil
 }
 
+// issueChanges attaches to each transition the batch's events that landed on
+// that issue, for the channels' environment and tag filters and the
+// notification's link.
 func issueChanges(batch storage.Batch, issueIDs map[string]int64, transitions map[int64]issueTransition) []notify.IssueChange {
 	if len(transitions) == 0 {
 		return nil
 	}
-	environments := make(map[int64][]string, len(transitions))
-	eventIDs := make(map[int64]map[string]string, len(transitions))
+	events := make(map[int64][]notify.ChangeEvent, len(transitions))
 	for _, event := range batch.Events {
 		issueID := issueIDs[event.Fingerprint]
-		if _, ok := transitions[issueID]; !ok || slices.Contains(environments[issueID], event.Environment) {
+		if _, ok := transitions[issueID]; !ok {
 			continue
 		}
-		environments[issueID] = append(environments[issueID], event.Environment)
-		if eventIDs[issueID] == nil {
-			eventIDs[issueID] = make(map[string]string)
-		}
-		eventIDs[issueID][event.Environment] = event.EventID.String()
+		events[issueID] = append(events[issueID], notify.ChangeEvent{
+			Environment: event.Environment,
+			EventID:     event.EventID.String(),
+			Tags:        notify.EventTags(event.Tags, event.Environment, valueOrEmpty(event.Release)),
+		})
 	}
 	changes := make([]notify.IssueChange, 0, len(transitions))
 	for issueID, transition := range transitions {
-		changes = append(changes, notify.IssueChange{IssueID: issueID, Trigger: transition.trigger, Level: transition.level, Environments: environments[issueID], EventIDs: eventIDs[issueID]})
+		changes = append(changes, notify.IssueChange{IssueID: issueID, Trigger: transition.trigger, Level: transition.level, Events: events[issueID]})
 	}
 	return changes
 }
@@ -320,6 +367,7 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 	firstSeen := make([]time.Time, count)
 	lastSeen := make([]time.Time, count)
 	timesSeen := make([]int64, count)
+	frameFilenames := make([]string, count)
 	for index, issue := range fresh {
 		insertFingerprints[index] = issue.Fingerprint
 		titles[index] = issue.Title
@@ -328,19 +376,21 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 		firstSeen[index] = issue.FirstSeen
 		lastSeen[index] = issue.LastSeen
 		timesSeen[index] = issue.Count
+		frameFilenames[index] = issue.FrameFilenames
 	}
 
 	rows, err := tx.Query(ctx, `
-		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen)
-		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen
-		FROM unnest($2::char(64)[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::bigint[])
-			AS u(fingerprint, title, culprit, level, first_seen, last_seen, times_seen)
+		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
+		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames
+		FROM unnest($2::char(64)[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::bigint[], $9::text[])
+			AS u(fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
 		ON CONFLICT (project_id, fingerprint) DO UPDATE
 			SET last_seen  = GREATEST(issues.last_seen, EXCLUDED.last_seen),
 			    times_seen = issues.times_seen + EXCLUDED.times_seen,
-			    status     = CASE WHEN issues.status = 'resolved' THEN 'unresolved' ELSE issues.status END
+			    status     = CASE WHEN issues.status = 'resolved' THEN 'unresolved' ELSE issues.status END,
+			    frame_filenames = CASE WHEN issues.frame_filenames = '' THEN EXCLUDED.frame_filenames ELSE issues.frame_filenames END
 		RETURNING new.id, new.fingerprint, new.level, old.id IS NULL, COALESCE(old.status = 'resolved', false)
-	`, batch.ProjectID, insertFingerprints, titles, culprits, levels, firstSeen, lastSeen, timesSeen)
+	`, batch.ProjectID, insertFingerprints, titles, culprits, levels, firstSeen, lastSeen, timesSeen, frameFilenames)
 	if err != nil {
 		return nil, nil, fmt.Errorf("upsert issues: %w", err)
 	}

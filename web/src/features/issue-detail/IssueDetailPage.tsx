@@ -26,6 +26,7 @@ import { MergedIssueNotice } from "./MergedIssueNotice";
 import { NotAnIssue } from "./NotAnIssue";
 import { selectedEventFromParams } from "./selectedEvent";
 import { TagFacets } from "./TagFacets";
+import { UserFeedbackSection } from "./UserFeedbackSection";
 import { UsersFacet } from "./UsersFacet";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -127,6 +128,7 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
             selectedEventId={selectedEvent?.event_id ?? null}
             onChanged={issue.replace}
             onMerged={(targetId) => navigate(`/${slug}/issues/${targetId}`, { replace: true })}
+            onDeleted={() => navigate(`/${slug}/issues`, { replace: true })}
           />
         }
       />
@@ -152,6 +154,7 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
 
         <div className="min-w-0 space-y-4">
           <IssueStatsChart slug={slug} issueId={issueId} />
+          <UserFeedbackSection issueId={issueId} />
           <UsersFacet issueId={issueId} />
           <TagFacets slug={slug} detail={result} />
           <GroupingInfoPanel fingerprint={result.issue.fingerprint} />

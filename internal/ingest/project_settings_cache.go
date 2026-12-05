@@ -2,9 +2,11 @@ package ingest
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 )
 
@@ -18,14 +20,16 @@ type ProjectSettings struct {
 	// GlobalRules are the instance-wide scrubbing rules, which apply to every
 	// project even when its own scrubbing is off.
 	GlobalRules []scrub.Rule
+	Filters     inboundfilter.Config
 
 	scrubber *scrub.Scrubber
+	filter   *inboundfilter.Filter
 }
 
-// withScrubber returns the settings with a Scrubber built from Scrub, so the
-// name lists are prepared once per snapshot rather than once per event. A
-// stored rule that does not compile is an error, never skipped.
-func (s ProjectSettings) withScrubber() (ProjectSettings, error) {
+// compiled returns the settings with a Scrubber built from Scrub and a Filter
+// built from Filters, so both are prepared once per snapshot rather than once
+// per event. A stored rule that does not compile is an error, never skipped.
+func (s ProjectSettings) compiled() (ProjectSettings, error) {
 	if s.scrubber != nil {
 		return s, nil
 	}
@@ -33,12 +37,17 @@ func (s ProjectSettings) withScrubber() (ProjectSettings, error) {
 	if err != nil {
 		return ProjectSettings{}, err
 	}
+	filter, err := inboundfilter.Compile(s.Filters)
+	if err != nil {
+		return ProjectSettings{}, fmt.Errorf("inbound filters: %w", err)
+	}
 	s.scrubber = scrubber
+	s.filter = filter
 	return s, nil
 }
 
 // closedSettings are the fail-closed defaults: not opted in to store_user_ip,
-// default scrubbing on, no custom rules.
+// default scrubbing on, no custom rules, no inbound filters.
 func closedSettings() ProjectSettings {
 	return ProjectSettings{Scrub: scrub.DefaultConfig(), scrubber: scrub.NewDefault()}
 }
@@ -84,7 +93,7 @@ func (c *ProjectSettingsCache) Lookup(ctx context.Context, projectID int64) (Pro
 	if err != nil {
 		return ProjectSettings{}, err
 	}
-	settings, err = settings.withScrubber()
+	settings, err = settings.compiled()
 	if err != nil {
 		return ProjectSettings{}, err
 	}

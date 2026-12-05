@@ -57,6 +57,9 @@ func TestAggregateFoldsItemsByFingerprint(t *testing.T) {
 	if len(batch.Events) != 3 {
 		t.Fatalf("events = %d, want 3", len(batch.Events))
 	}
+	if batch.Events[0].Tags["service"] != "billing" || batch.Events[2].Tags != nil {
+		t.Fatalf("event tags = %v, %v; want each event's own tags for notification filters", batch.Events[0].Tags, batch.Events[2].Tags)
+	}
 	if len(batch.Issues) != 2 {
 		t.Fatalf("issues = %d, want 2", len(batch.Issues))
 	}
@@ -129,10 +132,10 @@ func TestAggregateResetsAfterDrain(t *testing.T) {
 func TestAggregatorDrainsSpansOnlyProject(t *testing.T) {
 	baseTime := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
 	agg := newAggregator()
-	agg.addSpans(9, []storage.SpanRow{
+	agg.addRows(rowWork{projectID: 9, spans: []storage.SpanRow{
 		{ProjectID: 9, RequestID: "req-1", SpanID: "s1", Name: "a", StartTime: baseTime},
 		{ProjectID: 9, RequestID: "req-1", SpanID: "s2", Name: "b", StartTime: baseTime},
-	})
+	}})
 	if agg.pending() != 2 {
 		t.Fatalf("pending = %d, want 2", agg.pending())
 	}

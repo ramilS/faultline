@@ -6,9 +6,14 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/faultline/internal/spike"
 )
 
 const (
@@ -28,6 +33,9 @@ const (
 	// project: at a mobile app's ~7MB stored mapping and ~12MB dSYM that is
 	// about half of the default quota.
 	defaultDebugFileRetention = 30
+	defaultEventRetentionDays = 30
+	defaultSpanRetentionDays  = 7
+	maxRetentionDays          = 3650
 )
 
 // DatabaseConfig controls PostgreSQL connectivity and pool lifecycle.
@@ -91,28 +99,72 @@ type DurabilityConfig struct {
 	SpillMaxBytes      int64
 }
 
-// SSOConfig controls optional OpenID Connect sign-in. SSO is off unless
-// ClientID is set; when it is set, every connection field is required, and
-// the provider's own allowlist — AllowedDomains for Google,
-// AllowedOrganizations for Zitadel — must be non-empty rather than "admit
-// everyone".
+// SSOConfig controls the OpenID Connect provider configured in the
+// environment. It is off unless ClientID is set; when it is set, every
+// connection field is required, and the provider's allowlist — AllowedDomains
+// for Google, AllowedOrganizations for Zitadel, AllowedDomains or
+// AllowedGroups for a generic provider — must be non-empty rather than "admit
+// everyone". Providers added through the API need only CallbackURL.
 type SSOConfig struct {
 	Provider             string
+	Slug                 string
+	DisplayName          string
 	Issuer               string
 	ClientID             string
 	ClientSecret         string
 	RedirectURL          string
+	Scopes               []string
+	UseUserInfo          bool
+	EmailClaim           string
+	EmailVerifiedClaim   string
+	NameClaim            string
+	DomainClaim          string
+	GroupsClaim          string
 	AllowedDomains       []string
 	AllowedOrganizations []string
+	AllowedGroups        []string
+	LinkByEmail          bool
+	// OnlyMembers turns off password sign-in for members; owners keep it as
+	// the way in when the identity provider is unreachable.
+	OnlyMembers bool
+	// CallbackURL is the redirect URI every provider uses:
+	// FAULTLINE_OIDC_REDIRECT_URL, or the callback under FAULTLINE_PUBLIC_URL
+	// when that is https or loopback. Empty means providers cannot be added
+	// through the API.
+	CallbackURL string
 }
 
 const (
 	SSOProviderGoogle  = "google"
 	SSOProviderZitadel = "zitadel"
+	SSOProviderGeneric = "generic"
+
+	ssoCallbackPath        = "/api/v1/auth/sso/callback"
+	defaultGenericSSOSlug  = "oidc"
+	defaultGenericSSOLabel = "SSO"
 )
 
-// Enabled reports whether an OIDC provider is configured.
+// Enabled reports whether an OIDC provider is configured in the environment.
 func (c SSOConfig) Enabled() bool { return c.ClientID != "" }
+
+// RetentionConfig is how many days of events and spans TimescaleDB keeps
+// before its retention policies drop them.
+type RetentionConfig struct {
+	EventDays int
+	SpanDays  int
+}
+
+// MetricsConfig controls the Prometheus endpoint. It is off unless Address is
+// set, and served only on that listener, never on the public one. Token, when
+// set, is the bearer token a scrape must present.
+type MetricsConfig struct {
+	Address string
+	Token   string
+}
+
+func (c MetricsConfig) Enabled() bool { return c.Address != "" }
+
+const minMetricsTokenLength = 16
 
 // Config contains process-level configuration shared during application setup.
 type Config struct {
@@ -121,16 +173,33 @@ type Config struct {
 	// PublicURL is the dashboard's external base URL, used to link to issues
 	// from notifications. Empty means notifications carry no link.
 	PublicURL string
-	// NotifyAllowPrivate lets notification webhooks and Telegram proxies reach
-	// private network addresses. Off by default: the server can reach what an
-	// outside caller cannot, so an owner-supplied URL must not open that by
-	// default.
-	NotifyAllowPrivate bool
-	OAuth              OAuthConfig
-	Database           DatabaseConfig
-	Durability         DurabilityConfig
-	SSO                SSOConfig
+	// NotifyNetwork is what notification webhooks and Telegram proxies may
+	// reach beyond public addresses (FAULTLINE_NOTIFY_ALLOW_PRIVATE,
+	// FAULTLINE_NOTIFY_ALLOWED_NETWORKS). Public only by default: the server
+	// can reach what an outside caller cannot, so an owner-supplied URL must
+	// not open that by default.
+	NotifyNetwork   netguard.Policy
+	OAuth           OAuthConfig
+	Database        DatabaseConfig
+	Durability      DurabilityConfig
+	Retention       RetentionConfig
+	SSO             SSOConfig
+	Metrics         MetricsConfig
+	Telegram        TelegramConfig
+	SpikeProtection spike.Settings
 }
+
+// TelegramConfig is the instance bot: the bot Faultline users link their
+// Telegram accounts through and receive personal messages from. Proxy, when
+// set, carries its Bot API requests like a channel's proxy.
+type TelegramConfig struct {
+	BotToken string
+	Proxy    string
+}
+
+func (c TelegramConfig) Enabled() bool { return c.BotToken != "" }
+
+var telegramBotToken = regexp.MustCompile(`^\d{6,}:[A-Za-z0-9_-]{30,}$`)
 
 // Load reads configuration from the environment and rejects invalid values.
 func Load() (Config, error) {
@@ -197,6 +266,11 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("FAULTLINE_DEBUG_FILE_RETENTION must be between 0 and %d", math.MaxInt32)
 	}
 
+	retention, err := loadRetention()
+	if err != nil {
+		return Config{}, err
+	}
+
 	spillEnabled, err := boolValue("FAULTLINE_SPILL_ENABLED", false)
 	if err != nil {
 		return Config{}, err
@@ -230,26 +304,37 @@ func Load() (Config, error) {
 		}
 	}
 
-	sso, err := loadSSO()
-	if err != nil {
-		return Config{}, err
-	}
-
 	publicURL, err := loadPublicURL()
 	if err != nil {
 		return Config{}, err
 	}
-	notifyAllowPrivate, err := boolValue("FAULTLINE_NOTIFY_ALLOW_PRIVATE", false)
+	sso, err := loadSSO(publicURL)
+	if err != nil {
+		return Config{}, err
+	}
+	notifyNetwork, err := loadNotifyNetwork()
+	if err != nil {
+		return Config{}, err
+	}
+	metrics, err := loadMetrics(address)
+	if err != nil {
+		return Config{}, err
+	}
+	telegram, err := loadTelegram()
+	if err != nil {
+		return Config{}, err
+	}
+	spikeProtection, err := loadSpikeProtection()
 	if err != nil {
 		return Config{}, err
 	}
 
 	return Config{
-		Address:            address,
-		CookieSecure:       cookieSecure,
-		PublicURL:          publicURL,
-		NotifyAllowPrivate: notifyAllowPrivate,
-		OAuth:              oauthFor(publicURL),
+		Address:       address,
+		CookieSecure:  cookieSecure,
+		PublicURL:     publicURL,
+		NotifyNetwork: notifyNetwork,
+		OAuth:         oauthFor(publicURL),
 		Database: DatabaseConfig{
 			URL:                databaseURL,
 			MaxConns:           maxConns,
@@ -268,8 +353,102 @@ func Load() (Config, error) {
 			SpillFsyncInterval: fsyncInterval,
 			SpillMaxBytes:      maxBytes,
 		},
-		SSO: sso,
+		Retention:       retention,
+		SSO:             sso,
+		Metrics:         metrics,
+		Telegram:        telegram,
+		SpikeProtection: spikeProtection,
 	}, nil
+}
+
+func loadSpikeProtection() (spike.Settings, error) {
+	enabled, err := boolValue("FAULTLINE_SPIKE_PROTECTION_ENABLED", true)
+	if err != nil {
+		return spike.Settings{}, err
+	}
+	multiplier, err := int64Value("FAULTLINE_SPIKE_PROTECTION_MULTIPLIER", spike.DefaultMultiplier)
+	if err != nil {
+		return spike.Settings{}, err
+	}
+	if multiplier < spike.MinMultiplier || multiplier > spike.MaxMultiplier {
+		return spike.Settings{}, fmt.Errorf("FAULTLINE_SPIKE_PROTECTION_MULTIPLIER must be between %d and %d", spike.MinMultiplier, spike.MaxMultiplier)
+	}
+	floor, err := int64Value("FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR", spike.DefaultFloorPerHour)
+	if err != nil {
+		return spike.Settings{}, err
+	}
+	if floor < spike.MinFloorPerHour || floor > spike.MaxFloorPerHour {
+		return spike.Settings{}, fmt.Errorf("FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between %d and %d", spike.MinFloorPerHour, spike.MaxFloorPerHour)
+	}
+	return spike.Settings{Enabled: enabled, Multiplier: int(multiplier), FloorPerHour: int(floor)}, nil
+}
+
+func loadRetention() (RetentionConfig, error) {
+	eventDays, err := retentionDays("FAULTLINE_EVENT_RETENTION_DAYS", defaultEventRetentionDays)
+	if err != nil {
+		return RetentionConfig{}, err
+	}
+	spanDays, err := retentionDays("FAULTLINE_SPAN_RETENTION_DAYS", defaultSpanRetentionDays)
+	if err != nil {
+		return RetentionConfig{}, err
+	}
+	return RetentionConfig{EventDays: eventDays, SpanDays: spanDays}, nil
+}
+
+func retentionDays(name string, fallback int64) (int, error) {
+	days, err := int64Value(name, fallback)
+	if err != nil {
+		return 0, err
+	}
+	if days < 1 || days > maxRetentionDays {
+		return 0, fmt.Errorf("%s must be between 1 and %d", name, maxRetentionDays)
+	}
+	return int(days), nil
+}
+
+func loadMetrics(publicAddress string) (MetricsConfig, error) {
+	metrics := MetricsConfig{
+		Address: strings.TrimSpace(os.Getenv("FAULTLINE_METRICS_ADDR")),
+		Token:   strings.TrimSpace(os.Getenv("FAULTLINE_METRICS_TOKEN")),
+	}
+	if metrics.Address == "" {
+		if metrics.Token != "" {
+			return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_TOKEN is set but FAULTLINE_METRICS_ADDR is not; metrics are only served on their own address")
+		}
+		return MetricsConfig{}, nil
+	}
+	if metrics.Address == publicAddress {
+		return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_ADDR must differ from FAULTLINE_ADDR: metrics are never served on the public listener")
+	}
+	if metrics.Token != "" && len(metrics.Token) < minMetricsTokenLength {
+		return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_TOKEN must be at least %d characters", minMetricsTokenLength)
+	}
+	return metrics, nil
+}
+
+// loadTelegram reads the optional instance bot. Whether the proxy's address
+// may be reached is decided when it is dialled, as for a channel's proxy.
+func loadTelegram() (TelegramConfig, error) {
+	telegram := TelegramConfig{
+		BotToken: strings.TrimSpace(os.Getenv("FAULTLINE_TELEGRAM_BOT_TOKEN")),
+		Proxy:    strings.TrimSpace(os.Getenv("FAULTLINE_TELEGRAM_PROXY")),
+	}
+	if telegram.BotToken == "" {
+		if telegram.Proxy != "" {
+			return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_PROXY is set but FAULTLINE_TELEGRAM_BOT_TOKEN is not")
+		}
+		return TelegramConfig{}, nil
+	}
+	if !telegramBotToken.MatchString(telegram.BotToken) {
+		return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_BOT_TOKEN must look like 123456789:AA... as issued by @BotFather")
+	}
+	if telegram.Proxy != "" {
+		parsed, err := url.Parse(telegram.Proxy)
+		if err != nil || !slices.Contains([]string{schemeHTTP, schemeHTTPS, "socks5", "socks5h"}, parsed.Scheme) || parsed.Hostname() == "" {
+			return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_PROXY must be an http://, https://, socks5:// or socks5h:// URL with a host")
+		}
+	}
+	return telegram, nil
 }
 
 // loadPublicURL reads the optional FAULTLINE_PUBLIC_URL, without a trailing
@@ -282,13 +461,16 @@ func loadPublicURL() (string, error) {
 		return "", nil
 	}
 	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != schemeHTTPS && parsed.Scheme != "http") || parsed.Host == "" {
+	if err != nil || (parsed.Scheme != schemeHTTPS && parsed.Scheme != schemeHTTP) || parsed.Host == "" {
 		return "", fmt.Errorf("FAULTLINE_PUBLIC_URL must be an absolute http or https URL")
 	}
 	return raw, nil
 }
 
-const schemeHTTPS = "https"
+const (
+	schemeHTTPS = "https"
+	schemeHTTP  = "http"
+)
 
 type OAuthConfig struct {
 	Issuer         string
@@ -318,21 +500,30 @@ func isLoopbackHost(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
-// loadSSO reads optional OIDC settings from the environment. It returns a
-// zero SSOConfig (Enabled() == false) when FAULTLINE_OIDC_CLIENT_ID is unset,
+// loadSSO reads optional OIDC settings from the environment. It returns an
+// SSOConfig with Enabled() == false when FAULTLINE_OIDC_CLIENT_ID is unset,
 // and an error if SSO is configured but any required setting is missing.
-func loadSSO() (SSOConfig, error) {
+func loadSSO(publicURL string) (SSOConfig, error) {
+	onlyMembers, err := boolValue("FAULTLINE_SSO_ONLY_MEMBERS", false)
+	if err != nil {
+		return SSOConfig{}, err
+	}
+	redirectURL := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_REDIRECT_URL"))
+	if redirectURL != "" {
+		if err := requireSecureURL("FAULTLINE_OIDC_REDIRECT_URL", redirectURL); err != nil {
+			return SSOConfig{}, err
+		}
+	}
+	base := SSOConfig{OnlyMembers: onlyMembers, RedirectURL: redirectURL, CallbackURL: callbackURL(redirectURL, publicURL)}
 	clientID := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_CLIENT_ID"))
 	if clientID == "" {
-		return SSOConfig{}, nil
+		return base, nil
 	}
-	sso := SSOConfig{
-		Provider:     strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_PROVIDER"))),
-		Issuer:       strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ISSUER")),
-		ClientID:     clientID,
-		ClientSecret: os.Getenv("FAULTLINE_OIDC_CLIENT_SECRET"),
-		RedirectURL:  strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_REDIRECT_URL")),
-	}
+	sso := base
+	sso.Provider = strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_PROVIDER")))
+	sso.Issuer = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ISSUER"))
+	sso.ClientID = clientID
+	sso.ClientSecret = os.Getenv("FAULTLINE_OIDC_CLIENT_SECRET")
 	for name, value := range map[string]string{
 		"FAULTLINE_OIDC_ISSUER":        sso.Issuer,
 		"FAULTLINE_OIDC_CLIENT_SECRET": sso.ClientSecret,
@@ -345,52 +536,136 @@ func loadSSO() (SSOConfig, error) {
 	if sso.Provider == "" {
 		sso.Provider = SSOProviderGoogle
 	}
-	for domain := range strings.SplitSeq(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD"), ",") {
-		domain = strings.ToLower(strings.TrimSpace(domain))
-		if domain != "" {
-			sso.AllowedDomains = append(sso.AllowedDomains, domain)
-		}
+	linkByEmail, err := boolValue("FAULTLINE_OIDC_LINK_BY_EMAIL", true)
+	if err != nil {
+		return SSOConfig{}, err
 	}
-	for organization := range strings.SplitSeq(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS"), ",") {
-		organization = strings.TrimSpace(organization)
-		if organization != "" {
-			sso.AllowedOrganizations = append(sso.AllowedOrganizations, organization)
+	sso.LinkByEmail = linkByEmail
+	useUserInfo, err := boolValue("FAULTLINE_OIDC_USERINFO", false)
+	if err != nil {
+		return SSOConfig{}, err
+	}
+	sso.UseUserInfo = useUserInfo
+	sso.DisplayName = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_NAME"))
+	sso.Slug = strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_SLUG")))
+	sso.EmailClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_EMAIL_CLAIM"))
+	sso.EmailVerifiedClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM"))
+	sso.NameClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_NAME_CLAIM"))
+	sso.DomainClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_DOMAIN_CLAIM"))
+	sso.GroupsClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_GROUPS_CLAIM"))
+	sso.Scopes = splitList(strings.ReplaceAll(os.Getenv("FAULTLINE_OIDC_SCOPES"), " ", ","), strings.TrimSpace)
+	lower := func(value string) string { return strings.ToLower(strings.TrimSpace(value)) }
+	switch sso.Provider {
+	case SSOProviderGoogle:
+		sso.AllowedDomains = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD"), lower)
+	case SSOProviderZitadel:
+		sso.AllowedOrganizations = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS"), strings.TrimSpace)
+	case SSOProviderGeneric:
+		sso.AllowedDomains = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_DOMAINS"), lower)
+		sso.AllowedGroups = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_GROUPS"), strings.TrimSpace)
+		if sso.Slug == "" {
+			sso.Slug = defaultGenericSSOSlug
+		}
+		if sso.DisplayName == "" {
+			sso.DisplayName = defaultGenericSSOLabel
 		}
 	}
 	if err := sso.requireProviderAllowlist(); err != nil {
 		return SSOConfig{}, err
 	}
-	for name, value := range map[string]string{
-		"FAULTLINE_OIDC_ISSUER":       sso.Issuer,
-		"FAULTLINE_OIDC_REDIRECT_URL": sso.RedirectURL,
-	} {
-		if err := requireSecureURL(name, value); err != nil {
-			return SSOConfig{}, err
-		}
+	if err := requireSecureURL("FAULTLINE_OIDC_ISSUER", sso.Issuer); err != nil {
+		return SSOConfig{}, err
 	}
 	return sso, nil
 }
 
+// callbackURL picks the redirect URI. A derived one is used only when it is
+// https or loopback, the same rule FAULTLINE_OIDC_REDIRECT_URL must meet.
+func callbackURL(redirectURL, publicURL string) string {
+	if redirectURL != "" {
+		return redirectURL
+	}
+	if publicURL == "" {
+		return ""
+	}
+	derived := publicURL + ssoCallbackPath
+	if requireSecureURL("FAULTLINE_PUBLIC_URL", derived) != nil {
+		return ""
+	}
+	return derived
+}
+
+func splitList(raw string, clean func(string) string) []string {
+	var values []string
+	for value := range strings.SplitSeq(raw, ",") {
+		if value = clean(value); value != "" {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
 func (c SSOConfig) requireProviderAllowlist() error {
+	genericOnly := map[string]bool{
+		"FAULTLINE_OIDC_SLUG":                 c.Slug != "",
+		"FAULTLINE_OIDC_SCOPES":               len(c.Scopes) > 0,
+		"FAULTLINE_OIDC_USERINFO":             c.UseUserInfo,
+		"FAULTLINE_OIDC_EMAIL_CLAIM":          c.EmailClaim != "",
+		"FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM": c.EmailVerifiedClaim != "",
+		"FAULTLINE_OIDC_NAME_CLAIM":           c.NameClaim != "",
+		"FAULTLINE_OIDC_DOMAIN_CLAIM":         c.DomainClaim != "",
+		"FAULTLINE_OIDC_GROUPS_CLAIM":         c.GroupsClaim != "",
+		"FAULTLINE_OIDC_ALLOWED_DOMAINS":      strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_DOMAINS")) != "",
+		"FAULTLINE_OIDC_ALLOWED_GROUPS":       strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_GROUPS")) != "",
+	}
+	hd := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD")) != ""
+	orgs := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS")) != ""
 	switch c.Provider {
 	case SSOProviderGoogle:
-		if len(c.AllowedOrganizations) > 0 {
+		if orgs {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS applies only to FAULTLINE_OIDC_PROVIDER=zitadel")
+		}
+		if err := rejectGenericOnly(genericOnly); err != nil {
+			return err
 		}
 		if len(c.AllowedDomains) == 0 {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD must list at least one domain when SSO is enabled")
 		}
 	case SSOProviderZitadel:
-		if len(c.AllowedDomains) > 0 {
+		if hd {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD applies only to FAULTLINE_OIDC_PROVIDER=google")
+		}
+		if err := rejectGenericOnly(genericOnly); err != nil {
+			return err
 		}
 		if len(c.AllowedOrganizations) == 0 {
 			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS must list at least one organization id when FAULTLINE_OIDC_PROVIDER=zitadel")
 		}
+	case SSOProviderGeneric:
+		if hd || orgs {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD and FAULTLINE_OIDC_ALLOWED_ORGS do not apply to FAULTLINE_OIDC_PROVIDER=generic; use FAULTLINE_OIDC_ALLOWED_DOMAINS or FAULTLINE_OIDC_ALLOWED_GROUPS")
+		}
+		if len(c.AllowedDomains) == 0 && len(c.AllowedGroups) == 0 {
+			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_DOMAINS or FAULTLINE_OIDC_ALLOWED_GROUPS must list at least one entry when FAULTLINE_OIDC_PROVIDER=generic")
+		}
 	default:
-		return fmt.Errorf("FAULTLINE_OIDC_PROVIDER must be %q or %q", SSOProviderGoogle, SSOProviderZitadel)
+		return fmt.Errorf("FAULTLINE_OIDC_PROVIDER must be %q, %q or %q", SSOProviderGoogle, SSOProviderZitadel, SSOProviderGeneric)
 	}
 	return nil
+}
+
+func rejectGenericOnly(set map[string]bool) error {
+	names := make([]string, 0, len(set))
+	for name, present := range set {
+		if present {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	slices.Sort(names)
+	return fmt.Errorf("%s applies only to FAULTLINE_OIDC_PROVIDER=generic", strings.Join(names, ", "))
 }
 
 // requireSecureURL rejects a credential-bearing URL that is not https. The
@@ -410,10 +685,22 @@ func requireSecureURL(name, value string) error {
 		return nil
 	}
 	host := parsed.Hostname()
-	if parsed.Scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "::1") {
+	if parsed.Scheme == schemeHTTP && (host == "localhost" || host == "127.0.0.1" || host == "::1") {
 		return nil
 	}
 	return fmt.Errorf("%s must use https (http is permitted only for localhost)", name)
+}
+
+func loadNotifyNetwork() (netguard.Policy, error) {
+	allowPrivate, err := boolValue("FAULTLINE_NOTIFY_ALLOW_PRIVATE", false)
+	if err != nil {
+		return netguard.Policy{}, err
+	}
+	networks, err := netguard.ParseNetworks(os.Getenv("FAULTLINE_NOTIFY_ALLOWED_NETWORKS"))
+	if err != nil {
+		return netguard.Policy{}, fmt.Errorf("FAULTLINE_NOTIFY_ALLOWED_NETWORKS: %w", err)
+	}
+	return netguard.Policy{AllowPrivate: allowPrivate, Networks: networks}, nil
 }
 
 func boolValue(name string, fallback bool) (bool, error) {

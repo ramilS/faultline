@@ -371,6 +371,14 @@ func (projectsForArtifactRoute) UpdateSourceLinks(context.Context, string, proje
 	return project.Project{}, errors.New("unexpected source links update")
 }
 
+func (projectsForArtifactRoute) UpdateAllowedDomains(context.Context, string, []string) (project.Project, error) {
+	return project.Project{}, errors.New("unexpected allowed domains update")
+}
+
+func (projectsForArtifactRoute) UpdateEventRateLimit(context.Context, string, *int) (project.Project, error) {
+	return project.Project{}, errors.New("unexpected event rate limit update")
+}
+
 type artifactRouteKeys struct{}
 
 func (artifactRouteKeys) Create(context.Context, project.CreateKey) (project.Key, error) {
@@ -684,24 +692,54 @@ func TestRunReportsServerFailureAndClosesPool(t *testing.T) {
 }
 
 func TestRunDispatchesMigrationActions(t *testing.T) {
-	for _, action := range []migration.Action{migration.Up, migration.Down, migration.Version} {
+	cases := map[migration.Action]bool{migration.Up: true, migration.Down: false, migration.Version: false}
+	for action, wantRetention := range cases {
 		t.Run(string(action), func(t *testing.T) {
 			var got migration.Action
+			var gotRetention *config.RetentionConfig
 			dependencies := testDependencies(
-				func() (config.Config, error) { return validConfig(), nil },
+				func() (config.Config, error) {
+					configuration := validConfig()
+					configuration.Retention = config.RetentionConfig{EventDays: 14, SpanDays: 3}
+					return configuration, nil
+				},
 				func(context.Context, config.DatabaseConfig, func(error)) (*runtimeDatabase, error) {
 					return nil, errors.New("unexpected pool")
 				},
 				func(context.Context, string, http.Handler) error { return errors.New("unexpected server") },
 				func(_ string, action migration.Action, _ io.Writer) error { got = action; return nil },
 			)
+			dependencies.applyRetention = func(_ context.Context, configuration config.Config, _ io.Writer) error {
+				gotRetention = &configuration.Retention
+				return nil
+			}
 			if code := run(t.Context(), []string{"migrate", string(action)}, io.Discard, io.Discard, dependencies); code != 0 {
 				t.Fatalf("run() = %d, want 0", code)
 			}
 			if got != action {
 				t.Fatalf("migration action = %q, want %q", got, action)
 			}
+			if (gotRetention != nil) != wantRetention {
+				t.Fatalf("retention applied = %v, want %v", gotRetention != nil, wantRetention)
+			}
+			if wantRetention && *gotRetention != (config.RetentionConfig{EventDays: 14, SpanDays: 3}) {
+				t.Fatalf("retention = %#v", *gotRetention)
+			}
 		})
+	}
+}
+
+func TestRunMigrateUpReportsRetentionFailure(t *testing.T) {
+	dependencies := testDependencies(nil, nil, nil, func(string, migration.Action, io.Writer) error { return nil })
+	var stderr bytes.Buffer
+
+	code := run(t.Context(), []string{"migrate", "up"}, io.Discard, &stderr, dependencies)
+
+	if code != 1 {
+		t.Fatalf("run() = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "faultline: retention: unexpected retention") {
+		t.Fatalf("stderr = %q", stderr.String())
 	}
 }
 
@@ -747,6 +785,9 @@ func testDependencies(
 		},
 		serveHTTP:    func(context.Context, string, http.Handler) error { return errors.New("unexpected server") },
 		runMigration: func(string, migration.Action, io.Writer) error { return errors.New("unexpected migration") },
+		applyRetention: func(context.Context, config.Config, io.Writer) error {
+			return errors.New("unexpected retention")
+		},
 	}
 	if load != nil {
 		dependencies.loadConfiguration = load

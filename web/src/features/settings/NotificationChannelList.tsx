@@ -1,4 +1,4 @@
-import { Pencil, Send, Trash2 } from "lucide-react";
+import { History, Pencil, Send, Trash2 } from "lucide-react";
 
 import type { NotificationChannel } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -6,18 +6,19 @@ import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { channelHealth } from "@/features/settings/notificationChannelFormModel";
+import { CHANNEL_KINDS, channelHealth, describeProjects, describeTriggers } from "@/features/settings/notificationChannelFormModel";
 
 interface NotificationChannelListProps {
   channels: readonly NotificationChannel[];
   /** The channel whose test message is in flight, so its button can say so. */
   testingId: number | null;
   onTest: (channel: NotificationChannel) => void;
+  onShowDeliveries: (channel: NotificationChannel) => void;
   onEdit: (channel: NotificationChannel) => void;
   onDelete: (channel: NotificationChannel) => void;
 }
 
-export function NotificationChannelList({ channels, testingId, onTest, onEdit, onDelete }: NotificationChannelListProps) {
+export function NotificationChannelList({ channels, testingId, onTest, onShowDeliveries, onEdit, onDelete }: NotificationChannelListProps) {
   return (
     <Table className={STACKED_ROWS_BELOW_MD}>
       <TableHeader>
@@ -36,7 +37,7 @@ export function NotificationChannelList({ channels, testingId, onTest, onEdit, o
             <TableCell className="max-w-0">
               <div className="flex items-center gap-2">
                 <span className="truncate font-medium">{channel.name}</span>
-                <Badge variant="outline">{channel.kind === "telegram" ? "Telegram" : "Webhook"}</Badge>
+                <Badge variant="outline">{CHANNEL_KINDS[channel.kind].label}</Badge>
                 {!channel.enabled && <Badge variant="secondary">Off</Badge>}
               </div>
               <code className="text-muted-foreground block truncate font-mono text-xs" title={channel.target}>
@@ -65,6 +66,15 @@ export function NotificationChannelList({ channels, testingId, onTest, onEdit, o
                   <Send aria-hidden="true" />
                   {testingId === channel.id ? "Sending…" : "Test"}
                 </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Deliveries to ${channel.name}`}
+                  onClick={() => onShowDeliveries(channel)}
+                >
+                  <History aria-hidden="true" />
+                </Button>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${channel.name}`} onClick={() => onEdit(channel)}>
                   <Pencil aria-hidden="true" />
                 </Button>
@@ -88,11 +98,11 @@ export function NotificationChannelList({ channels, testingId, onTest, onEdit, o
 }
 
 function describeFilters(channel: NotificationChannel): string {
-  const triggers = [channel.notify_new ? "new issues" : null, channel.notify_regression ? "regressions" : null]
-    .filter((trigger) => trigger !== null)
-    .join(" and ");
   const environments = channel.environments.length === 0 ? "any environment" : channel.environments.join(", ");
-  return `${triggers.charAt(0).toUpperCase()}${triggers.slice(1)} · ${channel.min_level} and above · ${environments}`;
+  const tags = channel.tag_filters.map((filter) => ` · ${filter.key}=${filter.value}`).join("");
+  const projects = describeProjects(channel);
+  const scope = projects === null ? "" : `${projects} · `;
+  return `${scope}${describeTriggers(channel)} · ${channel.min_level} and above · ${environments}${tags}`;
 }
 
 function DeliveryStatus({ channel }: { channel: NotificationChannel }) {

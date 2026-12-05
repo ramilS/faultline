@@ -26,6 +26,7 @@ type projectAggregate struct {
 	releases     []string
 	seenReleases map[string]struct{}
 	spans        []storage.SpanRow
+	feedback     []storage.FeedbackRow
 }
 
 func newAggregator() *aggregator {
@@ -51,7 +52,9 @@ func (a *aggregator) project(projectID int64) *projectAggregate {
 func (a *aggregator) add(entry Item) {
 	project := a.project(entry.Row.ProjectID)
 
-	project.events = append(project.events, entry.Row)
+	row := entry.Row
+	row.Tags = entry.Tags
+	project.events = append(project.events, row)
 	a.pendings++
 
 	if entry.Release != "" {
@@ -71,16 +74,18 @@ func (a *aggregator) add(entry Item) {
 	project.issueOrder = append(project.issueOrder, fingerprint)
 }
 
-// addSpans buffers span rows for a project. Spans participate in no issue or
-// release aggregation; they only bound the pending count so a span-heavy shard
-// still flushes on the size threshold.
-func (a *aggregator) addSpans(projectID int64, rows []storage.SpanRow) {
-	if len(rows) == 0 {
+// addRows buffers span and feedback rows for a project. They participate in no
+// issue or release aggregation; they only bound the pending count so a
+// span-heavy shard still flushes on the size threshold.
+func (a *aggregator) addRows(work rowWork) {
+	count := len(work.spans) + len(work.feedback)
+	if count == 0 {
 		return
 	}
-	project := a.project(projectID)
-	project.spans = append(project.spans, rows...)
-	a.pendings += len(rows)
+	project := a.project(work.projectID)
+	project.spans = append(project.spans, work.spans...)
+	project.feedback = append(project.feedback, work.feedback...)
+	a.pendings += count
 }
 
 // drain returns one batch per project in ascending project-id order and resets
@@ -109,6 +114,7 @@ func (a *aggregator) drain() []storage.Batch {
 			Issues:    issues,
 			Events:    project.events,
 			Spans:     project.spans,
+			Feedback:  project.feedback,
 		})
 	}
 
@@ -145,6 +151,7 @@ func issueDeltaFor(entry Item) storage.IssueDelta {
 		Users:               userDeltaFor(entry.User, when),
 		LegacyFingerprints:  legacy,
 		SymbolicatedCulprit: entry.SymbolicatedCulprit,
+		FrameFilenames:      entry.FrameFilenames,
 	}
 }
 

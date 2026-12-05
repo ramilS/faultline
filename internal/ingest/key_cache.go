@@ -8,6 +8,9 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/ramilS/faultline/internal/alloweddomains"
+	"github.com/ramilS/faultline/internal/spike"
 )
 
 const (
@@ -26,6 +29,11 @@ type KeyInfo struct {
 	PublicKey      string
 	RateLimitRPS   int
 	RateLimitBurst int
+	AllowedDomains alloweddomains.List
+	// ProjectEventsPerMinute bounds the project's events across all of its
+	// keys; zero means no project-wide limit.
+	ProjectEventsPerMinute int
+	Spike                  spike.Override
 }
 
 // KeyStore resolves ingest keys from durable storage. It returns ErrKeyNotFound

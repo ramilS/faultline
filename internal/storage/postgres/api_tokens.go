@@ -23,14 +23,14 @@ func NewAPITokenRepository(pool *pgxpool.Pool) apitoken.Repository {
 	return &apiTokenRepository{pool: pool}
 }
 
-const personalAccessColumns = `t.id, t.user_id, t.name, t.token_prefix, t.token_hash, t.created_at, t.last_used_at, t.expires_at, t.revoked_at`
+const personalAccessColumns = `t.id, t.user_id, t.name, t.token_prefix, t.token_hash, t.scope, t.created_at, t.last_used_at, t.expires_at, t.revoked_at`
 
 func (repository *apiTokenRepository) Create(ctx context.Context, input apitoken.Token) (apitoken.Token, error) {
 	created, err := scanAPIToken(repository.pool.QueryRow(ctx, `
-		INSERT INTO api_tokens AS t (user_id, name, token_prefix, token_hash, expires_at)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO api_tokens AS t (user_id, name, token_prefix, token_hash, scope, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING `+personalAccessColumns,
-		input.UserID, input.Name, input.TokenPrefix, input.TokenHash[:], input.ExpiresAt))
+		input.UserID, input.Name, input.TokenPrefix, input.TokenHash[:], input.Scope, input.ExpiresAt))
 	if err != nil {
 		return apitoken.Token{}, translateAPITokenError("create api token", err)
 	}
@@ -90,7 +90,7 @@ func (repository *apiTokenRepository) FindByPrefix(ctx context.Context, prefix s
 		JOIN users AS u ON u.id = t.user_id
 		WHERE t.token_prefix = $1
 	`, prefix).Scan(
-		&token.ID, &token.UserID, &token.Name, &token.TokenPrefix, &storedHash,
+		&token.ID, &token.UserID, &token.Name, &token.TokenPrefix, &storedHash, &token.Scope,
 		&token.CreatedAt, &token.LastUsedAt, &token.ExpiresAt, &token.RevokedAt,
 		&user.ID, &user.Email, &user.Name, &user.Role, &user.DeactivatedAt, &user.CreatedAt,
 	)
@@ -126,7 +126,7 @@ func scanAPIToken(row pgx.Row) (apitoken.Token, error) {
 		storedHash []byte
 	)
 	if err := row.Scan(
-		&token.ID, &token.UserID, &token.Name, &token.TokenPrefix, &storedHash,
+		&token.ID, &token.UserID, &token.Name, &token.TokenPrefix, &storedHash, &token.Scope,
 		&token.CreatedAt, &token.LastUsedAt, &token.ExpiresAt, &token.RevokedAt,
 	); err != nil {
 		return apitoken.Token{}, err

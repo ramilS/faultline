@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -32,7 +33,11 @@ type sentryEvent struct {
 	Exception   *sentryExceptionContainer                 `json:"exception"`
 	Threads     *sourcemap.ThreadValues[sentryStacktrace] `json:"threads"`
 	DebugMeta   json.RawMessage                           `json:"debug_meta"`
-	Contexts    struct {
+	CSP         *sentryCSP                                `json:"csp"`
+	Request     struct {
+		Headers json.RawMessage `json:"headers"`
+	} `json:"request"`
+	Contexts struct {
 		Trace *struct {
 			TraceID string `json:"trace_id"`
 		} `json:"trace"`
@@ -125,7 +130,9 @@ func mapSentryEventInEnvelope(payload []byte, envelopeEventID string, receivedAt
 		Tags:        withContextTags(coerceSentryTags(raw.Tags), raw.Contexts.Device, raw.Contexts.OS),
 		User:        identity,
 		Exception:   exception,
+		Violation:   raw.CSP.violation(),
 		DebugMeta:   raw.DebugMeta,
+		filterFacts: sentryFilterFacts(raw, exception),
 		// bytes.Clone, not the parameter directly: payload aliases the envelope's
 		// whole decompressed buffer (see sentry_envelope.go's readItemPayload), and
 		// this field is retained on pipeline.Item past the request — an uncloned
@@ -248,6 +255,7 @@ type sentryStacktrace struct {
 type sentryFrame struct {
 	Module   string `json:"module"`
 	Filename string `json:"filename"`
+	AbsPath  string `json:"abs_path"`
 	Function string `json:"function"`
 	InApp    bool   `json:"in_app"`
 	Package  string `json:"package"`
@@ -364,6 +372,7 @@ func groupingFramesFromSentry(frames []sentryFrame) []grouping.Frame {
 			Package:         frame.Package,
 			ImageOffset:     frame.imageOffset(),
 			InstructionAddr: frame.instructionAddr(),
+			Filename:        cmp.Or(frame.Filename, frame.AbsPath),
 		})
 	}
 	return mapped

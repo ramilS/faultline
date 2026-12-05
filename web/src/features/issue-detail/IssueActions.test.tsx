@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // assignee menu — mocking it here is the smallest way to render the component
 // without standing up a real SessionProvider (which probes `/auth/me`). The
 // share button under test here doesn't touch the session at all.
+const sessionRole = vi.hoisted(() => ({ current: "member" }));
 vi.mock("@/features/auth/SessionProvider", () => ({
   useSession: () => ({
-    session: { state: "authenticated", user: { id: 1, name: "Ada", email: "ada@example.com", role: "member" } }
+    session: { state: "authenticated", user: { id: 1, name: "Ada", email: "ada@example.com", role: sessionRole.current } }
   })
 }));
 
@@ -25,7 +26,7 @@ vi.mock("@/lib/clipboard", () => ({
 }));
 
 vi.mock("@/apiClient", () => ({
-  api: { patchIssue: vi.fn(), getIssueDigest: vi.fn() }
+  api: { patchIssue: vi.fn(), getIssueDigest: vi.fn(), getIssueFixPrompt: vi.fn(), deleteIssues: vi.fn() }
 }));
 
 import { api } from "@/apiClient";
@@ -47,6 +48,7 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     culprit: "billing.charge_customer",
     display_title: "",
     display_culprit: "",
+    custom_title: "",
     level: "error",
     status: "unresolved",
     assignee: null,
@@ -75,13 +77,13 @@ describe("IssueActions share button", () => {
   });
 
   it("is present with a discernible name", () => {
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     expect(screen.getByRole("button", { name: "Share" })).toBeDefined();
   });
 
   it("copies the current page URL at click time, not a value captured at render", () => {
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     // Change the URL after render, before the click — a render-time read
     // would still copy the stale value the location had when this mounted.
@@ -100,7 +102,7 @@ describe("IssueActions share button", () => {
 describe("IssueActions digest for AI", () => {
   it("copies the digest of the event on screen", async () => {
     vi.mocked(api.getIssueDigest).mockResolvedValue("# Issue 42");
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId="evt-9" onChanged={() => {}} onMerged={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId="evt-9" onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     fireEvent.click(screen.getByRole("button", { name: "For AI" }));
 
@@ -108,6 +110,21 @@ describe("IssueActions digest for AI", () => {
     expect(label).toBe("Issue digest for AI");
     await expect(load()).resolves.toBe("# Issue 42");
     expect(api.getIssueDigest).toHaveBeenCalledWith(buildIssue().id, "evt-9");
+  });
+});
+
+describe("IssueActions fix with AI", () => {
+  it("copies the project's fix prompt for the event on screen", async () => {
+    vi.mocked(copyLoadedText).mockClear();
+    vi.mocked(api.getIssueFixPrompt).mockResolvedValue("Fix TypeError");
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId="evt-9" onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fix with AI" }));
+
+    const [load, label] = vi.mocked(copyLoadedText).mock.calls[0];
+    expect(label).toBe("Fix with AI prompt");
+    await expect(load()).resolves.toBe("Fix TypeError");
+    expect(api.getIssueFixPrompt).toHaveBeenCalledWith(buildIssue().id, "evt-9");
   });
 });
 
@@ -131,7 +148,7 @@ describe("IssueActions ignore menu", () => {
     };
     patchIssue.mockResolvedValue(ignored);
     const onChanged = vi.fn();
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
 
     pickIgnoreChoice("Until 100 more events");
 
@@ -141,7 +158,7 @@ describe("IssueActions ignore menu", () => {
 
   it("ignores forever without a condition", () => {
     patchIssue.mockReturnValue(new Promise(() => {}));
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     pickIgnoreChoice("Forever");
 
@@ -156,6 +173,7 @@ describe("IssueActions ignore menu", () => {
         selectedEventId={null}
         onChanged={() => {}}
         onMerged={() => {}}
+        onDeleted={() => {}}
       />
     );
 
@@ -169,12 +187,99 @@ describe("IssueActions status buttons", () => {
     { status: "resolved", shown: ["Ignore", "Reopen"] },
     { status: "ignored", shown: ["Resolve", "Ignore", "Reopen"] }
   ])("offers $shown on a $status issue", ({ status, shown }) => {
-    render(<IssueActions issue={buildIssue({ status })} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} />);
+    render(<IssueActions issue={buildIssue({ status })} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     const offered = screen
       .getAllByRole("button")
       .filter((button) => ["Resolve", "Ignore", "Reopen"].includes(button.textContent ?? ""));
     expect(offered.map((button) => button.textContent)).toEqual(shown);
     expect(offered.every((button) => !(button as HTMLButtonElement).disabled)).toBe(true);
+  });
+});
+
+describe("IssueActions delete", () => {
+  afterEach(() => {
+    sessionRole.current = "member";
+  });
+
+  it("is not offered to a member", () => {
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
+  it("deletes the issue after an owner confirms", async () => {
+    sessionRole.current = "owner";
+    vi.mocked(api.deleteIssues).mockResolvedValue(1);
+    const onDeleted = vi.fn();
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={onDeleted} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("dialog", { name: "Delete this issue?" }).textContent).toContain(
+      "This permanently deletes the issue and all of its events."
+    );
+    expect(api.deleteIssues).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+    expect(api.deleteIssues).toHaveBeenCalledWith([42]);
+  });
+});
+
+describe("IssueActions rename", () => {
+  beforeEach(() => {
+    patchIssue.mockReset();
+  });
+
+  function detailOf(issue: IssueSummary): IssueDetail {
+    return { issue, environments: [], releases: [], tags: [], regression: null };
+  }
+
+  function renderActions(issue: IssueSummary, onChanged = vi.fn()) {
+    render(<IssueActions issue={issue} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    return onChanged;
+  }
+
+  it("saves the trimmed title and shows the server's result", async () => {
+    const renamed = buildIssue({ custom_title: "Checkout fails", display_title: "Checkout fails" });
+    patchIssue.mockResolvedValue(detailOf(renamed));
+    const onChanged = renderActions(buildIssue());
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "  Checkout fails  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(patchIssue).toHaveBeenCalledWith(42, { title: "Checkout fails" });
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(detailOf(renamed)));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("does not save a blank title", () => {
+    renderActions(buildIssue());
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "   " } });
+
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("offers a reset only for a renamed issue, which clears the custom title", async () => {
+    patchIssue.mockResolvedValue(detailOf(buildIssue()));
+    renderActions(buildIssue({ custom_title: "Checkout fails", display_title: "Checkout fails" }));
+
+    expect(screen.getByText(/Original title:/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Reset to original" }));
+
+    expect(patchIssue).toHaveBeenCalledWith(42, { title: "" });
+  });
+
+  it("keeps the dialog open when the server refuses the title", async () => {
+    patchIssue.mockRejectedValue(new Error("invalid title"));
+    renderActions(buildIssue());
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(patchIssue).toHaveBeenCalled());
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Reset to original" })).toBeNull();
   });
 });

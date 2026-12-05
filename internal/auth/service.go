@@ -60,6 +60,8 @@ var (
 	ErrEmailRequired = errors.New("email is required")
 	ErrEmailInvalid  = errors.New("email is invalid")
 	ErrNameRequired  = errors.New("name is required")
+
+	ErrPasswordSignInDisabled = errors.New("members sign in with single sign-on")
 )
 
 // Clock supplies wall-clock time to authentication policy.
@@ -88,6 +90,15 @@ type ServiceOptions struct {
 	// verification_gate.go), and this field exists only so a test can give
 	// one instance its own small, deterministic bound.
 	PasswordVerificationLimit int
+	// MFA enables the second sign-in step for accounts with an enabled
+	// factor. Leave it nil and Login always issues a session.
+	MFA        MFARepository
+	MFALimiter *LoginLimiter
+	Audit      func(string)
+	Invites    InviteRepository
+	// MembersUseSSOOnly refuses password sign-in, password changes and
+	// password accounts for members. Owners keep their password.
+	MembersUseSSOOnly bool
 	// verificationGate, when set, is the exact gate instance to use —
 	// how a test proves two different Service/Administration instances
 	// share one bound. Unexported: production code never needs to set it,
@@ -99,6 +110,11 @@ type Service struct {
 	users            UserRepository
 	sessions         SessionRepository
 	identities       IdentityRepository
+	factors          MFARepository
+	mfaLimiter       *LoginLimiter
+	invites          InviteRepository
+	membersSSOOnly   bool
+	audit            func(string)
 	clock            Clock
 	entropy          io.Reader
 	reportError      func(error)
@@ -119,10 +135,19 @@ func NewService(users UserRepository, sessions SessionRepository, options Servic
 	if report == nil {
 		report = func(error) {}
 	}
+	audit := options.Audit
+	if audit == nil {
+		audit = func(string) {}
+	}
 	return &Service{
 		users:            users,
 		sessions:         sessions,
 		identities:       options.Identities,
+		factors:          options.MFA,
+		mfaLimiter:       options.MFALimiter,
+		invites:          options.Invites,
+		membersSSOOnly:   options.MembersUseSSOOnly,
+		audit:            audit,
 		clock:            clock,
 		entropy:          entropy,
 		reportError:      report,
@@ -170,7 +195,13 @@ func validateEmail(email string) error {
 	return nil
 }
 
-func (s *Service) Login(ctx context.Context, email, password string, client SessionClient) (User, string, error) {
+type LoginOutcome struct {
+	User           User
+	SessionToken   string
+	ChallengeToken string
+}
+
+func (s *Service) Login(ctx context.Context, email, password string, client SessionClient) (LoginOutcome, error) {
 	user, err := s.users.FindByEmail(ctx, NormalizeEmail(email))
 	passwordHash := user.PasswordHash
 	unknownUser := false
@@ -178,7 +209,7 @@ func (s *Service) Login(ctx context.Context, email, password string, client Sess
 		unknownUser = true
 		passwordHash = dummyPasswordHash
 	} else if err != nil {
-		return User{}, "", fmt.Errorf("find user: %w", err)
+		return LoginOutcome{}, fmt.Errorf("find user: %w", err)
 	}
 	// An SSO-provisioned account stores SQL NULL, which reads back empty.
 	// Substituting the dummy hash keeps its cost identical to an unknown
@@ -190,34 +221,57 @@ func (s *Service) Login(ctx context.Context, email, password string, client Sess
 
 	passwordOK, verifyErr := s.verifyLoginPassword(passwordHash, password)
 	if errors.Is(verifyErr, ErrAuthenticationBusy) {
-		return User{}, "", ErrAuthenticationBusy
+		return LoginOutcome{}, ErrAuthenticationBusy
 	}
 	// Checked after verification rather than before, so a deactivated account
 	// costs the same time as an active one with a wrong password. Returning
 	// early on !IsActive() would make deactivation observable by timing.
-	if unknownUser || verifyErr != nil || !passwordOK || !user.IsActive() {
-		return User{}, "", ErrInvalidCredentials
+	if unknownUser || verifyErr != nil || !passwordOK || !user.IsActive() || !passwordAllowed(user.Role, s.membersSSOOnly) {
+		return LoginOutcome{}, ErrInvalidCredentials
 	}
 
+	required, err := s.mfaRequired(ctx, user.ID)
+	if err != nil {
+		return LoginOutcome{}, err
+	}
+	if required {
+		challenge, err := s.issueMFAChallenge(ctx, user.ID)
+		if err != nil {
+			return LoginOutcome{}, err
+		}
+		return LoginOutcome{User: user, ChallengeToken: challenge}, nil
+	}
 	token, err := s.issueSession(ctx, user, SessionLifetime, client)
 	if err != nil {
-		return User{}, "", err
+		return LoginOutcome{}, err
 	}
-	return user, token, nil
+	return LoginOutcome{User: user, SessionToken: token}, nil
+}
+
+func passwordAllowed(role Role, membersSSOOnly bool) bool {
+	return !membersSSOOnly || role == RoleOwner
 }
 
 func (s *Service) verifyLoginPassword(passwordHash, password string) (bool, error) {
 	return s.verificationGate.verify(s.verifyPassword, passwordHash, password)
 }
 
+// IdentitySource is the provider an identity signed in through: its slug
+// keys user_identities, and LinkByEmail says whether a first sign-in may
+// attach to an existing account with the same email.
+type IdentitySource struct {
+	Provider    string
+	LinkByEmail bool
+}
+
 // LoginWithIdentity signs in the account behind an identity-provider subject,
-// creating it on first sign-in. The caller has already applied the domain
-// policy: this method trusts claims and does not re-check them.
-func (s *Service) LoginWithIdentity(ctx context.Context, provider string, claims IdentityClaims, client SessionClient) (User, string, error) {
+// creating it on first sign-in. The caller has already applied the provider's
+// access policy: this method trusts claims and does not re-check them.
+func (s *Service) LoginWithIdentity(ctx context.Context, source IdentitySource, claims IdentityClaims, client SessionClient) (User, string, error) {
 	if s.identities == nil {
 		return User{}, "", ErrSSONotConfigured
 	}
-	user, err := s.resolveIdentity(ctx, provider, claims)
+	user, err := s.resolveIdentity(ctx, source, claims)
 	if err != nil {
 		return User{}, "", err
 	}
@@ -236,12 +290,15 @@ func (s *Service) LoginWithIdentity(ctx context.Context, provider string, claims
 // account, so a team already using passwords can move to SSO), and failing
 // both by provisioning a new member.
 //
-// The email fallback stops at owner accounts: it refuses with
+// The email fallback runs only for a provider with LinkByEmail: with several
+// providers, any of them could otherwise assert a member's address and take
+// over that account. It also stops at owner accounts: it refuses with
 // ErrInvalidCredentials so the caller's response stays generic, and reports
 // the refusal for the operator. A member link risks one scoped account; an
 // owner link is total control of the deployment handed to whoever holds that
 // mailbox, on a claim Google itself says not to use as a primary identifier.
-func (s *Service) resolveIdentity(ctx context.Context, provider string, claims IdentityClaims) (User, error) {
+func (s *Service) resolveIdentity(ctx context.Context, source IdentitySource, claims IdentityClaims) (User, error) {
+	provider := source.Provider
 	user, err := s.identities.FindUserBySubject(ctx, provider, claims.Subject)
 	if err == nil {
 		return user, nil
@@ -254,11 +311,19 @@ func (s *Service) resolveIdentity(ctx context.Context, provider string, claims I
 	existing, err := s.users.FindByEmail(ctx, email)
 	switch {
 	case err == nil:
+		if !source.LinkByEmail {
+			s.reportError(fmt.Errorf(
+				"sso: refused %s subject %q: account %d already uses its email and the provider "+
+					"does not link existing accounts by email; turn on link by email for this "+
+					"provider if it is trusted to assert that address",
+				provider, claims.Subject, existing.ID))
+			return User{}, ErrInvalidCredentials
+		}
 		if existing.IsOwner() {
 			s.reportError(fmt.Errorf(
 				"sso: refused to link %s subject %q to owner account %q (id %d): "+
-					"linking matches on the email claim, which Google documents as neither "+
-					"unique to an account nor stable over time, so whoever controls that "+
+					"linking matches on the email claim, which providers such as Google document as "+
+					"neither unique to an account nor stable over time, so whoever controls that "+
 					"mailbox would obtain an owner session; owners sign in with a password, "+
 					"which this deployment retains, and SSO is for member accounts. To give "+
 					"this person SSO access, give them a separate member account",
@@ -314,14 +379,13 @@ func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Dur
 	now := s.clock.Now()
 	userAgent := client.storedUserAgent()
 	for range sessionCreationAttempts {
-		rawToken := make([]byte, sessionTokenBytes)
-		if _, err := io.ReadFull(s.entropy, rawToken); err != nil {
+		token, hash, err := newOpaqueToken(s.entropy)
+		if err != nil {
 			return "", fmt.Errorf("generate session token: %w", err)
 		}
-		token := base64.RawURLEncoding.EncodeToString(rawToken)
 		session := NewSession{
 			UserID:     user.ID,
-			TokenHash:  sha256.Sum256(rawToken),
+			TokenHash:  hash,
 			CreatedAt:  now,
 			ExpiresAt:  now.Add(lifetime),
 			LastSeenAt: now,
@@ -337,6 +401,14 @@ func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Dur
 		return token, nil
 	}
 	return "", errors.New("create session: token conflicts exhausted")
+}
+
+func newOpaqueToken(entropy io.Reader) (string, [32]byte, error) {
+	rawToken := make([]byte, sessionTokenBytes)
+	if _, err := io.ReadFull(entropy, rawToken); err != nil {
+		return "", [32]byte{}, err
+	}
+	return base64.RawURLEncoding.EncodeToString(rawToken), sha256.Sum256(rawToken), nil
 }
 
 func TokenHash(token string) ([32]byte, error) {

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/scrub"
 )
 
@@ -156,4 +157,40 @@ type scrubStore struct {
 func (s *scrubStore) Settings(context.Context, int64) (ProjectSettings, error) {
 	s.calls++
 	return ProjectSettings{Scrub: s.config}, nil
+}
+
+type filterStore struct {
+	filters inboundfilter.Config
+	calls   int
+}
+
+func (s *filterStore) Settings(context.Context, int64) (ProjectSettings, error) {
+	s.calls++
+	return ProjectSettings{Scrub: scrub.DefaultConfig(), Filters: s.filters}, nil
+}
+
+func TestProjectSettingsCacheCompilesInboundFilters(t *testing.T) {
+	clock := &testClock{now: cacheBase}
+	store := &filterStore{filters: inboundfilter.Config{Presets: []inboundfilter.PresetID{inboundfilter.PresetScriptError}}}
+	settings, err := NewProjectSettingsCache(store, clock.Now).Lookup(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key, dropped := settings.filter.Match(inboundfilter.Event{Message: "Script error."}); !dropped || key != "preset:script_error" {
+		t.Fatalf("Match = %q, %v", key, dropped)
+	}
+}
+
+func TestProjectSettingsCacheDoesNotCacheInvalidStoredFilters(t *testing.T) {
+	clock := &testClock{now: cacheBase}
+	store := &filterStore{filters: inboundfilter.Config{Rules: []inboundfilter.Rule{{ID: "0123456789abcdef", Kind: inboundfilter.KindMessage, Mode: inboundfilter.ModeRegex, Pattern: "("}}}}
+	cache := NewProjectSettingsCache(store, clock.Now)
+	for range 2 {
+		if _, err := cache.Lookup(t.Context(), 1); err == nil {
+			t.Fatal("a stored rule that does not compile was accepted")
+		}
+	}
+	if store.calls != 2 {
+		t.Fatalf("store calls = %d, want the failure left uncached", store.calls)
+	}
 }

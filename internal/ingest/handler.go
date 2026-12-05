@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/ramilS/faultline/internal/pipeline"
+	"github.com/ramilS/faultline/internal/spike"
 	"github.com/ramilS/faultline/internal/storage"
 )
 
@@ -15,27 +16,37 @@ type Dispatcher func(fingerprintHint string, projectID int64, item pipeline.Item
 // pipeline. projectID scopes the spans; the slice is non-empty.
 type SpanDispatcher func(projectID int64, spans []storage.SpanRow)
 
+// FeedbackDispatcher hands an accepted envelope's user feedback to the
+// persistence pipeline. The hint is the shard-affinity key; the slice is
+// non-empty.
+type FeedbackDispatcher func(shardHint string, projectID int64, feedback []storage.FeedbackRow)
+
 // Handler admits Sentry ingestion envelopes over POST
-// /api/{project_id}/envelope/ (ServeSentry, in sentry_handler.go). It
+// /api/{project_id}/envelope/ (ServeSentry, in sentry_handler.go) and single
+// events over the legacy POST /api/{project_id}/store/ (ServeStore). It
 // authenticates with the project id path segment plus a Sentry public key —
-// from X-Sentry-Auth or the sentry_key query parameter — no session, no
-// Origin check. Order is lookup → decode → charge → deduplicate, so an
+// from X-Sentry-Auth or the sentry_key query parameter — and no session; the
+// project's allowed domains then gate a browser's Origin. Order is lookup → decode → charge → deduplicate, so an
 // oversize or invalid envelope is rejected before it can consume a key's rate
 // budget. Accepted, non-duplicate events are fingerprinted and dispatched to
 // the pipeline before the response.
 type Handler struct {
-	keys          *KeyLookup
-	limiter       *Limiter
-	dedup         *Deduplicator
-	now           Clock
-	reportError   func(error)
-	dispatch      Dispatcher
-	dispatchSpans SpanDispatcher
-	spiller       Spiller
-	durable       bool
-	rules         RuleLookup
-	settings      SettingsLookup
-	symbols       NativeSymbolLookup
+	keys             *KeyLookup
+	limiter          *Limiter
+	spikes           *spike.Guard
+	dedup            *Deduplicator
+	now              Clock
+	reportError      func(error)
+	dispatch         Dispatcher
+	dispatchSpans    SpanDispatcher
+	dispatchFeedback FeedbackDispatcher
+	spiller          Spiller
+	durable          bool
+	rules            RuleLookup
+	settings         SettingsLookup
+	symbols          NativeSymbolLookup
+	observer         Observer
+	drops            DropRecorder
 }
 
 // Spiller durably appends an accepted envelope before the response. spill.Store
@@ -53,10 +64,13 @@ type HandlerOptions struct {
 	ReportError   func(error)
 	Dispatch      Dispatcher
 	DispatchSpans SpanDispatcher
-	Dedup         *Deduplicator
-	Spiller       Spiller
-	Durable       bool
-	Rules         RuleLookup
+	// DispatchFeedback is optional; without it feedback items are accepted
+	// and discarded.
+	DispatchFeedback FeedbackDispatcher
+	Dedup            *Deduplicator
+	Spiller          Spiller
+	Durable          bool
+	Rules            RuleLookup
 	// Settings resolves an event's project settings: the ip-identity opt-in
 	// and data scrubbing (see SettingsLookup, DispatchEnvelope).
 	// Only read on the non-durable dispatch path — see the comment at this
@@ -66,6 +80,12 @@ type HandlerOptions struct {
 	// Symbols names native grouping frames; like Rules, only read on the
 	// non-durable dispatch path.
 	Symbols NativeSymbolLookup
+	Spikes  *spike.Guard
+	// Observer receives every request's outcome; nil observes nothing.
+	Observer Observer
+	// Drops counts events inbound filters drop; like Rules, only read on the
+	// non-durable dispatch path.
+	Drops DropRecorder
 }
 
 func NewHandler(store KeyStore, now Clock, reportError func(error), dispatch Dispatcher, dispatchSpans SpanDispatcher) *Handler {
@@ -95,18 +115,26 @@ func NewHandlerWithOptions(opts HandlerOptions) *Handler {
 	if dedup == nil {
 		dedup = NewDeduplicator()
 	}
+	var observer Observer = noopObserver{}
+	if opts.Observer != nil {
+		observer = opts.Observer
+	}
 	return &Handler{
-		keys:          NewKeyLookup(opts.Store, opts.Now),
-		limiter:       NewLimiter(),
-		dedup:         dedup,
-		now:           opts.Now,
-		reportError:   reportError,
-		dispatch:      dispatch,
-		dispatchSpans: dispatchSpans,
-		spiller:       opts.Spiller,
-		durable:       opts.Durable,
-		rules:         opts.Rules,
-		settings:      opts.Settings,
-		symbols:       opts.Symbols,
+		keys:             NewKeyLookup(opts.Store, opts.Now),
+		limiter:          NewLimiter(),
+		spikes:           opts.Spikes,
+		dedup:            dedup,
+		now:              opts.Now,
+		reportError:      reportError,
+		dispatch:         dispatch,
+		dispatchSpans:    dispatchSpans,
+		dispatchFeedback: opts.DispatchFeedback,
+		spiller:          opts.Spiller,
+		durable:          opts.Durable,
+		rules:            opts.Rules,
+		settings:         opts.Settings,
+		symbols:          opts.Symbols,
+		observer:         observer,
+		drops:            opts.Drops,
 	}
 }

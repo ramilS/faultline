@@ -15,7 +15,7 @@ func corsRequest(method string) *http.Request {
 
 func TestPreflightAnswersWithoutReachingTheHandler(t *testing.T) {
 	reached := false
-	handler := WithCORS(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	handler := WithCORS(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }), nil)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, corsRequest(http.MethodOptions))
@@ -32,7 +32,7 @@ func TestPreflightAnswersWithoutReachingTheHandler(t *testing.T) {
 }
 
 func TestPreflightAllowsExactlyWhatASentrySDKSends(t *testing.T) {
-	handler := WithCORS(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	handler := WithCORS(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), nil)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, corsRequest(http.MethodOptions))
@@ -56,7 +56,7 @@ func TestPreflightAllowsExactlyWhatASentrySDKSends(t *testing.T) {
 func TestCORSNeverAllowsCredentials(t *testing.T) {
 	handler := WithCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
-	}))
+	}), nil)
 
 	for _, method := range []string{http.MethodOptions, http.MethodPost} {
 		recorder := httptest.NewRecorder()
@@ -72,7 +72,7 @@ func TestPostReachesTheHandlerAndCarriesCORSHeaders(t *testing.T) {
 	handler := WithCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"id":"9ec79c33ec9942ab8353589fcb2e04dc"}`))
-	}))
+	}), nil)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, corsRequest(http.MethodPost))
@@ -96,7 +96,7 @@ func TestThrottledResponseExposesRetryAfter(t *testing.T) {
 	handler := WithCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "30")
 		w.WriteHeader(http.StatusTooManyRequests)
-	}))
+	}), nil)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, corsRequest(http.MethodPost))
@@ -114,7 +114,7 @@ func TestThrottledResponseExposesRetryAfter(t *testing.T) {
 
 func TestBothRateLimitHeadersAreExposedToCrossOriginCallers(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	handler := WithCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	handler := WithCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), nil)
 
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/1/envelope/", http.NoBody))
 
@@ -130,7 +130,7 @@ func TestRejectedRequestStillCarriesCORSHeaders(t *testing.T) {
 	handler := NewHandler(&fakeKeyStore{err: ErrKeyNotFound}, (&testClock{now: cacheBase}).Now, func(error) {}, nil, nil)
 
 	recorder := httptest.NewRecorder()
-	WithCORS(http.HandlerFunc(handler.ServeSentry)).ServeHTTP(recorder, sentryRequest("1", "ghost", ""))
+	WithCORS(http.HandlerFunc(handler.ServeSentry), nil).ServeHTTP(recorder, sentryRequest("1", "ghost", ""))
 
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", recorder.Code)
