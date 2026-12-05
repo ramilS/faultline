@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
-import { ssoProviderName } from "@/features/auth/ssoProvider";
+import { ssoProviderEntries, ssoStartHref } from "@/features/auth/ssoProvider";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -97,6 +97,7 @@ export function InvitePage() {
   };
 
   const sso = providers?.sso;
+  const ssoEntries = ssoProviderEntries(sso);
   const passwordOffered = sso?.required_for_members !== true;
 
   return (
@@ -163,14 +164,16 @@ export function InvitePage() {
               </form>
             )}
 
-            {sso?.enabled === true && (
+            {ssoEntries.length > 0 && (
               <>
                 {passwordOffered && <div className="text-muted-foreground my-6 text-center text-xs">or</div>}
-                <Button asChild variant={passwordOffered ? "outline" : "default"} className="w-full">
-                  <a href={`/api/v1/auth/sso/start?invite=${encodeURIComponent(token)}`}>
-                    Continue with {ssoProviderName(sso.provider)}
-                  </a>
-                </Button>
+                <div className="space-y-2">
+                  {ssoEntries.map((entry) => (
+                    <Button key={entry.slug} asChild variant={passwordOffered ? "outline" : "default"} className="w-full">
+                      <a href={ssoStartHref(entry.slug, { invite: token })}>Continue with {entry.name}</a>
+                    </Button>
+                  ))}
+                </div>
               </>
             )}
           </>

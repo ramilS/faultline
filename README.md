@@ -3,7 +3,8 @@
 **Self-hosted, Sentry-compatible error tracking in one Go binary.** A lightweight
 Sentry alternative: keep your Sentry SDKs, point their `dsn` at Faultline, and
 get issues, stack traces and alerts without running Sentry's stack. Your team
-can sign in with Google Workspace or Zitadel, and AI assistants read errors over MCP.
+can sign in with Google Workspace, Zitadel or any OpenID Connect provider, and AI
+assistants read errors over MCP.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/issues-dark.png">
@@ -79,8 +80,9 @@ into the binary; there is no separate service, queue, or worker to run.
   and resolve, ignore or assign them when you give the connection write access
   (see [MCP](#mcp)). Copyable prompts set up the SDK and fix an issue with a
   coding assistant (see [AI assistant prompts](#ai-assistant-prompts)).
-- **Single sign-on** — Google Workspace or Zitadel over OIDC, next to password
-  accounts (see [Single sign-on](#single-sign-on-google-workspace-or-zitadel)).
+- **Single sign-on** — any OpenID Connect provider, with Google Workspace and
+  Zitadel presets and several providers at once, next to password accounts (see
+  [Single sign-on](#single-sign-on-openid-connect)).
 - **Two-factor authentication** — authenticator-app codes and recovery codes for
   password accounts (see [Two-factor authentication](#two-factor-authentication)).
 - **Explicit operations** — no implicit migrations, no implicit accounts.
@@ -109,8 +111,8 @@ Faultline covers error tracking and nothing else. Choose it when you want:
   the Sentry Gradle and bundler plugins.
 - AI assistants reading production errors through MCP, limited to the projects
   the signed-in user can see.
-- Team sign-in through Google Workspace or Zitadel (OIDC), with access limited
-  to your Workspace domains or Zitadel organizations.
+- Team sign-in through Google Workspace, Zitadel, Okta, Keycloak or any other
+  OIDC provider, with access limited to the domains or groups you allow.
 
 It does not do, and a broader tool such as Sentry or GlitchTip may suit you better
 if you need:
@@ -761,7 +763,7 @@ claude mcp add --transport http faultline https://faultline.example.com/mcp
 ```
 
 The same URL works as a Claude.ai custom connector. The client opens Faultline in
-the browser; you sign in as usual (password, Google or Zitadel) and approve it on a
+the browser; you sign in as usual (password or single sign-on) and approve it on a
 consent page that names the app, the host it returns to, and whether it identified
 itself with a metadata document or registered itself. Nothing is issued without
 your click, and the page is shown on every authorization. The client gets an
@@ -831,7 +833,7 @@ through a channel you trust.
 
 Opening the link shows the address it was issued for. The invitee chooses a
 name and a password (12 characters minimum) and is signed in as a **member**,
-added to the group if one was chosen. With [single sign-on](#single-sign-on-google-workspace-or-zitadel)
+added to the group if one was chosen. With [single sign-on](#single-sign-on-openid-connect)
 configured they can instead continue with the identity provider, which must
 report the same, verified email address the invite names. A deployment has
 one owner, so an invite always creates a member.
@@ -884,7 +886,7 @@ docker compose exec faultline faultline user mfa-reset --email admin@example.com
 What it does not cover:
 
 - **SSO sign-ins skip it.** The identity provider owns the second factor for
-  Google and Zitadel accounts, so enforce it there. An account that has both a
+  single sign-on accounts, so enforce it there. An account that has both a
   password and a linked identity is asked for a code on the password path only.
 - **API tokens and MCP OAuth are unaffected.** A token keeps working whether or
   not two-factor authentication is on; the browser consent for an MCP client
@@ -894,38 +896,92 @@ What it does not cover:
   read the database can generate codes, so protect it and its backups as you would
   the password hashes next to it. Recovery codes are stored only as SHA-256 hashes.
 
-## Single sign-on (Google Workspace or Zitadel)
+## Single sign-on (OpenID Connect)
 
-Optional. Members of a Google Workspace domain or of a Zitadel organization
-sign in through that provider, and an account is created on their first
-sign-in. One provider per deployment. Configuration is environment-only and
-takes effect at startup — there is no UI for it.
+Optional. Members sign in through any OpenID Connect provider — Google
+Workspace, Zitadel, Okta, Keycloak, Microsoft Entra, Authentik and so on — and
+an account is created on their first sign-in. Several providers can be on at
+once: the sign-in page shows a button for each. A provider comes from one of two
+places:
+
+- **The environment**: one provider, read at startup. Existing Google and
+  Zitadel configurations keep working unchanged.
+- **The dashboard or the API**: any number, added by the owner under
+  **Settings → Single sign-on** (`/api/v1/settings/sso-providers`), effective
+  immediately.
+
+Every provider uses the same redirect URI, `/api/v1/auth/sso/callback` on your
+Faultline host: `FAULTLINE_OIDC_REDIRECT_URL` when set, otherwise derived from
+`FAULTLINE_PUBLIC_URL` when that is `https` (or `localhost`). Register it with
+each provider. Without either, providers cannot be added through the API.
+
+### What every provider is configured with
+
+- **Issuer**: Faultline reads the endpoints and signing keys from the issuer's
+  `/.well-known/openid-configuration`, and refuses a document that names another
+  issuer. `https` only (`http` is accepted for `localhost`).
+- **Client id and secret**: a confidential client using the authorization-code
+  flow with PKCE.
+- **Scopes**: `openid email profile` plus any you add (for example `groups`).
+- **Claims**: which claims hold the email, `email_verified`, the name, the
+  domain and the groups. The defaults are the standard `email`,
+  `email_verified`, `name` and `groups`; the domain defaults to the part of the
+  verified email after `@`. Claims are read from the ID token, and from the
+  userinfo endpoint too when that option is on (userinfo must describe the same
+  subject). Map only claims the provider itself verifies: a claim the user can
+  edit lets them choose their own email or groups.
+- **Allowed domains and allowed groups**: at least one entry in either list is
+  required — Faultline never admits everyone a provider knows. Both are matched
+  **exactly**: `company.com` admits that domain only, not `evil-company.com` or
+  `eu.company.com`, and the group `eng` is not `engineering`. With both lists
+  set an account needs both. The email must be present and `email_verified`
+  must be `true` (a boolean or the string `"true"`), whatever the lists say.
+- **Link by email**: whether a first sign-in may attach to an existing member
+  account with the same email (see [below](#linking-existing-accounts)).
+
+The issuer and the slug — the short name in the provider's URL, which also keys
+its linked accounts — cannot change after a provider is added; delete it and
+add it again. **Deleting a provider unlinks every account linked through it**:
+the accounts stay, and their members sign in another way. The client secret is
+stored in the database in plain text, like notification credentials, and is
+never returned by the API: leave it empty when editing to keep it. Before
+saving, Faultline runs discovery against the issuer, so a typo is refused
+instead of breaking the sign-in page.
+
+### Environment variables
 
 | Variable | Meaning |
 |---|---|
-| `FAULTLINE_OIDC_CLIENT_ID` | OAuth client id. **This one is the switch**: SSO is off while it is unset. |
-| `FAULTLINE_OIDC_PROVIDER` | `google` (default) or `zitadel`. |
-| `FAULTLINE_OIDC_ISSUER` | `https://accounts.google.com` for Google; your instance URL for Zitadel, e.g. `https://auth.example.com`. |
+| `FAULTLINE_OIDC_CLIENT_ID` | OAuth client id. **This one is the switch** for the environment's provider: it is off while this is unset. |
+| `FAULTLINE_OIDC_PROVIDER` | `google` (default), `zitadel` or `generic`. |
+| `FAULTLINE_OIDC_ISSUER` | `https://accounts.google.com` for Google; your instance URL for Zitadel, e.g. `https://auth.example.com`; the issuer URL for any other provider. |
 | `FAULTLINE_OIDC_CLIENT_SECRET` | OAuth client secret. |
-| `FAULTLINE_OIDC_REDIRECT_URL` | Where the provider sends the caller back: faultline serves the callback at `/api/v1/auth/sso/callback`, and this value must be the redirect URI registered with the provider. |
+| `FAULTLINE_OIDC_REDIRECT_URL` | The redirect URI registered with the provider, Faultline's `/api/v1/auth/sso/callback`. Required with `FAULTLINE_OIDC_CLIENT_ID`; on its own it sets the redirect URI for providers added through the API. |
 | `FAULTLINE_OIDC_ALLOWED_HD` | Google only. Comma-separated Workspace domains permitted to sign in. |
 | `FAULTLINE_OIDC_ALLOWED_ORGS` | Zitadel only. Comma-separated organization ids permitted to sign in. |
-| `FAULTLINE_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Ignored while SSO is off. |
+| `FAULTLINE_OIDC_ALLOWED_DOMAINS` | `generic` only. Comma-separated domains permitted to sign in. |
+| `FAULTLINE_OIDC_ALLOWED_GROUPS` | `generic` only. Comma-separated groups permitted to sign in. |
+| `FAULTLINE_OIDC_SLUG` | `generic` only, `oidc` by default. The provider's slug. |
+| `FAULTLINE_OIDC_SCOPES` | `generic` only. Extra scopes, separated by spaces or commas. |
+| `FAULTLINE_OIDC_USERINFO` | `generic` only, `false` by default. `true` also reads claims from the userinfo endpoint. |
+| `FAULTLINE_OIDC_EMAIL_CLAIM`, `FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM`, `FAULTLINE_OIDC_NAME_CLAIM`, `FAULTLINE_OIDC_DOMAIN_CLAIM`, `FAULTLINE_OIDC_GROUPS_CLAIM` | `generic` only. Claim names, when they differ from the defaults above. |
+| `FAULTLINE_OIDC_NAME` | Optional. The button label: `Google`, `Zitadel` or `SSO` by default. |
+| `FAULTLINE_OIDC_LINK_BY_EMAIL` | Optional, `true` by default, as before this switch existed. `false` refuses a first sign-in whose email belongs to an existing account. |
+| `FAULTLINE_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Takes effect only if a provider exists at startup. |
 
-Once `FAULTLINE_OIDC_CLIENT_ID` is set, **every other variable is required**,
-except `FAULTLINE_OIDC_PROVIDER` and the allowlist of the provider you did not
-pick, which must stay empty:
-the process refuses to start if any is missing or empty, rather than falling
-back to a permissive default. `FAULTLINE_OIDC_ISSUER` and
-`FAULTLINE_OIDC_REDIRECT_URL` must be `https` (`http` is accepted only for
-`localhost`, which is what Google itself permits for loopback development).
+Once `FAULTLINE_OIDC_CLIENT_ID` is set, the issuer, secret, redirect URL and the
+allowlist of the chosen provider are required, and the variables of the other
+providers must stay empty: the process refuses to start rather than falling back
+to a permissive default. It also refuses to start when a provider added through
+the API has the environment provider's slug.
 
-`FAULTLINE_OIDC_ALLOWED_HD` is matched **exactly**, case-insensitively, against
-the `hd` claim inside the verified ID token. It is not the email domain and it
-is not a suffix: configuring `company.com` admits `hd == "company.com"` and
-nothing else — not `evil-company.com`, not `eu.company.com`, and not somebody
-whose address merely ends in `@company.com`. A personal Google account carries
-no `hd` claim at all, so it can never pass, whatever its address.
+`FAULTLINE_OIDC_ALLOWED_HD` is matched exactly, case-insensitively, against
+the `hd` claim inside the verified ID token. It is not the email domain:
+configuring `company.com` admits `hd == "company.com"` and nothing else — not
+somebody whose address merely ends in `@company.com`. A personal Google account
+carries no `hd` claim at all, so it can never pass, whatever its address. In the
+dashboard, the *Google Workspace* preset sets the domain claim to `hd` for the
+same effect.
 
 For Zitadel, register a Web application with a client secret and the redirect
 URI above. Faultline requests the `urn:zitadel:iam:user:resourceowner` scope
@@ -935,7 +991,12 @@ matched exactly against `urn:zitadel:iam:user:resourceowner:id`, the id of
 the organization that owns the user — the organization id from the Zitadel
 console, not its name or domain. A user of another organization on the same
 instance cannot pass, and neither can one whose email Zitadel has not
-verified.
+verified. The dashboard's *Zitadel* preset sets the same scope, userinfo and
+groups claim; put the organization ids in *Allowed groups*.
+
+A provider that never sends `email_verified` (Microsoft Entra ID, for one) can
+be used only with a claim mapping that points at a claim the provider verifies;
+otherwise every sign-in is refused.
 
 What a first sign-in produces:
 
@@ -951,15 +1012,26 @@ What a first sign-in produces:
   disabled; session expiry is its only revocation mechanism, and the shorter
   lifetime is what bounds how long a disabled IdP account keeps working.
 
-**An owner account is never linked by SSO.** Linking an identity to an existing
-account matches on the `email` claim, which Google documents as neither unique
-to an account nor stable over time — for an owner that would hand control of
-the whole deployment to whoever holds that mailbox. Owners sign in with a
-password, which is retained precisely so the team can still reach its own error
-tracker when the identity provider is unreachable. Members are linked as
-normal, which is how an existing team migrates to SSO — or from Google to
-Zitadel: identities are stored per provider, so after the switch each member
-is linked again by email on their first Zitadel sign-in.
+### Linking existing accounts
+
+A returning identity is found by its provider and subject. A first sign-in
+whose verified email belongs to an existing account is linked to it only when
+the provider has **link by email** on — off by default for providers added
+through the API, on by default for the environment's provider. With several
+providers, link by email means trusting each of them with every address it can
+mark verified: whoever it vouches for gets that member's account. Off, such a
+sign-in is refused with the same message as any other refusal, and the operator
+log says why; invite the person or turn the option on.
+
+**An owner account is never linked by SSO.** Linking matches on the `email`
+claim, which providers such as Google document as neither unique to an account
+nor stable over time — for an owner that would hand control of the whole
+deployment to whoever holds that mailbox. Owners sign in with a password, which
+is retained precisely so the team can still reach its own error tracker when the
+identity provider is unreachable. Members are linked as normal, which is how an
+existing team migrates to SSO — or from Google to Zitadel: identities are stored
+per provider, so after the switch each member is linked again by email on their
+first Zitadel sign-in.
 
 The sign-in callback is rate-limited **per source address**, not per account,
 because at that point in the flow there is no account yet to key on. If you
@@ -992,7 +1064,8 @@ identity provider:
   signed in. To end them at once, have members use *Sign out of all other sessions*
   or deactivate and reactivate the account.
 
-`GET /api/v1/auth/providers` reports the switch as `sso.required_for_members`.
+`GET /api/v1/auth/providers` reports the switch as `sso.required_for_members`,
+next to `sso.providers`, the slug and name of each provider.
 
 > **Before enabling this in production, complete one manual sign-in against
 > the real provider.** The automated tests verify faultline's own OIDC handling

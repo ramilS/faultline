@@ -64,18 +64,34 @@ describe("LoginPage", () => {
     ["google", "Sign in with Google"],
     ["zitadel", "Sign in with Zitadel"],
     ["okta", "Sign in with SSO"],
-    [undefined, "Sign in with SSO"],
-  ])("names the configured SSO provider %s on the button", async (provider, label) => {
+  ])("names the single provider %s an older server reports on the button", async (provider, label) => {
     mockProviders({ sso: { enabled: true, provider } });
     renderLoginPage();
 
     const link = await screen.findByRole("link", { name: label });
-    expect(link.getAttribute("href")).toBe("/api/v1/auth/sso/start");
+    expect(link.getAttribute("href")).toBe(`/api/v1/auth/sso/start?provider=${provider}`);
+  });
+
+  it("offers one button per configured provider", async () => {
+    mockProviders({
+      sso: {
+        enabled: true,
+        provider: "google",
+        providers: [
+          { slug: "google", name: "Google" },
+          { slug: "corp-okta", name: "Corp Okta" }
+        ]
+      }
+    });
+    renderLoginPage();
+
+    expect((await screen.findByRole("link", { name: "Sign in with Google" })).getAttribute("href")).toBe("/api/v1/auth/sso/start?provider=google");
+    expect(screen.getByRole("link", { name: "Sign in with Corp Okta" }).getAttribute("href")).toBe("/api/v1/auth/sso/start?provider=corp-okta");
   });
 
   it.each([
-    ["/oauth/authorize?rid=abc", "/api/v1/auth/sso/start?next=%2Foauth%2Fauthorize%3Frid%3Dabc"],
-    ["//evil.example", "/api/v1/auth/sso/start"]
+    ["/oauth/authorize?rid=abc", "/api/v1/auth/sso/start?provider=zitadel&next=%2Foauth%2Fauthorize%3Frid%3Dabc"],
+    ["//evil.example", "/api/v1/auth/sso/start?provider=zitadel"]
   ])("carries a safe next path %s through SSO", async (next, href) => {
     mockProviders({ sso: { enabled: true, provider: "zitadel" } });
     renderLoginPage(`/login?next=${encodeURIComponent(next)}`);

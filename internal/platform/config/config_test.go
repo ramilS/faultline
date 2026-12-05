@@ -228,17 +228,17 @@ func TestLoadSSONormalizesDomains(t *testing.T) {
 	}
 }
 
-func TestLoadSSOOnlyMembersTakesEffectOnlyWithSSO(t *testing.T) {
+func TestLoadSSOOnlyMembers(t *testing.T) {
 	cases := map[string]struct {
 		clientID string
 		value    string
 		want     bool
 		wantErr  bool
 	}{
-		"on with sso":     {clientID: "client", value: "true", want: true},
-		"off by default":  {clientID: "client"},
-		"ignored without": {value: "true"},
-		"not a boolean":   {clientID: "client", value: "members", wantErr: true},
+		"on with sso":                          {clientID: "client", value: "true", want: true},
+		"off by default":                       {clientID: "client"},
+		"read without an environment provider": {value: "true", want: true},
+		"not a boolean":                        {clientID: "client", value: "members", wantErr: true},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -259,6 +259,94 @@ func TestLoadSSOOnlyMembersTakesEffectOnlyWithSSO(t *testing.T) {
 			}
 			if cfg.SSO.OnlyMembers != testCase.want {
 				t.Fatalf("OnlyMembers = %v, want %v", cfg.SSO.OnlyMembers, testCase.want)
+			}
+		})
+	}
+}
+
+func TestLoadGenericSSO(t *testing.T) {
+	base := map[string]string{
+		"FAULTLINE_OIDC_PROVIDER":       "generic",
+		"FAULTLINE_OIDC_ISSUER":         "https://idp.corp.example/realms/corp",
+		"FAULTLINE_OIDC_SCOPES":         "groups offline_access",
+		"FAULTLINE_OIDC_GROUPS_CLAIM":   "roles",
+		"FAULTLINE_OIDC_ALLOWED_GROUPS": "Engineering Team, ops",
+		"FAULTLINE_OIDC_USERINFO":       "true",
+		"FAULTLINE_OIDC_LINK_BY_EMAIL":  "false",
+	}
+	cases := map[string]struct {
+		override map[string]string
+		wantErr  bool
+	}{
+		"groups allowlist":                {nil, false},
+		"domains allowlist":               {map[string]string{"FAULTLINE_OIDC_ALLOWED_GROUPS": "", "FAULTLINE_OIDC_ALLOWED_DOMAINS": "Corp.Example"}, false},
+		"no allowlist":                    {map[string]string{"FAULTLINE_OIDC_ALLOWED_GROUPS": ""}, true},
+		"google allowlist on generic":     {map[string]string{"FAULTLINE_OIDC_ALLOWED_HD": "corp.example"}, true},
+		"generic setting on google":       {map[string]string{"FAULTLINE_OIDC_PROVIDER": "google", "FAULTLINE_OIDC_ALLOWED_HD": "corp.example"}, true},
+		"not a boolean for link by email": {map[string]string{"FAULTLINE_OIDC_LINK_BY_EMAIL": "maybe"}, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
+			t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
+			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
+			for key, value := range base {
+				t.Setenv(key, value)
+			}
+			for key, value := range testCase.override {
+				t.Setenv(key, value)
+			}
+
+			cfg, err := Load()
+			if testCase.wantErr {
+				if err == nil {
+					t.Fatalf("Load() accepted %v", testCase.override)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			sso := cfg.SSO
+			if sso.Provider != SSOProviderGeneric || sso.Slug != "oidc" || sso.DisplayName != "SSO" || !sso.UseUserInfo || sso.LinkByEmail ||
+				sso.GroupsClaim != "roles" || !slices.Equal(sso.Scopes, []string{"groups", "offline_access"}) {
+				t.Fatalf("SSO = %+v", sso)
+			}
+			if name == "groups allowlist" && !slices.Equal(sso.AllowedGroups, []string{"Engineering Team", "ops"}) {
+				t.Fatalf("AllowedGroups = %q, want group names kept whole", sso.AllowedGroups)
+			}
+			if name == "domains allowlist" && !slices.Equal(sso.AllowedDomains, []string{"corp.example"}) {
+				t.Fatalf("AllowedDomains = %q", sso.AllowedDomains)
+			}
+		})
+	}
+}
+
+func TestLoadSSOCallbackURL(t *testing.T) {
+	cases := map[string]struct {
+		redirect, public, want string
+	}{
+		"explicit redirect":       {"https://sso.example/api/v1/auth/sso/callback", "https://faultline.example", "https://sso.example/api/v1/auth/sso/callback"},
+		"derived from public url": {"", "https://faultline.example", "https://faultline.example/api/v1/auth/sso/callback"},
+		"plaintext public url":    {"", "http://faultline.example", ""},
+		"loopback public url":     {"", "http://localhost:8080", "http://localhost:8080/api/v1/auth/sso/callback"},
+		"neither":                 {"", "", ""},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", testCase.redirect)
+			t.Setenv("FAULTLINE_PUBLIC_URL", testCase.public)
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if cfg.SSO.CallbackURL != testCase.want || cfg.SSO.Enabled() {
+				t.Fatalf("CallbackURL = %q (enabled %v), want %q without an environment provider", cfg.SSO.CallbackURL, cfg.SSO.Enabled(), testCase.want)
 			}
 		})
 	}
@@ -404,6 +492,18 @@ func clearEnvironment(t *testing.T) {
 		"FAULTLINE_OIDC_ALLOWED_HD",
 		"FAULTLINE_OIDC_PROVIDER",
 		"FAULTLINE_OIDC_ALLOWED_ORGS",
+		"FAULTLINE_OIDC_SLUG",
+		"FAULTLINE_OIDC_NAME",
+		"FAULTLINE_OIDC_SCOPES",
+		"FAULTLINE_OIDC_USERINFO",
+		"FAULTLINE_OIDC_EMAIL_CLAIM",
+		"FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM",
+		"FAULTLINE_OIDC_NAME_CLAIM",
+		"FAULTLINE_OIDC_DOMAIN_CLAIM",
+		"FAULTLINE_OIDC_GROUPS_CLAIM",
+		"FAULTLINE_OIDC_ALLOWED_DOMAINS",
+		"FAULTLINE_OIDC_ALLOWED_GROUPS",
+		"FAULTLINE_OIDC_LINK_BY_EMAIL",
 	} {
 		t.Setenv(key, "")
 	}

@@ -256,14 +256,22 @@ func (s *Service) verifyLoginPassword(passwordHash, password string) (bool, erro
 	return s.verificationGate.verify(s.verifyPassword, passwordHash, password)
 }
 
+// IdentitySource is the provider an identity signed in through: its slug
+// keys user_identities, and LinkByEmail says whether a first sign-in may
+// attach to an existing account with the same email.
+type IdentitySource struct {
+	Provider    string
+	LinkByEmail bool
+}
+
 // LoginWithIdentity signs in the account behind an identity-provider subject,
-// creating it on first sign-in. The caller has already applied the domain
-// policy: this method trusts claims and does not re-check them.
-func (s *Service) LoginWithIdentity(ctx context.Context, provider string, claims IdentityClaims, client SessionClient) (User, string, error) {
+// creating it on first sign-in. The caller has already applied the provider's
+// access policy: this method trusts claims and does not re-check them.
+func (s *Service) LoginWithIdentity(ctx context.Context, source IdentitySource, claims IdentityClaims, client SessionClient) (User, string, error) {
 	if s.identities == nil {
 		return User{}, "", ErrSSONotConfigured
 	}
-	user, err := s.resolveIdentity(ctx, provider, claims)
+	user, err := s.resolveIdentity(ctx, source, claims)
 	if err != nil {
 		return User{}, "", err
 	}
@@ -282,12 +290,15 @@ func (s *Service) LoginWithIdentity(ctx context.Context, provider string, claims
 // account, so a team already using passwords can move to SSO), and failing
 // both by provisioning a new member.
 //
-// The email fallback stops at owner accounts: it refuses with
+// The email fallback runs only for a provider with LinkByEmail: with several
+// providers, any of them could otherwise assert a member's address and take
+// over that account. It also stops at owner accounts: it refuses with
 // ErrInvalidCredentials so the caller's response stays generic, and reports
 // the refusal for the operator. A member link risks one scoped account; an
 // owner link is total control of the deployment handed to whoever holds that
 // mailbox, on a claim Google itself says not to use as a primary identifier.
-func (s *Service) resolveIdentity(ctx context.Context, provider string, claims IdentityClaims) (User, error) {
+func (s *Service) resolveIdentity(ctx context.Context, source IdentitySource, claims IdentityClaims) (User, error) {
+	provider := source.Provider
 	user, err := s.identities.FindUserBySubject(ctx, provider, claims.Subject)
 	if err == nil {
 		return user, nil
@@ -300,11 +311,19 @@ func (s *Service) resolveIdentity(ctx context.Context, provider string, claims I
 	existing, err := s.users.FindByEmail(ctx, email)
 	switch {
 	case err == nil:
+		if !source.LinkByEmail {
+			s.reportError(fmt.Errorf(
+				"sso: refused %s subject %q: account %d already uses its email and the provider "+
+					"does not link existing accounts by email; turn on link by email for this "+
+					"provider if it is trusted to assert that address",
+				provider, claims.Subject, existing.ID))
+			return User{}, ErrInvalidCredentials
+		}
 		if existing.IsOwner() {
 			s.reportError(fmt.Errorf(
 				"sso: refused to link %s subject %q to owner account %q (id %d): "+
-					"linking matches on the email claim, which Google documents as neither "+
-					"unique to an account nor stable over time, so whoever controls that "+
+					"linking matches on the email claim, which providers such as Google document as "+
+					"neither unique to an account nor stable over time, so whoever controls that "+
 					"mailbox would obtain an owner session; owners sign in with a password, "+
 					"which this deployment retains, and SSO is for member accounts. To give "+
 					"this person SSO access, give them a separate member account",

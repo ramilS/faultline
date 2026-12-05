@@ -19,6 +19,7 @@ import { ArtifactsPage } from "@/features/artifacts/ArtifactsPage";
 import { ConsentPage } from "@/features/oauth/ConsentPage";
 import { DataScrubbingPage } from "@/features/settings/DataScrubbingPage";
 import { GlobalDataScrubbingPage } from "@/features/settings/GlobalDataScrubbingPage";
+import { SsoProvidersPage } from "@/features/settings/SsoProvidersPage";
 import { InboundFiltersPage } from "@/features/settings/InboundFiltersPage";
 import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
 import { KeysPage } from "@/features/settings/KeysPage";
@@ -78,6 +79,14 @@ export function AppRouter() {
             element={
               <RequireOwner subject="data scrubbing">
                 <GlobalDataScrubbingPage />
+              </RequireOwner>
+            }
+          />
+          <Route
+            path="/settings/sso"
+            element={
+              <RequireOwner subject="single sign-on">
+                <SsoProvidersPage />
               </RequireOwner>
             }
           />

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -71,22 +72,22 @@ func TestMalformedDoubleSlashPathNeverSucceeds(t *testing.T) {
 	t.Logf("double-slash API path status = %d", recorder.Code)
 }
 
-// stubSSOService and stubIdentityLoginService satisfy api.SSOService and
-// api.IdentityLoginService just well enough to build an *api.SSOHandler for
-// routing tests — none of these tests ever invoke a handler.
-type stubSSOService struct{}
+// stubSSOProviders and stubIdentityLoginService satisfy api.SSOProviders
+// and api.IdentityLoginService just well enough to build an *api.SSOHandler
+// for routing tests — none of these tests ever invoke a handler.
+type stubSSOProviders struct{}
 
-func (stubSSOService) Name() string { return auth.ProviderGoogle }
+func (stubSSOProviders) Providers(context.Context) ([]auth.ProviderSummary, error) {
+	return []auth.ProviderSummary{{Slug: auth.ProviderGoogle, DisplayName: "Google"}}, nil
+}
 
-func (stubSSOService) AuthCodeURL(string, string, string) string { return "" }
-
-func (stubSSOService) Exchange(context.Context, string, string, string) (auth.IdentityClaims, error) {
-	return auth.IdentityClaims{}, nil
+func (stubSSOProviders) Provider(context.Context, string) (api.SSOService, error) {
+	return nil, auth.ErrNotFound
 }
 
 type stubIdentityLoginService struct{}
 
-func (stubIdentityLoginService) LoginWithIdentity(context.Context, string, auth.IdentityClaims, auth.SessionClient) (auth.User, string, error) {
+func (stubIdentityLoginService) LoginWithIdentity(context.Context, auth.IdentitySource, auth.IdentityClaims, auth.SessionClient) (auth.User, string, error) {
 	return auth.User{}, "", nil
 }
 
@@ -95,47 +96,38 @@ func (stubIdentityLoginService) AcceptInviteWithIdentity(context.Context, string
 }
 
 func testSSOHandler() *api.SSOHandler {
-	return api.NewSSOHandler(stubSSOService{}, stubIdentityLoginService{}, nil, nil, api.Options{})
+	return api.NewSSOHandler(stubSSOProviders{}, stubIdentityLoginService{}, nil, api.Options{})
 }
 
-// With no SSOHandler wired, ssoRoutes must yield only the providers probe:
-// the flow routes redirecting to a provider that does not exist would be
-// worse than a 404.
-func TestSSORoutesWithoutHandlerOnlyAdvertisesProviders(t *testing.T) {
-	routes := ssoRoutes(Dependencies{})
-	if len(routes) != 1 {
-		t.Fatalf("routes = %d, want 1", len(routes))
+func TestSSORoutes(t *testing.T) {
+	cases := map[string]struct {
+		dependencies Dependencies
+		want         map[string]gate
+	}{
+		"nothing wired": {Dependencies{}, map[string]gate{"GET /api/v1/auth/providers": gatePublic}},
+		"sign-in flow": {Dependencies{SSOHandler: testSSOHandler()}, map[string]gate{
+			"GET /api/v1/auth/providers":    gatePublic,
+			"GET /api/v1/auth/sso/start":    gatePublic,
+			"GET /api/v1/auth/sso/callback": gatePublic,
+		}},
+		"provider management": {Dependencies{SSOProviderAdministration: &auth.ProviderDirectory{}}, map[string]gate{
+			"GET /api/v1/auth/providers":                   gatePublic,
+			"GET /api/v1/settings/sso-providers":           gateOwner,
+			"POST /api/v1/settings/sso-providers":          gateOwner,
+			"PUT /api/v1/settings/sso-providers/{slug}":    gateOwner,
+			"DELETE /api/v1/settings/sso-providers/{slug}": gateOwner,
+		}},
 	}
-	if routes[0].pattern != "GET /api/v1/auth/providers" {
-		t.Errorf("pattern = %q, want GET /api/v1/auth/providers", routes[0].pattern)
-	}
-}
-
-// With an SSOHandler wired, ssoRoutes must yield all three routes.
-func TestSSORoutesWithHandlerAdvertisesFullFlow(t *testing.T) {
-	routes := ssoRoutes(Dependencies{SSOHandler: testSSOHandler()})
-	wantPatterns := map[string]bool{
-		"GET /api/v1/auth/providers":    true,
-		"GET /api/v1/auth/sso/start":    true,
-		"GET /api/v1/auth/sso/callback": true,
-	}
-	if len(routes) != len(wantPatterns) {
-		t.Fatalf("routes = %d, want %d", len(routes), len(wantPatterns))
-	}
-	for _, current := range routes {
-		if !wantPatterns[current.pattern] {
-			t.Errorf("unexpected pattern %q", current.pattern)
-		}
-	}
-}
-
-// Every SSO route is gatePublic: the caller has no session yet by
-// definition, and /auth/providers must be readable before anyone signs in.
-func TestSSORoutesAreAllGatePublic(t *testing.T) {
-	routes := ssoRoutes(Dependencies{SSOHandler: testSSOHandler()})
-	for _, current := range routes {
-		if current.gate != gatePublic {
-			t.Errorf("route %q gate = %v, want gatePublic", current.pattern, current.gate)
-		}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			routes := ssoRoutes(testCase.dependencies)
+			got := map[string]gate{}
+			for _, current := range routes {
+				got[current.pattern] = current.gate
+			}
+			if !maps.Equal(got, testCase.want) {
+				t.Fatalf("routes = %v, want %v", got, testCase.want)
+			}
+		})
 	}
 }
