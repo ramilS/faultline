@@ -4,6 +4,7 @@ import type {
   NotificationChannelKind,
   NotificationLevel,
   NotificationMuteRule,
+  NotificationTagFilter,
   NotificationThreshold
 } from "../../api.ts";
 import { toMuteRules } from "./muteRuleModel.ts";
@@ -144,6 +145,8 @@ export interface ChannelFormValues {
   topic: string;
   /** Rows left blank are dropped on submit. */
   muteRules: NotificationMuteRule[];
+  /** Rows left blank are dropped on submit. */
+  tagFilters: NotificationTagFilter[];
 }
 
 export interface ChannelFormErrors {
@@ -155,6 +158,7 @@ export interface ChannelFormErrors {
   threshold: string | null;
   headers: string | null;
   zulip: string | null;
+  tagFilters: string | null;
 }
 
 export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
@@ -165,7 +169,8 @@ export const NO_CHANNEL_FORM_ERRORS: ChannelFormErrors = {
   triggers: null,
   threshold: null,
   headers: null,
-  zulip: null
+  zulip: null,
+  tagFilters: null
 };
 
 const PROXY_URL = /^(https?|socks5h?):\/\/[^/\s?#]+\/?$/i;
@@ -195,7 +200,8 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       botEmail: "",
       stream: "",
       topic: "Faultline",
-      muteRules: []
+      muteRules: [],
+      tagFilters: []
     };
   }
   return {
@@ -219,7 +225,8 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
     botEmail: channel.settings.bot_email ?? "",
     stream: channel.settings.stream ?? "",
     topic: channel.settings.topic ?? "",
-    muteRules: channel.mute_rules
+    muteRules: channel.mute_rules,
+    tagFilters: channel.tag_filters
   };
 }
 
@@ -275,6 +282,7 @@ export function channelFormErrors(values: ChannelFormValues, isEditing: boolean)
   if (values.kind === "zulip") {
     errors.zulip = zulipError(values);
   }
+  errors.tagFilters = tagFiltersError(values.tagFilters);
   return errors;
 }
 
@@ -311,6 +319,15 @@ function headerRowsError(rows: readonly HeaderRow[]): string | null {
   return null;
 }
 
+function tagFiltersError(rows: readonly NotificationTagFilter[]): string | null {
+  const halfFilled = rows.some((row) => (row.key.trim() === "") !== (row.value.trim() === ""));
+  return halfFilled ? "Give every tag filter both a key and a value." : null;
+}
+
+export function toTagFilters(rows: readonly NotificationTagFilter[]): NotificationTagFilter[] {
+  return rows.map((row) => ({ key: row.key.trim(), value: row.value.trim() })).filter((row) => row.key !== "" && row.value !== "");
+}
+
 function zulipError(values: ChannelFormValues): string | null {
   if (!values.botEmail.includes("@")) {
     return "Enter the bot's email address.";
@@ -342,7 +359,8 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean): N
       : null,
     environments: parseEnvironments(values.environments),
     min_level: values.minLevel,
-    mute_rules: toMuteRules(values.muteRules)
+    mute_rules: toMuteRules(values.muteRules),
+    tag_filters: toTagFilters(values.tagFilters)
   };
   const secret = values.secret.trim();
   if (CHANNEL_KINDS[values.kind].secret !== null && (secret !== "" || !isEditing)) {

@@ -387,6 +387,15 @@ Each channel chooses new issues, regressions (a resolved issue seen again), or
 both, a minimum level, and optionally a list of environments. *Test* sends a
 sample message right away and shows the destination's own error if it refuses.
 
+A channel can also require tags: with `customer = acme-*` it is notified only
+when the event that triggered the notification has a `customer` tag starting
+with `acme-` (`*` stands for any text; with several filters, every one must
+match). Like the environment filter, it is judged on the events that created or
+reopened the issue, and the notification links to the first of them that
+matches both; the `environment` and `release` tags are the event's own. For a
+frequency alert it is judged on the event that reached the threshold, while the
+count still covers every event in the channel's environments.
+
 Mute rules silence notifications about matching issues. A rule names a field
 (the issue's title, its culprit, or its exception type, the part of the title
 before the first `: `, as in `TypeError` for `TypeError: x is undefined`) and a

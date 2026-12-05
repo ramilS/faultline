@@ -60,6 +60,7 @@ const telegram: NotificationChannel = {
   min_level: "error",
   telegram_buttons: false,
   mute_rules: [],
+  tag_filters: [],
   last_success_at: "2026-10-15T08:00:00Z",
   last_error: "telegram: HTTP 403: Forbidden: bot was kicked from the group chat",
   last_error_at: "2026-10-15T09:00:00Z",
@@ -90,12 +91,13 @@ describe("NotificationsPage", () => {
   });
 
   it("lists channels with their filters and a failing delivery's reason", async () => {
-    listChannels.mockResolvedValue([telegram]);
+    listChannels.mockResolvedValue([telegram, { ...telegram, id: 4, name: "Acme only", last_error: null, last_error_at: null, tag_filters: [{ key: "customer", value: "acme" }] }]);
 
     renderPage();
 
     expect(await screen.findByText("Backend on-call")).toBeDefined();
     expect(screen.getByText("New issues and regressions · error and above · production")).toBeDefined();
+    expect(screen.getByText("New issues and regressions · error and above · production · customer=acme")).toBeDefined();
     expect(screen.getByText(/bot was kicked from the group chat/)).toBeDefined();
     expect(listChannels).toHaveBeenCalledWith("shop");
   });
@@ -146,6 +148,9 @@ describe("NotificationsPage", () => {
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
     fireEvent.change(screen.getByLabelText("Environments"), { target: { value: "production, staging" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add tag filter" }));
+    fireEvent.change(screen.getByLabelText("Tag filter 1 key"), { target: { value: "customer" } });
+    fireEvent.change(screen.getByLabelText("Tag filter 1 value"), { target: { value: "acme-*" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Resolve and Ignore buttons under each message" }));
     fireEvent.click(screen.getByRole("button", { name: "Add mute rule" }));
@@ -166,6 +171,7 @@ describe("NotificationsPage", () => {
         environments: ["production", "staging"],
         min_level: "error",
         mute_rules: [{ field: "exception_type", pattern: "^ChunkLoadError$" }],
+        tag_filters: [{ key: "customer", value: "acme-*" }],
         telegram_buttons: true
       })
     );

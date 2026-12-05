@@ -113,6 +113,7 @@ type Channel struct {
 	MinLevel         string
 	TelegramButtons  bool
 	MuteRules        []MuteRule
+	TagFilters       []TagFilter
 	LastSuccessAt    *time.Time
 	LastError        string
 	LastErrorAt      *time.Time
@@ -140,6 +141,7 @@ type ChannelInput struct {
 	MinLevel         string
 	TelegramButtons  bool
 	MuteRules        []MuteRule
+	TagFilters       []TagFilter
 }
 
 // Destination is everything a Sender needs to reach a channel, including the

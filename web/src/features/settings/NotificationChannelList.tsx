@@ -89,7 +89,8 @@ export function NotificationChannelList({ channels, testingId, onTest, onEdit, o
 
 function describeFilters(channel: NotificationChannel): string {
   const environments = channel.environments.length === 0 ? "any environment" : channel.environments.join(", ");
-  return `${describeTriggers(channel)} · ${channel.min_level} and above · ${environments}`;
+  const tags = channel.tag_filters.map((filter) => ` · ${filter.key}=${filter.value}`).join("");
+  return `${describeTriggers(channel)} · ${channel.min_level} and above · ${environments}${tags}`;
 }
 
 function DeliveryStatus({ channel }: { channel: NotificationChannel }) {

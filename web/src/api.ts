@@ -507,6 +507,12 @@ export interface NotificationMuteRule {
   pattern: string;
 }
 
+/** Accepts an event whose tag `key` has a value matching `value`, where `*` stands for any run of characters. */
+export interface NotificationTagFilter {
+  key: string;
+  value: string;
+}
+
 /**
  * A destination for a project's new-issue, regression and frequency alerts. The secret
  * (bot token, signing key, access token or API key) and webhook header values
@@ -537,6 +543,8 @@ export interface NotificationChannel {
   /** Telegram only: Resolve and Ignore buttons under each message. */
   telegram_buttons: boolean;
   mute_rules: NotificationMuteRule[];
+  /** Every filter must match the event that triggered the notification. */
+  tag_filters: NotificationTagFilter[];
   last_success_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
@@ -567,6 +575,8 @@ export interface NotificationChannelInput {
   telegram_buttons?: boolean;
   /** Omitted means none. */
   mute_rules?: NotificationMuteRule[];
+  /** Omitted means none. */
+  tag_filters?: NotificationTagFilter[];
 }
 
 export interface GroupingRule {

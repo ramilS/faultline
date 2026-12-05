@@ -31,6 +31,7 @@ const stored: NotificationChannel = {
   min_level: "warning",
   telegram_buttons: true,
   mute_rules: [{ field: "culprit", pattern: "^vendor/" }],
+  tag_filters: [{ key: "customer", value: "acme" }],
   last_success_at: null,
   last_error: null,
   last_error_at: null,
@@ -63,7 +64,8 @@ test("editing starts from the stored channel with a blank secret", () => {
     botEmail: "",
     stream: "",
     topic: "",
-    muteRules: [{ field: "culprit", pattern: "^vendor/" }]
+    muteRules: [{ field: "culprit", pattern: "^vendor/" }],
+    tagFilters: [{ key: "customer", value: "acme" }]
   });
 });
 
@@ -139,6 +141,7 @@ test("toChannelInput trims and maps every field to its wire name", () => {
     environments: ["prod"],
     min_level: "error",
     mute_rules: [],
+    tag_filters: [],
     telegram_buttons: false
   });
 });
@@ -278,4 +281,17 @@ test("toChannelInput sends the buttons choice for Telegram only", () => {
   for (const [name, changes, want] of cases) {
     assert.equal(toChannelInput(values(changes), false).telegram_buttons, want, name);
   }
+});
+
+test("tag filters drop blank rows and refuse a half-filled one", () => {
+  const rows = [
+    { key: " customer ", value: " acme-* " },
+    { key: " ", value: "" }
+  ];
+  assert.deepEqual(toChannelInput(values({ tagFilters: rows }), false).tag_filters, [{ key: "customer", value: "acme-*" }]);
+  assert.equal(channelFormErrors(values({ tagFilters: rows }), false).tagFilters, null);
+  assert.equal(
+    channelFormErrors(values({ tagFilters: [{ key: "customer", value: " " }] }), false).tagFilters,
+    "Give every tag filter both a key and a value."
+  );
 });

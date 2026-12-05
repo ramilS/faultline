@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { messageFor } from "@/errors";
 import { MuteRuleRows } from "@/features/settings/MuteRuleRows";
+import { TagFilterRows } from "@/features/settings/TagFilterRows";
 import {
   CHANNEL_KIND_ORDER,
   CHANNEL_KINDS,
@@ -325,6 +326,8 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
             />
           </Field>
         </div>
+
+        <TagFilterRows rows={values.tagFilters} error={errors.tagFilters} onChange={(tagFilters) => update({ tagFilters })} />
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Mute rules (optional)</legend>

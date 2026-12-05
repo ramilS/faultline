@@ -12,10 +12,11 @@ import (
 	"github.com/ramilS/faultline/internal/storage"
 )
 
-func TestIssueChangesLinkTheFirstEventOfEachEnvironment(t *testing.T) {
+func TestIssueChangesCarryTheBatchEventsWithTheirTags(t *testing.T) {
 	firstProduction, secondProduction, staging, untouched := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	release := "2.4.0"
 	batch := storage.Batch{Events: []storage.EventRow{
-		{EventID: firstProduction, Fingerprint: "changed", Environment: "production"},
+		{EventID: firstProduction, Fingerprint: "changed", Environment: "production", Release: &release, Tags: map[string]string{"customer": "acme", "environment": "spoofed"}},
 		{EventID: untouched, Fingerprint: "open", Environment: "production"},
 		{EventID: secondProduction, Fingerprint: "changed", Environment: "production"},
 		{EventID: staging, Fingerprint: "changed", Environment: "staging"},
@@ -25,11 +26,11 @@ func TestIssueChangesLinkTheFirstEventOfEachEnvironment(t *testing.T) {
 
 	got := issueChanges(batch, issueIDs, transitions)
 
-	want := []notify.IssueChange{{
-		IssueID: 1, Trigger: notify.TriggerNew, Level: "error",
-		Environments: []string{"production", "staging"},
-		EventIDs:     map[string]string{"production": firstProduction.String(), "staging": staging.String()},
-	}}
+	want := []notify.IssueChange{{IssueID: 1, Trigger: notify.TriggerNew, Level: "error", Events: []notify.ChangeEvent{
+		{Environment: "production", EventID: firstProduction.String(), Tags: map[string]string{"customer": "acme", "environment": "production", "release": "2.4.0"}},
+		{Environment: "production", EventID: secondProduction.String(), Tags: map[string]string{"environment": "production"}},
+		{Environment: "staging", EventID: staging.String(), Tags: map[string]string{"environment": "staging"}},
+	}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("issueChanges = %+v, want %+v", got, want)
 	}

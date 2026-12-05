@@ -62,6 +62,7 @@ type notificationChannelResponse struct {
 	MinLevel         string                      `json:"min_level"`
 	TelegramButtons  bool                        `json:"telegram_buttons"`
 	MuteRules        []notificationMuteRule      `json:"mute_rules"`
+	TagFilters       []notificationTagFilter     `json:"tag_filters"`
 	LastSuccessAt    *time.Time                  `json:"last_success_at"`
 	LastError        *string                     `json:"last_error"`
 	LastErrorAt      *time.Time                  `json:"last_error_at"`
@@ -85,6 +86,13 @@ type notificationThreshold struct {
 type notificationMuteRule struct {
 	Field   string `json:"field"`
 	Pattern string `json:"pattern"`
+}
+
+// notificationTagFilter accepts an event whose tag key has a value matching
+// value, where * stands for any run of characters.
+type notificationTagFilter struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
 type notificationMuteRulesBody struct {
@@ -125,6 +133,7 @@ type notificationChannelRequest struct {
 	MinLevel         string                      `json:"min_level"`
 	TelegramButtons  bool                        `json:"telegram_buttons"`
 	MuteRules        []notificationMuteRule      `json:"mute_rules"`
+	TagFilters       []notificationTagFilter     `json:"tag_filters"`
 }
 
 func (r notificationChannelRequest) complete() bool {
@@ -156,7 +165,24 @@ func (r notificationChannelRequest) input() notify.ChannelInput {
 		MinLevel:         r.MinLevel,
 		TelegramButtons:  r.TelegramButtons,
 		MuteRules:        fromMuteRules(r.MuteRules),
+		TagFilters:       fromTagFilters(r.TagFilters),
 	}
+}
+
+func fromTagFilters(filters []notificationTagFilter) []notify.TagFilter {
+	converted := make([]notify.TagFilter, 0, len(filters))
+	for _, filter := range filters {
+		converted = append(converted, notify.TagFilter(filter))
+	}
+	return converted
+}
+
+func toTagFilters(filters []notify.TagFilter) []notificationTagFilter {
+	converted := make([]notificationTagFilter, 0, len(filters))
+	for _, filter := range filters {
+		converted = append(converted, notificationTagFilter(filter))
+	}
+	return converted
 }
 
 func fromMuteRules(rules []notificationMuteRule) []notify.MuteRule {
@@ -372,6 +398,7 @@ func toNotificationChannelResponse(channel notify.Channel) notificationChannelRe
 		MinLevel:         channel.MinLevel,
 		TelegramButtons:  channel.TelegramButtons,
 		MuteRules:        toMuteRules(channel.MuteRules),
+		TagFilters:       toTagFilters(channel.TagFilters),
 		LastSuccessAt:    channel.LastSuccessAt,
 		LastErrorAt:      channel.LastErrorAt,
 		CreatedAt:        channel.CreatedAt,

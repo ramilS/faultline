@@ -207,6 +207,9 @@ func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (Chann
 	if input.MuteRules, err = NormalizeMuteRules(input.MuteRules); err != nil {
 		return ChannelInput{}, err
 	}
+	if input.TagFilters, err = NormalizeTagFilters(input.TagFilters); err != nil {
+		return ChannelInput{}, err
+	}
 	if input.Secret != nil {
 		trimmed := strings.TrimSpace(*input.Secret)
 		input.Secret = &trimmed

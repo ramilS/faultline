@@ -22,7 +22,7 @@ const notificationChannelColumns = `
 	ARRAY(SELECT header->>'name' FROM jsonb_array_elements(headers) WITH ORDINALITY AS listed(header, position) ORDER BY position),
 	settings, enabled, notify_new, notify_regression,
 	CASE WHEN threshold_count IS NOT NULL THEN jsonb_build_object('Count', threshold_count, 'WindowMinutes', threshold_window_minutes) END,
-	environments, min_level, telegram_buttons, mute_rules, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
+	environments, min_level, telegram_buttons, mute_rules, tag_filters, last_success_at, COALESCE(last_error, ''), last_error_at, created_at`
 
 type notificationChannelRepository struct {
 	pool *pgxpool.Pool
@@ -111,13 +111,13 @@ func (repository *notificationChannelRepository) Create(ctx context.Context, pro
 	var channel notify.Channel
 	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_channels (project_id, name, kind, target, secret, proxy_url, body_template, headers, settings,
-			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons, mute_rules)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			enabled, notify_new, notify_regression, environments, min_level, threshold_count, threshold_window_minutes, telegram_buttons, mute_rules, tag_filters)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 		RETURNING `+notificationChannelColumns,
 		projectID, input.Name, string(input.Kind), input.Target, valueOrEmpty(input.Secret), valueOrEmpty(input.Proxy),
 		input.BodyTemplate, *headers, input.Settings,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
-		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules),
+		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
 	).Scan(notificationChannelTargets(&channel)...)
 	if err != nil {
 		return notify.Channel{}, fmt.Errorf("insert notification channel: %w", err)
@@ -141,14 +141,14 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 			name = $3, target = $4, secret = COALESCE($5, secret), proxy_url = COALESCE($6, proxy_url), enabled = $7,
 			notify_new = $8, notify_regression = $9, environments = $10, min_level = $11,
 			body_template = $12, headers = COALESCE($13::jsonb, headers), settings = $14,
-			threshold_count = $15, threshold_window_minutes = $16, telegram_buttons = $17, mute_rules = $18,
+			threshold_count = $15, threshold_window_minutes = $16, telegram_buttons = $17, mute_rules = $18, tag_filters = $19,
 			last_error = NULL, last_error_at = NULL
 		WHERE project_id = $1 AND id = $2
 		RETURNING `+notificationChannelColumns,
 		projectID, channelID, input.Name, input.Target, input.Secret, input.Proxy,
 		input.Enabled, input.NotifyNew, input.NotifyRegression, input.Environments, input.MinLevel,
 		input.BodyTemplate, headers, input.Settings,
-		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules),
+		thresholdCount(input.Threshold), thresholdWindow(input.Threshold), input.TelegramButtons, muteRulesOrEmpty(input.MuteRules), tagFiltersOrEmpty(input.TagFilters),
 	).Scan(notificationChannelTargets(&channel)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.ErrChannelNotFound
@@ -174,7 +174,7 @@ func notificationChannelTargets(channel *notify.Channel) []any {
 	return []any{
 		&channel.ID, &channel.ProjectID, &channel.Name, &channel.Kind, &channel.Target, &channel.HasSecret, &channel.Proxy,
 		&channel.BodyTemplate, &channel.HeaderNames, &channel.Settings, &channel.Enabled, &channel.NotifyNew, &channel.NotifyRegression, &channel.Threshold, &channel.Environments, &channel.MinLevel,
-		&channel.TelegramButtons, &channel.MuteRules, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
+		&channel.TelegramButtons, &channel.MuteRules, &channel.TagFilters, &channel.LastSuccessAt, &channel.LastError, &channel.LastErrorAt, &channel.CreatedAt,
 	}
 }
 
@@ -216,6 +216,13 @@ func muteRulesOrEmpty(rules []notify.MuteRule) []notify.MuteRule {
 		return []notify.MuteRule{}
 	}
 	return rules
+}
+
+func tagFiltersOrEmpty(filters []notify.TagFilter) []notify.TagFilter {
+	if filters == nil {
+		return []notify.TagFilter{}
+	}
+	return filters
 }
 
 func (repository *notificationChannelRepository) ProjectMuteRules(ctx context.Context, projectID int64) ([]notify.MuteRule, error) {
@@ -391,7 +398,7 @@ func enqueueNotifications(ctx context.Context, tx pgx.Tx, batch storage.Batch, i
 
 func loadChannelFilters(ctx context.Context, tx pgx.Tx, projectID int64) ([]notify.ChannelFilter, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, notify_new, notify_regression, threshold_count, threshold_window_minutes, environments, min_level
+		SELECT id, notify_new, notify_regression, threshold_count, threshold_window_minutes, environments, min_level, tag_filters
 		FROM notification_channels WHERE project_id = $1 AND enabled ORDER BY id
 	`, projectID)
 	if err != nil {
@@ -402,7 +409,7 @@ func loadChannelFilters(ctx context.Context, tx pgx.Tx, projectID int64) ([]noti
 			channel       notify.ChannelFilter
 			count, window *int
 		)
-		err := row.Scan(&channel.ID, &channel.NotifyNew, &channel.NotifyRegression, &count, &window, &channel.Environments, &channel.MinLevel)
+		err := row.Scan(&channel.ID, &channel.NotifyNew, &channel.NotifyRegression, &count, &window, &channel.Environments, &channel.MinLevel, &channel.TagFilters)
 		channel.Threshold = thresholdOf(count, window)
 		return channel, err
 	})
@@ -544,20 +551,19 @@ func enqueueThresholdAlerts(ctx context.Context, tx pgx.Tx, batch storage.Batch,
 }
 
 // unresolvedActivity returns the batch's issues that are unresolved after
-// the batch, each with its newest event per environment.
+// the batch, each with the batch's events on it.
 func unresolvedActivity(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueIDs map[string]int64) ([]notify.IssueActivity, error) {
-	newest := make(map[int64]map[string]notify.RecentEvent)
+	recent := make(map[int64][]notify.RecentEvent)
 	for _, event := range batch.Events {
 		issueID := issueIDs[event.Fingerprint]
-		if newest[issueID] == nil {
-			newest[issueID] = make(map[string]notify.RecentEvent)
-		}
-		if current, ok := newest[issueID][event.Environment]; ok && current.ReceivedAt.After(event.ReceivedAt) {
-			continue
-		}
-		newest[issueID][event.Environment] = notify.RecentEvent{Environment: event.Environment, EventID: event.EventID.String(), ReceivedAt: event.ReceivedAt}
+		recent[issueID] = append(recent[issueID], notify.RecentEvent{
+			Environment: event.Environment,
+			EventID:     event.EventID.String(),
+			ReceivedAt:  event.ReceivedAt,
+			Tags:        notify.EventTags(event.Tags, event.Environment, valueOrEmpty(event.Release)),
+		})
 	}
-	touched := slices.Collect(maps.Keys(newest))
+	touched := slices.Collect(maps.Keys(recent))
 	rows, err := tx.Query(ctx, `SELECT id, level FROM issues WHERE id = ANY($1::bigint[]) AND status = 'unresolved' ORDER BY id`, touched)
 	if err != nil {
 		return nil, fmt.Errorf("load unresolved issues: %w", err)
@@ -567,7 +573,7 @@ func unresolvedActivity(ctx context.Context, tx pgx.Tx, batch storage.Batch, iss
 		if err := row.Scan(&issue.IssueID, &issue.Level); err != nil {
 			return notify.IssueActivity{}, err
 		}
-		issue.Recent = slices.SortedFunc(maps.Values(newest[issue.IssueID]), func(a, b notify.RecentEvent) int {
+		issue.Recent = slices.SortedStableFunc(slices.Values(recent[issue.IssueID]), func(a, b notify.RecentEvent) int {
 			return a.ReceivedAt.Compare(b.ReceivedAt)
 		})
 		return issue, nil
