@@ -103,7 +103,7 @@ func (sink *eventSink) PersistBatch(ctx context.Context, batch storage.Batch) er
 	if err := markRegressions(ctx, tx, batch, issueIDs, transitions); err != nil {
 		return err
 	}
-	if err := enqueueNotifications(ctx, tx, batch.ProjectID, issueChanges(batch, issueIDs, transitions)); err != nil {
+	if err := enqueueNotifications(ctx, tx, batch, issueIDs, transitions); err != nil {
 		return err
 	}
 

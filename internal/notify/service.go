@@ -166,8 +166,11 @@ func (s *Service) normalizeInput(input ChannelInput, stored *Destination) (Chann
 	if input.Name == "" || utf8.RuneCountInString(input.Name) > maxNameRunes {
 		return ChannelInput{}, invalid(fmt.Sprintf("name must be 1 to %d characters", maxNameRunes))
 	}
-	if !input.NotifyNew && !input.NotifyRegression {
-		return ChannelInput{}, invalid("choose at least one of new issues and regressions")
+	if !input.NotifyNew && !input.NotifyRegression && input.Threshold == nil {
+		return ChannelInput{}, invalid("choose at least one of new issues, regressions and a frequency threshold")
+	}
+	if err := validateThreshold(input.Threshold); err != nil {
+		return ChannelInput{}, err
 	}
 	if !validLevel(input.MinLevel) {
 		return ChannelInput{}, invalid("min_level must be one of debug, info, warning, error, fatal")
@@ -300,6 +303,19 @@ func refuseInsideHost(field, host string, allowPrivate bool) error {
 		return invalid(field + " points at a private network address; set FAULTLINE_NOTIFY_ALLOW_PRIVATE=true on the server to allow it")
 	}
 	return invalid(field + " must not point at a loopback, link-local or multicast address")
+}
+
+func validateThreshold(threshold *Threshold) error {
+	if threshold == nil {
+		return nil
+	}
+	if threshold.Count < 1 || threshold.Count > MaxThresholdCount {
+		return invalid(fmt.Sprintf("threshold count must be 1 to %d events", MaxThresholdCount))
+	}
+	if threshold.WindowMinutes < 1 || threshold.WindowMinutes > MaxThresholdWindowMinutes {
+		return invalid(fmt.Sprintf("threshold window must be 1 to %d minutes", MaxThresholdWindowMinutes))
+	}
+	return nil
 }
 
 func normalizeEnvironments(environments []string) ([]string, error) {

@@ -330,6 +330,23 @@ func TestNotificationChannelRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("a threshold is stored, read back and removed on update", func(t *testing.T) {
+		update := notify.ChannelInput{Name: "Ops", Target: "-100", Enabled: true, Threshold: &notify.Threshold{Count: 50, WindowMinutes: 15}, Environments: []string{}, MinLevel: "error"}
+
+		updated, err := channels.Update(ctx, projectID, created.ID, update)
+
+		if err != nil || updated.Threshold == nil || *updated.Threshold != (notify.Threshold{Count: 50, WindowMinutes: 15}) {
+			t.Fatalf("Update = %+v, %v; want the threshold set", updated.Threshold, err)
+		}
+		if listed := listChannel(t, ctx, channels, projectID); listed.Threshold == nil || listed.Threshold.Count != 50 {
+			t.Fatalf("List threshold = %+v", listed.Threshold)
+		}
+		update.Threshold, update.NotifyNew = nil, true
+		if removed, err := channels.Update(ctx, projectID, created.ID, update); err != nil || removed.Threshold != nil {
+			t.Fatalf("Update without a threshold = %+v, %v; want it removed", removed.Threshold, err)
+		}
+	})
+
 	t.Run("a channel of another project is not found", func(t *testing.T) {
 		otherProject := projectID + 1000
 		if _, _, err := channels.Get(ctx, otherProject, created.ID); !errors.Is(err, notify.ErrChannelNotFound) {

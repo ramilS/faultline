@@ -75,7 +75,7 @@ func TestWebhookBodyWireShape(t *testing.T) {
 		`"project":{"slug":"shop","name":"Shop"},` +
 		`"issue":{"id":7,"title":"bu4: boom","culprit":"a.b.c","display_title":"SourceException: boom","display_culprit":"Source.open (Source.kt)",` +
 		`"level":"error","url":"https://faultline.example/shop/issues/7"},` +
-		`"environment":"production","event_id":"0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11"}`
+		`"environment":"production","event_id":"0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11","threshold":null}`
 	if string(body) != want {
 		t.Fatalf("body =\n%s\nwant\n%s", body, want)
 	}
@@ -86,8 +86,34 @@ func TestWebhookBodySendsANullURLWithoutAPublicURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), `"url":null`) || !strings.Contains(string(body), `"event_id":null`) {
-		t.Fatalf("body = %s, want issue.url and event_id null", body)
+	if !strings.Contains(string(body), `"url":null`) || !strings.Contains(string(body), `"event_id":null`) || !strings.Contains(string(body), `"threshold":null`) {
+		t.Fatalf("body = %s, want issue.url, event_id and threshold null", body)
+	}
+}
+
+func TestWebhookBodyCarriesTheThresholdItCrossed(t *testing.T) {
+	body, err := WebhookBody(Notification{Trigger: TriggerThreshold, IssueID: 7, Threshold: &Threshold{Count: 100, WindowMinutes: 10}}, 1, time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"event":"issue.threshold"`) || !strings.Contains(string(body), `"threshold":{"count":100,"window_minutes":10}`) {
+		t.Fatalf("body = %s", body)
+	}
+}
+
+func TestTelegramTextStatesTheFrequency(t *testing.T) {
+	cases := map[Threshold]string{
+		{Count: 100, WindowMinutes: 10}: "<b>Frequency:</b> 100 events in 10 minutes",
+		{Count: 1, WindowMinutes: 1}:    "<b>Frequency:</b> 1 event in 1 minute",
+	}
+	for threshold, want := range cases {
+		text := TelegramText(Notification{Trigger: TriggerThreshold, ProjectName: "Shop", Title: "boom", Level: "error", Threshold: &threshold})
+		if !strings.Contains(text, want) {
+			t.Fatalf("TelegramText = %q, want %q", text, want)
+		}
+	}
+	if text := TelegramText(Notification{Trigger: TriggerNew, ProjectName: "Shop", Title: "boom", Level: "error"}); strings.Contains(text, "Frequency") {
+		t.Fatalf("a new-issue message states a frequency: %q", text)
 	}
 }
 
@@ -140,6 +166,7 @@ func TestEveryTriggerHasItsOwnWording(t *testing.T) {
 		{TriggerNew, "🆕 New issue", "issue.new"},
 		{TriggerRegression, "🔁 Regression", "issue.regression"},
 		{TriggerEscalation, "📈 Ignored issue is back", "issue.escalation"},
+		{TriggerThreshold, "🔥 Frequent issue", "issue.threshold"},
 		{TriggerTest, "🧪 Test notification", "issue.test"},
 		{Trigger("unknown"), "❔ Issue", "issue.unknown"},
 	}

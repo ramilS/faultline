@@ -15,6 +15,8 @@ import {
   channelFormErrors,
   hasChannelFormError,
   initialChannelFormValues,
+  MAX_THRESHOLD_COUNT,
+  MAX_THRESHOLD_WINDOW_MINUTES,
   NO_CHANNEL_FORM_ERRORS,
   NOTIFICATION_LEVELS,
   TEMPLATE_VARIABLES,
@@ -230,6 +232,52 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
             checked={values.notifyRegression}
             onChange={(checked) => update({ notifyRegression: checked })}
           />
+          <CheckboxField
+            id="channel-notify-threshold"
+            label="Frequency — an issue receives many events in a short time"
+            checked={values.notifyThreshold}
+            onChange={(checked) => update({ notifyThreshold: checked })}
+          />
+          {values.notifyThreshold && (
+            <div className="space-y-2 pl-6">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="channel-threshold-count" label="Events" error={null}>
+                  <Input
+                    id="channel-threshold-count"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={MAX_THRESHOLD_COUNT}
+                    value={values.thresholdCount}
+                    onChange={(event) => update({ thresholdCount: event.target.value })}
+                    aria-invalid={errors.threshold !== null}
+                    aria-describedby={describedBy("channel-threshold", errors.threshold, true)}
+                  />
+                </Field>
+                <Field id="channel-threshold-window" label="Within (minutes)" error={null}>
+                  <Input
+                    id="channel-threshold-window"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={MAX_THRESHOLD_WINDOW_MINUTES}
+                    value={values.thresholdWindowMinutes}
+                    onChange={(event) => update({ thresholdWindowMinutes: event.target.value })}
+                    aria-invalid={errors.threshold !== null}
+                    aria-describedby={describedBy("channel-threshold", errors.threshold, true)}
+                  />
+                </Field>
+              </div>
+              <p id="channel-threshold-hint" className="text-muted-foreground text-xs">
+                Counts the issue's events in this channel's environments. At most one alert per issue per window.
+              </p>
+              {errors.threshold !== null && (
+                <p id="channel-threshold-error" role="alert" className="text-destructive text-xs">
+                  {errors.threshold}
+                </p>
+              )}
+            </div>
+          )}
           {errors.triggers !== null && (
             <p role="alert" className="text-destructive text-xs">
               {errors.triggers}

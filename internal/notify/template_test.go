@@ -34,6 +34,18 @@ func TestRenderBodyTemplateExposesTheDocumentedVariables(t *testing.T) {
 	}
 }
 
+func TestRenderBodyTemplateExposesTheThreshold(t *testing.T) {
+	n := templateSample
+	n.Trigger = TriggerThreshold
+	n.Threshold = &Threshold{Count: 100, WindowMinutes: 10}
+
+	rendered, err := RenderBodyTemplate(`{{.Event}} {{.Threshold.Count}}/{{.Threshold.WindowMinutes}}`, n, 1, time.Unix(0, 0))
+
+	if err != nil || string(rendered) != "issue.threshold 100/10" {
+		t.Fatalf("RenderBodyTemplate = %q, %v", rendered, err)
+	}
+}
+
 func TestBodyTemplateValidation(t *testing.T) {
 	cases := map[string]struct {
 		text      string

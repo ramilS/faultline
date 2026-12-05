@@ -70,6 +70,12 @@ func TestCreateRejectsInvalidInput(t *testing.T) {
 		"blank name":            {func(i *ChannelInput) { i.Name = "   " }, "name must be"},
 		"no trigger selected":   {func(i *ChannelInput) { i.NotifyNew, i.NotifyRegression = false, false }, "choose at least one"},
 		"unknown level":         {func(i *ChannelInput) { i.MinLevel = "critical" }, "min_level must be"},
+		"zero threshold count":  {func(i *ChannelInput) { i.Threshold = &Threshold{Count: 0, WindowMinutes: 10} }, "threshold count must be"},
+		"huge threshold count":  {func(i *ChannelInput) { i.Threshold = &Threshold{Count: MaxThresholdCount + 1, WindowMinutes: 10} }, "threshold count must be"},
+		"zero threshold window": {func(i *ChannelInput) { i.Threshold = &Threshold{Count: 10, WindowMinutes: 0} }, "threshold window must be"},
+		"day-long-plus window": {func(i *ChannelInput) {
+			i.Threshold = &Threshold{Count: 10, WindowMinutes: MaxThresholdWindowMinutes + 1}
+		}, "threshold window must be"},
 		"unknown kind":          {func(i *ChannelInput) { i.Kind = "pagerduty" }, "kind must be"},
 		"blank environment":     {func(i *ChannelInput) { i.Environments = []string{"prod", " "} }, "each environment"},
 		"telegram chat by name": {func(i *ChannelInput) { i.Target = "ops chat" }, "chat id must be"},
@@ -333,6 +339,21 @@ func TestRedactedProxyMasksOnlyThePassword(t *testing.T) {
 	for raw, want := range cases {
 		if got := RedactedProxy(raw); got != want {
 			t.Errorf("RedactedProxy(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestCreateAcceptsAThresholdOnlyChannelAtTheBounds(t *testing.T) {
+	for _, threshold := range []Threshold{{Count: 1, WindowMinutes: 1}, {Count: MaxThresholdCount, WindowMinutes: MaxThresholdWindowMinutes}} {
+		repository := newMemoryChannels()
+		input := validWebhook()
+		input.NotifyNew = false
+		input.Threshold = &threshold
+
+		_, err := NewService(repository, nil, ServiceOptions{}).Create(t.Context(), 1, input)
+
+		if err != nil || repository.lastCreate.Threshold == nil || *repository.lastCreate.Threshold != threshold {
+			t.Fatalf("Create(%+v) = %v", threshold, err)
 		}
 	}
 }

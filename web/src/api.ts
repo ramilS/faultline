@@ -493,8 +493,14 @@ export interface NotificationHeaderInput {
 
 export type NotificationLevel = "debug" | "info" | "warning" | "error" | "fatal";
 
+/** A frequency alert: `count` events of one issue within `window_minutes`, at most once per issue per window. */
+export interface NotificationThreshold {
+  count: number;
+  window_minutes: number;
+}
+
 /**
- * A destination for a project's new-issue and regression alerts. The secret
+ * A destination for a project's new-issue, regression and frequency alerts. The secret
  * (bot token, signing key, access token or API key) and webhook header values
  * are write-only: the server only says whether a secret is set and names the
  * headers.
@@ -516,6 +522,7 @@ export interface NotificationChannel {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  threshold: NotificationThreshold | null;
   /** Empty means every environment. */
   environments: string[];
   min_level: NotificationLevel;
@@ -542,6 +549,8 @@ export interface NotificationChannelInput {
   enabled: boolean;
   notify_new: boolean;
   notify_regression: boolean;
+  /** null or omitted means no frequency alert. */
+  threshold?: NotificationThreshold | null;
   environments: string[];
   min_level: NotificationLevel;
 }
