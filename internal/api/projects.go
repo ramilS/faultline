@@ -23,6 +23,7 @@ type ProjectService interface {
 	FindProject(context.Context, access.Scope, string) (project.Project, error)
 	UpdateProject(context.Context, string, project.UpdateProject) (project.Project, error)
 	UpdateSourceLinks(context.Context, string, project.SourceLinks) (project.Project, error)
+	UpdateAllowedDomains(context.Context, string, []string) (project.Project, error)
 	ListKeys(context.Context, access.Scope, string) ([]project.Key, error)
 	CreateKey(context.Context, int64, project.CreateKey) (project.Key, string, error)
 	RevokeKey(context.Context, access.Scope, string, int64) error
@@ -63,16 +64,17 @@ type sourceLinksRequest struct {
 }
 
 type projectResponse struct {
-	IconEmoji          string `json:"icon_emoji"`
-	IconImage          string `json:"icon_image"`
-	ID                 int64  `json:"id"`
-	Slug               string `json:"slug"`
-	Name               string `json:"name"`
-	Platform           string `json:"platform"`
-	SourceLinkTemplate string `json:"source_link_template"`
-	SourceStackRoot    string `json:"source_stack_root"`
-	SourceRoot         string `json:"source_root"`
-	CreatedAt          string `json:"created_at"`
+	IconEmoji          string   `json:"icon_emoji"`
+	IconImage          string   `json:"icon_image"`
+	ID                 int64    `json:"id"`
+	Slug               string   `json:"slug"`
+	Name               string   `json:"name"`
+	Platform           string   `json:"platform"`
+	SourceLinkTemplate string   `json:"source_link_template"`
+	SourceStackRoot    string   `json:"source_stack_root"`
+	SourceRoot         string   `json:"source_root"`
+	AllowedDomains     []string `json:"allowed_domains"`
+	CreatedAt          string   `json:"created_at"`
 }
 
 type projectsResponse struct {
@@ -343,6 +345,7 @@ func toProjectResponse(source project.Project) projectResponse {
 		SourceLinkTemplate: source.SourceLinks.Template,
 		SourceStackRoot:    source.SourceLinks.StackRoot,
 		SourceRoot:         source.SourceLinks.SourceRoot,
+		AllowedDomains:     nonNilDomains(source.AllowedDomains),
 		CreatedAt:          source.CreatedAt.Format(time.RFC3339),
 	}
 }

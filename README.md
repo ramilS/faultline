@@ -117,7 +117,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 42 clean
+docker compose exec faultline faultline migrate version   # expect: 44 clean
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
@@ -209,6 +209,28 @@ An issue outlives its events. Its status, assignee, tag counts and event total
 stay, and the occurrence charts keep their hourly counts for the full 90 days
 even when events expire sooner. Once every event of an issue has expired, its
 page says it has no stored events.
+## Allowed domains
+
+Owners can list the sites a project accepts browser events from, under
+*Allowed domains* on the project's **Ingest keys** page or with
+`PUT /api/v1/projects/<slug>/allowed-domains` (`{"allowed_domains": [...]}`), so
+another site that copied the DSN from your page source cannot send events with
+it. Each entry is a
+host (`app.example.com`, `localhost`, an IPv4 address) or `*.example.com` for
+every subdomain of example.com — but not example.com itself; ports are ignored,
+and a pasted URL is reduced to its host. An empty list, the default, accepts
+every site.
+
+A request's `Origin` header is checked, or its `Referer` when it has no
+`Origin`; one from an unlisted site, or with `Origin: null`, gets `403`
+`{"detail":"origin not allowed"}` before its body is read. A request with
+neither header, which is what server SDKs send, is always accepted: the list
+keeps other websites out, not a client that can set any header it likes. A CORS
+preflight that carries the `sentry_key` query parameter is refused the same way.
+A tunnelled envelope authenticated only by the `dsn` in its header is checked
+after it is decoded, once its key is known. Changes apply within about 30
+seconds.
+
 ## Inbound filters
 
 Owners drop events before they are grouped or stored under *Inbound filters* in
@@ -793,7 +815,7 @@ published and the number of series is fixed:
 
 - `faultline_ingest_envelopes_accepted_total`, and
   `faultline_ingest_envelopes_rejected_total{reason}` with `reason` one of
-  `auth`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
+  `auth`, `origin`, `size`, `parse`, `rate_limit`, `spill_full`, `internal`.
 - `faultline_ingest_events_accepted_total` — error events in accepted
   envelopes, counted before deduplication.
 - `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted

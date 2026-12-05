@@ -44,7 +44,7 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 	var info KeyInfo
 	if publicKey != "" {
 		var rejection Rejection
-		if info, rejection, ok = h.authorizeSentryKey(w, r, publicKey, projectID); !ok {
+		if info, rejection, ok = h.admitSentryKey(w, r, publicKey, projectID); !ok {
 			return EnvelopeOutcome{Rejection: rejection}
 		}
 	}
@@ -63,7 +63,7 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 			return EnvelopeOutcome{Rejection: RejectionAuth}
 		}
 		var rejection Rejection
-		if info, rejection, ok = h.authorizeSentryKey(w, r, publicKey, projectID); !ok {
+		if info, rejection, ok = h.admitSentryKey(w, r, publicKey, projectID); !ok {
 			return EnvelopeOutcome{Rejection: rejection}
 		}
 	}
@@ -202,6 +202,37 @@ func isHexEventID(id string) bool {
 
 func hexEventID(event Event) string {
 	return hex.EncodeToString(event.EventID[:])
+}
+
+// admitSentryKey authorizes the key and then the request's browser origin
+// against its project's allowed domains.
+func (h *Handler) admitSentryKey(w http.ResponseWriter, r *http.Request, publicKey string, projectID int64) (KeyInfo, Rejection, bool) {
+	info, rejection, ok := h.authorizeSentryKey(w, r, publicKey, projectID)
+	if !ok {
+		return KeyInfo{}, rejection, false
+	}
+	if !info.AllowedDomains.AllowsRequest(r.Header.Get("Origin"), r.Header.Get("Referer")) {
+		writeSentryError(w, http.StatusForbidden, "origin not allowed")
+		return KeyInfo{}, RejectionOrigin, false
+	}
+	return info, RejectionNone, true
+}
+
+// RefusesOrigin reports whether a CORS preflight comes from an origin the
+// project of its sentry_key does not allow. A preflight carries no
+// X-Sentry-Auth header, and one whose key cannot be resolved is not refused
+// here: the request that follows meets the full admission.
+func (h *Handler) RefusesOrigin(r *http.Request) bool {
+	projectID, ok := ProjectIDFromPath(r.PathValue("project_id"))
+	publicKey := SentryKeyFromRequest(r)
+	if !ok || publicKey == "" {
+		return false
+	}
+	info, err := h.keys.Lookup(r.Context(), publicKey)
+	if err != nil || info.ProjectID != projectID {
+		return false
+	}
+	return !info.AllowedDomains.AllowsRequest(r.Header.Get("Origin"), r.Header.Get("Referer"))
 }
 
 func (h *Handler) authorizeSentryKey(w http.ResponseWriter, r *http.Request, publicKey string, projectID int64) (KeyInfo, Rejection, bool) {

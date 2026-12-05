@@ -8,6 +8,8 @@ export interface Project {
   source_link_template: string;
   source_stack_root: string;
   source_root: string;
+  /** Browser origins ingest accepts; empty accepts every origin. */
+  allowed_domains: string[];
   created_at: string;
 }
 
@@ -818,6 +820,7 @@ export interface FaultlineApi {
   createProject(input: CreateProjectInput): Promise<Project>;
   updateProject(slug: string, input: UpdateProjectInput): Promise<Project>;
   updateSourceLinks(slug: string, setting: SourceLinkSetting): Promise<Project>;
+  updateAllowedDomains(slug: string, domains: string[]): Promise<Project>;
   listKeys(slug: string): Promise<Key[]>;
   createKey(slug: string, input: CreateKeyInput): Promise<CreatedKey>;
   revokeKey(slug: string, keyId: number): Promise<void>;
@@ -972,6 +975,14 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
         fetchImpl,
         `/api/v1/projects/${encodeURIComponent(slug)}/source-links`,
         { method: "PUT", json: setting }
+      );
+      return body.project;
+    },
+    updateAllowedDomains: async (slug, domains) => {
+      const body = await request<{ project: Project }>(
+        fetchImpl,
+        `/api/v1/projects/${encodeURIComponent(slug)}/allowed-domains`,
+        { method: "PUT", json: { allowed_domains: domains } }
       );
       return body.project;
     },

@@ -23,8 +23,8 @@ type FeedbackDispatcher func(shardHint string, projectID int64, feedback []stora
 // Handler admits Sentry ingestion envelopes over POST
 // /api/{project_id}/envelope/ (ServeSentry, in sentry_handler.go). It
 // authenticates with the project id path segment plus a Sentry public key —
-// from X-Sentry-Auth or the sentry_key query parameter — no session, no
-// Origin check. Order is lookup → decode → charge → deduplicate, so an
+// from X-Sentry-Auth or the sentry_key query parameter — and no session; the
+// project's allowed domains then gate a browser's Origin. Order is lookup → decode → charge → deduplicate, so an
 // oversize or invalid envelope is rejected before it can consume a key's rate
 // budget. Accepted, non-duplicate events are fingerprinted and dispatched to
 // the pipeline before the response.

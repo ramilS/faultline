@@ -222,6 +222,7 @@ func projectRoutes(dependencies Dependencies) []route {
 		{pattern: "POST /api/v1/projects", gate: gateOwner, handler: http.HandlerFunc(projectHandler.CreateProject)},
 		{pattern: "PATCH /api/v1/projects/{slug}", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateProject)},
 		{pattern: "PUT /api/v1/projects/{slug}/source-links", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateSourceLinks)},
+		{pattern: "PUT /api/v1/projects/{slug}/allowed-domains", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateAllowedDomains)},
 		{pattern: "GET /api/v1/projects/{slug}/keys", gate: gateMember, handler: http.HandlerFunc(projectHandler.ListKeys)},
 		{pattern: "POST /api/v1/projects/{slug}/keys", gate: gateOwner, handler: http.HandlerFunc(projectHandler.CreateKey)},
 		{pattern: "POST /api/v1/projects/{slug}/keys/{id}/revoke", gate: gateOwner, handler: http.HandlerFunc(projectHandler.RevokeKey)},
@@ -427,7 +428,7 @@ func ingestRoutes(dependencies Dependencies) []route {
 	if dependencies.EnvelopeHandler == nil {
 		return nil
 	}
-	envelopeHandler := ingest.WithCORS(dependencies.EnvelopeHandler)
+	envelopeHandler := ingest.WithCORS(dependencies.EnvelopeHandler, dependencies.IngestOriginGate)
 	return []route{
 		{pattern: "POST /api/{project_id}/envelope/{$}", gate: gatePublic, handler: envelopeHandler},
 		{pattern: "POST /api/{project_id}/envelope", gate: gatePublic, handler: envelopeHandler},

@@ -484,6 +484,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		TelegramLinkService:        telegram.linker,
 		GroupService:               groupService,
 		EnvelopeHandler:            http.HandlerFunc(envelopeHandler.ServeSentry),
+		IngestOriginGate:           envelopeHandler.RefusesOrigin,
 		LoginLimiter:               loginLimiter,
 		ScopeResolver:              scopeResolver,
 		SSOHandler:                 ssoHandler,

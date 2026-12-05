@@ -508,6 +508,10 @@ func (r *fakeProjectRepository) UpdateSourceLinks(context.Context, string, proje
 	return project.Project{}, errors.New("unexpected UpdateSourceLinks call")
 }
 
+func (r *fakeProjectRepository) UpdateAllowedDomains(context.Context, string, []string) (project.Project, error) {
+	return project.Project{}, errors.New("unexpected UpdateAllowedDomains call")
+}
+
 func (r *fakeProjectRepository) FindBySlug(_ context.Context, _ access.Scope, slug string) (project.Project, error) {
 	if r.findErr != nil {
 		return project.Project{}, r.findErr

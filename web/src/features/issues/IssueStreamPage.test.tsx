@@ -16,7 +16,7 @@ const projects: Project[] = [
     platform: "apple-ios",
     source_link_template: "",
     source_stack_root: "",
-    source_root: "",
+    source_root: "", allowed_domains: [],
     created_at: "2026-09-01T00:00:00Z"
   }
 ];

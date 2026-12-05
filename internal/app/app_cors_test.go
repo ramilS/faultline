@@ -147,3 +147,26 @@ func TestRetiredEnvelopePathFailsClosedThroughTheRealHandler(t *testing.T) {
 		t.Fatalf("status = %d, want 401: %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestEnvelopePreflightIsRefusedWhenTheOriginGateRefusesIt(t *testing.T) {
+	for _, refused := range []bool{false, true} {
+		dependencies := authDependencies(&authServiceStub{authErr: auth.ErrInvalidSession})
+		dependencies.EnvelopeHandler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+		dependencies.IngestOriginGate = func(*http.Request) bool { return refused }
+
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodOptions, "/api/1/envelope/?sentry_key=public", http.NoBody)
+		request.Header.Set("Origin", "https://copied-dsn.test")
+		request.Header.Set("Access-Control-Request-Method", "POST")
+
+		New(dependencies).ServeHTTP(recorder, request)
+
+		want := http.StatusNoContent
+		if refused {
+			want = http.StatusForbidden
+		}
+		if recorder.Code != want {
+			t.Fatalf("refused = %v: status = %d, want %d", refused, recorder.Code, want)
+		}
+	}
+}

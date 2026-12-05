@@ -8,6 +8,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/ramilS/faultline/internal/alloweddomains"
 )
 
 const (
@@ -26,6 +28,7 @@ type KeyInfo struct {
 	PublicKey      string
 	RateLimitRPS   int
 	RateLimitBurst int
+	AllowedDomains alloweddomains.List
 }
 
 // KeyStore resolves ingest keys from durable storage. It returns ErrKeyNotFound

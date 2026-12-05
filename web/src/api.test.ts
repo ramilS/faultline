@@ -110,6 +110,25 @@ test("updateSourceLinks puts all three source-link fields at the escaped slug", 
   assert.equal(updated.source_stack_root, "/app/");
 });
 
+test("updateAllowedDomains puts the list under allowed_domains at the escaped slug", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      project: {
+        id: 2, slug: "api", name: "API", platform: "javascript", created_at: "2026-07-13T08:00:00Z",
+        source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: ["app.example.com"]
+      }
+    }),
+  );
+  const api = createApi(fetch);
+
+  const updated = await api.updateAllowedDomains("a/b", ["app.example.com"]);
+
+  assert.equal(calls[0].url, "/api/v1/projects/a%2Fb/allowed-domains");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { allowed_domains: ["app.example.com"] });
+  assert.deepEqual(updated.allowed_domains, ["app.example.com"]);
+});
+
 test("createKey returns raw key material only at the top level", async () => {
   const { fetch, calls } = recordingFetch(
     jsonResponse(201, {
