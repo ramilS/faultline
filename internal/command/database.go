@@ -13,6 +13,7 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/feedback"
+	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
@@ -77,6 +78,7 @@ type runtimeDatabase struct {
 	// drop counts. Either may be nil in tests, which then run without them.
 	InboundFilters     inboundfilter.Repository
 	InboundFilterDrops inboundfilter.DropStore
+	FixPrompts         fixprompt.Repository
 	// NotificationChannels and NotificationQueue back issue notifications:
 	// the dashboard's channel editor and the background delivery worker.
 	// Either may be nil in tests, which then run without notifications.
@@ -189,6 +191,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Scrubbing:            projectSettings,
 		InboundFilters:       inboundFilters,
 		InboundFilterDrops:   inboundFilters,
+		FixPrompts:           storagepostgres.NewFixPromptStore(pool),
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),
 		Telegram:             storagepostgres.NewTelegramStore(pool),

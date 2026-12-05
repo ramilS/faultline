@@ -1132,6 +1132,43 @@ test("updateInboundFilters PUTs presets and rules as JSON", async () => {
   });
 });
 
+test("updateFixPrompt PUTs the template, and null to restore the default", async () => {
+  const settings = { template: "x", default_template: "x", custom: false, variables: [], max_template_length: 8000 };
+  const custom = recordingFetch(jsonResponse(200, settings));
+  const reset = recordingFetch(jsonResponse(200, settings));
+
+  await createApi(custom.fetch).updateFixPrompt("web", "Fix {{title}}");
+  await createApi(reset.fetch).updateFixPrompt("web", null);
+
+  assert.equal(custom.calls[0].url, "/api/v1/projects/web/fix-prompt");
+  assert.equal(custom.calls[0].init.method, "PUT");
+  assert.equal(custom.calls[0].init.body, '{"template":"Fix {{title}}"}');
+  assert.equal(reset.calls[0].init.body, '{"template":null}');
+});
+
+test("previewFixPrompt posts the draft template", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { prompt: "Fix boom", issue_id: 5 }));
+
+  const preview = await createApi(fetch).previewFixPrompt("web", "Fix {{title}}");
+
+  assert.equal(calls[0].url, "/api/v1/projects/web/fix-prompt/preview");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.body, '{"template":"Fix {{title}}"}');
+  assert.deepEqual(preview, { prompt: "Fix boom", issue_id: 5 });
+});
+
+test("getIssueFixPrompt reads the selected event's prompt as text", async () => {
+  const selected = recordingFetch(new Response("Fix boom", { status: 200 }));
+  const latest = recordingFetch(new Response("Fix boom", { status: 200 }));
+
+  const prompt = await createApi(selected.fetch).getIssueFixPrompt(5, "11111111-1111-4111-8111-111111111111");
+  await createApi(latest.fetch).getIssueFixPrompt(5, null);
+
+  assert.equal(selected.calls[0].url, "/api/v1/issues/5/fix-prompt?event=11111111-1111-4111-8111-111111111111");
+  assert.equal(latest.calls[0].url, "/api/v1/issues/5/fix-prompt");
+  assert.equal(prompt, "Fix boom");
+});
+
 test("login reports the two-factor step when the server asks for it", async () => {
   const { fetch, calls } = recordingFetch(jsonResponse(200, { mfa_required: true }));
 

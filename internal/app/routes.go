@@ -380,6 +380,20 @@ func feedbackRoutes(dependencies Dependencies) []route {
 	}
 }
 
+func fixPromptRoutes(dependencies Dependencies) []route {
+	if dependencies.FixPromptService == nil {
+		return nil
+	}
+	handler := api.NewFixPromptHandler(dependencies.FixPromptService, dependencies.ProjectService, dependencies.IssueService,
+		dependencies.DigestLinkService, dependencies.PublicURL, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/projects/{slug}/fix-prompt", gate: gateMember, handler: http.HandlerFunc(handler.Get)},
+		{pattern: "PUT /api/v1/projects/{slug}/fix-prompt", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
+		{pattern: "POST /api/v1/projects/{slug}/fix-prompt/preview", gate: gateOwner, handler: http.HandlerFunc(handler.Preview)},
+		{pattern: "GET /api/v1/issues/{id}/fix-prompt", gate: gateMember, handler: http.HandlerFunc(handler.IssuePrompt)},
+	}
+}
+
 func digestLinkRoutes(dependencies Dependencies) []route {
 	if dependencies.DigestLinkService == nil {
 		return nil

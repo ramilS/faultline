@@ -46,12 +46,12 @@ func TestMemberReachableRouteCount(t *testing.T) {
 			count++
 		}
 	}
-	// 24 project-bearing routes (including the read-only artifact inventory, data-scrubbing
-	// configuration, the issue view mark, the issue digest and its temporary links, and the
-	// issue and project user feedback) plus GET /api/v1/users/assignable and the every-project
+	// 26 project-bearing routes (including the read-only artifact inventory, data-scrubbing
+	// configuration, the issue view mark, the issue digest and its temporary links, the
+	// issue and project user feedback, and the fix prompt template and issue prompt) plus GET /api/v1/users/assignable and the every-project
 	// GET /api/v1/issues.
-	if count != 26 {
-		t.Errorf("gateMember routes = %d, want 26: a new project-bearing route must be gated as gateMember, and this count updated deliberately", count)
+	if count != 28 {
+		t.Errorf("gateMember routes = %d, want 28: a new project-bearing route must be gated as gateMember, and this count updated deliberately", count)
 	}
 }
 
