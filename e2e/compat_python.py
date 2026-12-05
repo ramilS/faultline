@@ -22,6 +22,7 @@ DSN = require_env("FAULTLINE_E2E_DSN")
 PROJECT_ID = require_env("FAULTLINE_E2E_PROJECT_ID")
 DB_CONTAINER = require_env("FAULTLINE_E2E_DB_CONTAINER")
 NONCE = require_env("FAULTLINE_E2E_NONCE")
+EXPECTED_MAJOR = os.environ.get("FAULTLINE_E2E_SDK_MAJOR")
 
 OUTER_MESSAGE = f"py outer failure {NONCE}"
 INNER_MESSAGE = f"py inner cause {NONCE}"
@@ -84,6 +85,12 @@ def poll_for_issue(timeout_seconds: float) -> tuple[str, str]:
 
 
 def main() -> int:
+    print(f"sentry-sdk {sentry_sdk.VERSION}")
+    if EXPECTED_MAJOR:
+        assert sentry_sdk.VERSION.split(".")[0] == EXPECTED_MAJOR, (
+            f"the run loaded sentry-sdk {sentry_sdk.VERSION}, not the {EXPECTED_MAJOR}.x it was meant to test"
+        )
+
     try:
         start_import()
     except Exception:

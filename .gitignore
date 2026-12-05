@@ -25,6 +25,7 @@
 # follow the same node_modules/package-lock.json convention as the root
 # workspace)
 /e2e/.venv/
+/e2e/legacy/.venv/
 /e2e/__pycache__/
 
 # AI-agent tooling and its output: personal workflow, kept on disk, never published

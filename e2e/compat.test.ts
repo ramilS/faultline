@@ -4,8 +4,10 @@
 // env vars this file reads; it is not runnable standalone.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { test } from "node:test";
-import * as Sentry from "@sentry/node";
+import { pathToFileURL } from "node:url";
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -19,6 +21,10 @@ const dsn = requireEnv("FAULTLINE_E2E_DSN");
 const projectId = requireEnv("FAULTLINE_E2E_PROJECT_ID");
 const dbContainer = requireEnv("FAULTLINE_E2E_DB_CONTAINER");
 const nonce = requireEnv("FAULTLINE_E2E_NONCE");
+const sdkRoot = process.env.FAULTLINE_E2E_SDK_ROOT ?? import.meta.dirname;
+const expectedMajor = process.env.FAULTLINE_E2E_SDK_MAJOR;
+
+const Sentry = await import(pathToFileURL(createRequire(join(sdkRoot, "package.json")).resolve("@sentry/node")).href);
 
 const outerMessage = `js outer failure ${nonce}`;
 const innerMessage = `js inner cause ${nonce}`;
@@ -96,6 +102,11 @@ async function pollForIssue(timeoutMs: number): Promise<SeenIssue> {
 }
 
 test("@sentry/node delivers a nested exception and Faultline reports the throw site as culprit", async (t) => {
+  t.diagnostic(`@sentry/node ${Sentry.SDK_VERSION} from ${sdkRoot}`);
+  if (expectedMajor) {
+    assert.equal(Sentry.SDK_VERSION.split(".")[0], expectedMajor, "the run loaded a different @sentry/node major than it was meant to test");
+  }
+
   try {
     startImport();
   } catch (error) {

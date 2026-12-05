@@ -1,0 +1,16 @@
+{
+  "name": "@faultline/e2e-legacy",
+  "private": true,
+  "license": "MIT",
+  "version": "0.0.0",
+  "description": "Previous-generation Sentry clients the compatibility harness also runs. Outside dependabot.yml on purpose: these versions stay where the clients in the field are.",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@sentry/node": "10.78.0"
+  },
+  "optionalDependencies": {
+    "@sentry/cli": "2.28.0"
+  }
+}

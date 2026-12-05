@@ -18,6 +18,18 @@ reading of the wire format and the real CLI's would stay green through both
 sides changing together. Only a real `sentry-cli` talking to a real,
 running Faultline can catch that.
 
+Each family runs twice: the current major from `e2e/`, and the previous major
+from `e2e/legacy/` (`@sentry/node` 10, `sentry-sdk` 2). Clients in the field do
+not upgrade when Faultline does, so a protocol change that only the newest SDK
+survives is a regression. `e2e/legacy/` is left out of `dependabot.yml` on
+purpose; move a version there by hand when a new major lands in `e2e/`. Each
+run asserts the major it loaded, so a resolution mistake cannot test the same
+SDK twice.
+
+`upload-proguard` runs with both `sentry-cli` 2.58.6 and 2.28.0, the CLI the
+`io.sentry.jvm.gradle` 4.3.0 plugin bundles, with the arguments that plugin
+passes, and asserts the mapping is stored under the UUID it sent.
+
 Both send a real nested exception (an outer error wrapping an inner cause)
 through a real call stack. The harness asserts on the resulting issue's
 **title** and **culprit**, not merely that an issue appeared:
@@ -59,7 +71,8 @@ binds — port 8080 is commonly taken locally.
 4. Starts `faultline` on `FAULTLINE_PORT` and waits for `/readyz`.
 5. Exports the seeded DSN and project id as `FAULTLINE_E2E_DSN` and
    `FAULTLINE_E2E_PROJECT_ID`, plus the DB container name and a random nonce,
-   then runs the `sentry-cli` check followed by the two SDK checks.
+   then runs the `sentry-cli` checks followed by the SDK checks, current and
+   previous major of each.
 
 ### `compat.test.ts` (`@sentry/node`)
 
@@ -83,7 +96,7 @@ range would let the CLI drift to a newer protocol silently; pinning makes
 that drift a loud, explicit failure here instead, which is the entire point
 of running a real binary rather than a fixture.
 
-The check itself, run by `run.sh` before the two SDK checks:
+The check itself, run by `run.sh` before the SDK checks:
 
 1. Writes a throwaway `app.js` / `app.js.map` pair to a scratch directory.
 2. Runs `sentry-cli sourcemaps inject` on that directory. `sourcemaps

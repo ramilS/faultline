@@ -225,10 +225,29 @@ echo "==> Project access boundary holds"
 export FAULTLINE_E2E_DSN="http://${PUBLIC_KEY}@127.0.0.1:${FAULTLINE_PORT}/${PROJECT_ID}"
 export FAULTLINE_E2E_PROJECT_ID="$PROJECT_ID"
 export FAULTLINE_E2E_DB_CONTAINER="$DB_CONTAINER"
-export FAULTLINE_E2E_NONCE="$(printf '%04x%04x' "$RANDOM" "$RANDOM")"
+
+# The previous-major SDKs report into a project of their own: the same nested
+# exception from the same call stack groups into one issue, which keeps the
+# title of whichever run reached it first, and the later run's lookup by its
+# own title would then find nothing.
+LEGACY_PUBLIC_KEY="e2e_$(printf '%04x%04x%04x%04x' "$RANDOM" "$RANDOM" "$RANDOM" "$RANDOM")"
+LEGACY_PROJECT_ID="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
+  -v slug='sentry-e2e-legacy' -v name='Sentry E2E legacy SDKs' -v platform='other' <<'SQL'
+INSERT INTO projects (slug, name, platform) VALUES (:'slug', :'name', :'platform') RETURNING id;
+SQL
+)"
+docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U faultline -d faultline \
+  -v project_id="$LEGACY_PROJECT_ID" -v public_key="$LEGACY_PUBLIC_KEY" <<'SQL' >/dev/null
+INSERT INTO project_keys (project_id, public_key, rate_limit_rps, rate_limit_burst) VALUES (:'project_id'::bigint, :'public_key', 1000, 1000);
+SQL
+LEGACY_DSN="http://${LEGACY_PUBLIC_KEY}@127.0.0.1:${FAULTLINE_PORT}/${LEGACY_PROJECT_ID}"
+# Each SDK run titles its issue with its own nonce: a shared one would let a
+# later run find the issue an earlier run created and pass without delivering.
+new_nonce() { printf '%04x%04x' "$RANDOM" "$RANDOM"; }
 
 echo "==> Installing e2e npm dependencies"
 (cd "$SCRIPT_DIR" && npm install --no-audit --no-fund)
+(cd "$SCRIPT_DIR/legacy" && npm install --no-audit --no-fund)
 
 # @sentry/cli's postinstall fetches a platform binary from Sentry's CDN; on a
 # network that blocks that download, the postinstall script itself exits
@@ -296,12 +315,60 @@ SQL
   echo "==> sentry-cli upload stored $debug_refs debug-id and $path_refs release+path refs on 1 blob at $generated_path"
 fi
 
-echo "==> Running @sentry/node compatibility check (query-string auth)"
-(cd "$SCRIPT_DIR" && npm test)
+MAPPING_FILE="$REPO_ROOT/internal/sentrycli/testdata/proguard/mapping.txt"
 
-echo "==> Running sentry-sdk compatibility check (X-Sentry-Auth header auth)"
-python3 -m venv "$SCRIPT_DIR/.venv"
-"$SCRIPT_DIR/.venv/bin/pip" install --quiet -r "$SCRIPT_DIR/requirements.txt"
-"$SCRIPT_DIR/.venv/bin/python" "$SCRIPT_DIR/compat_python.py"
+# The arguments io.sentry.jvm.gradle passes for a JVM project; 2.28.0 is the
+# sentry-cli its 4.3.0 release bundles, and the 2.x line uploads through the
+# legacy files/dsyms route rather than chunk upload.
+upload_proguard_with() {
+  local cli="$1" version uuid stored
+  if [[ ! -x "$cli" ]]; then
+    echo "==> sentry-cli binary not found at $cli; skipping its upload-proguard check"
+    return
+  fi
+  version="$("$cli" --version)"
+  uuid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+  echo "==> Running $version upload-proguard"
+  SENTRY_URL="$FAULTLINE_E2E_URL" \
+    SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
+    "$cli" upload-proguard --uuid "$uuid" "$MAPPING_FILE" \
+      --org e2e --project "$FAULTLINE_E2E_PROJECT_SLUG"
+  stored="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
+    -v project_id="$PROJECT_ID" -v uuid="$uuid" <<'SQL'
+SELECT count(*) FROM proguard_mappings WHERE project_id = :'project_id'::bigint AND mapping_uuid = :'uuid'::uuid;
+SQL
+)"
+  if [[ "$stored" != "1" ]]; then
+    echo "$version upload-proguard stored no mapping under $uuid" >&2
+    exit 1
+  fi
+  echo "==> $version stored the mapping under $uuid"
+}
 
-echo "==> Both Sentry SDK compatibility checks passed"
+upload_proguard_with "$SENTRY_CLI_BIN"
+upload_proguard_with "$SCRIPT_DIR/legacy/node_modules/.bin/sentry-cli"
+
+LEGACY_NODE_MAJOR="$(node -p "require('$SCRIPT_DIR/legacy/package.json').devDependencies['@sentry/node'].split('.')[0]")"
+LEGACY_PYTHON_MAJOR="$(sed -nE 's/^sentry-sdk==([0-9]+)\..*/\1/p' "$SCRIPT_DIR/legacy/requirements.txt")"
+
+echo "==> Running @sentry/node compatibility checks (query-string auth)"
+(cd "$SCRIPT_DIR" && FAULTLINE_E2E_NONCE="$(new_nonce)" npm test)
+(cd "$SCRIPT_DIR" && FAULTLINE_E2E_NONCE="$(new_nonce)" FAULTLINE_E2E_SDK_ROOT="$SCRIPT_DIR/legacy" \
+  FAULTLINE_E2E_SDK_MAJOR="$LEGACY_NODE_MAJOR" \
+  FAULTLINE_E2E_DSN="$LEGACY_DSN" FAULTLINE_E2E_PROJECT_ID="$LEGACY_PROJECT_ID" npm test)
+
+run_python_check() {
+  local venv="$1" requirements="$2" major="$3" dsn="$4" project_id="$5"
+  python3 -m venv "$venv"
+  "$venv/bin/pip" install --quiet -r "$requirements"
+  FAULTLINE_E2E_NONCE="$(new_nonce)" FAULTLINE_E2E_SDK_MAJOR="$major" \
+    FAULTLINE_E2E_DSN="$dsn" FAULTLINE_E2E_PROJECT_ID="$project_id" \
+    "$venv/bin/python" "$SCRIPT_DIR/compat_python.py"
+}
+
+echo "==> Running sentry-sdk compatibility checks (X-Sentry-Auth header auth)"
+run_python_check "$SCRIPT_DIR/.venv" "$SCRIPT_DIR/requirements.txt" "" "$FAULTLINE_E2E_DSN" "$PROJECT_ID"
+run_python_check "$SCRIPT_DIR/legacy/.venv" "$SCRIPT_DIR/legacy/requirements.txt" "$LEGACY_PYTHON_MAJOR" \
+  "$LEGACY_DSN" "$LEGACY_PROJECT_ID"
+
+echo "==> Every Sentry client compatibility check passed"
