@@ -22,6 +22,9 @@ type Frame struct {
 	ImageOffset     *uint64
 	InstructionAddr *uint64
 	Symbol          string
+	// Filename is the file the frame ran in. It is not part of the
+	// fingerprint; issue search reads it.
+	Filename string
 }
 
 // Exception is the validated exception detail used for grouping.

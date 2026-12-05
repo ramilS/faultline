@@ -46,7 +46,13 @@ into the binary; there is no separate service, queue, or worker to run.
   The issue list refreshes itself every 30 seconds while its tab is visible:
   loaded rows update in place, and issues that rose to the top appear behind an
   *N new* button rather than reordering the list under the cursor. The
-  *Auto-refresh* toggle is remembered per browser. *All issues* lists every project you can access in one
+  *Auto-refresh* toggle is remembered per browser.
+  `filename:cart.js` in the search box (or `filename=` on
+  `GET /api/v1/projects/{slug}/issues` and `/api/v1/issues`) keeps issues whose
+  culprit or a stack frame's file name contains it, case-insensitively; `*` is a
+  wildcard within one file name and `filename:!vendor/` excludes. The file names
+  are those the SDK sent, so minified JavaScript matches its bundle names; an
+  issue created before the upgrade matches by file name from its next event on. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
   belong to a project. Owners can delete issues one at a time, by selection, or every
   issue matching the list's filters; deletion takes the issue's events with it (they
@@ -563,7 +569,7 @@ is asked to fix. The tools only read:
 
 - `list_projects` — the projects you can read;
 - `search_issues` — the issue stream, with the dashboard's filters (status, level,
-  environment, release, assignee, tags, period) and cursor paging;
+  environment, release, assignee, tags, file name, period) and cursor paging;
 - `get_issue` — one issue as the Markdown digest the dashboard copies for an AI
   assistant: trend, regression, tag breakdown and one event (the latest by default)
   with its stack trace, tags, contexts and breadcrumbs;

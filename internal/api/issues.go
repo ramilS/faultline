@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -627,6 +628,35 @@ var predicateParams = []struct {
 	// assigned accepts "me", "none", or an email; "me" is resolved to the
 	// caller's identity by resolveAssignee before collectPredicate runs.
 	{"assigned", issue.FieldAssignee, nil},
+	{filenameParam, issue.FieldFilename, nil},
+}
+
+const filenameParam = "filename"
+
+// filenameTokenPrefix lets the free-text search carry a filename filter, so
+// the search box needs no field of its own: `filename:cart.js boom` is the
+// text "boom" plus filename=cart.js.
+const filenameTokenPrefix = filenameParam + ":"
+
+// splitFilenameTokens moves the filename: tokens of a free-text query into
+// filename values and returns the remaining text. A token with nothing after
+// the colon stays text.
+func splitFilenameTokens(text string) (string, []string) {
+	if !strings.Contains(text, filenameTokenPrefix) {
+		return text, nil
+	}
+	var (
+		remaining []string
+		filenames []string
+	)
+	for word := range strings.FieldsSeq(text) {
+		if value, ok := strings.CutPrefix(word, filenameTokenPrefix); ok && value != "" {
+			filenames = append(filenames, value)
+			continue
+		}
+		remaining = append(remaining, word)
+	}
+	return strings.Join(remaining, " "), filenames
 }
 
 // parseListFilters reads the request's query filters. sessionEmail and
@@ -638,13 +668,17 @@ func parseListFilters(r *http.Request, sessionEmail string, hasSession bool) (is
 }
 
 func parseListQuery(projectSlug string, query url.Values, sessionEmail string, hasSession bool) (issue.ListFilters, error) {
+	text, filenames := splitFilenameTokens(query.Get("query"))
 	filters := issue.ListFilters{
 		ProjectSlug: projectSlug,
-		Text:        query.Get("query"),
+		Text:        text,
 		Sort:        issue.Sort(query.Get("sort")),
 	}
 	for _, spec := range predicateParams {
 		values := query[spec.param]
+		if spec.field == issue.FieldFilename {
+			values = append(slices.Clone(values), filenames...)
+		}
 		if spec.field == issue.FieldAssignee {
 			resolved, err := resolveAssignee(values, sessionEmail, hasSession)
 			if err != nil {

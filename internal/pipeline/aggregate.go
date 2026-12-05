@@ -149,6 +149,7 @@ func issueDeltaFor(entry Item) storage.IssueDelta {
 		Users:               userDeltaFor(entry.User, when),
 		LegacyFingerprints:  legacy,
 		SymbolicatedCulprit: entry.SymbolicatedCulprit,
+		FrameFilenames:      entry.FrameFilenames,
 	}
 }
 

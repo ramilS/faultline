@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -2047,5 +2048,36 @@ func TestIssueResponsesCarryRawAndDisplayLabels(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestParseListQueryMovesFilenameTokensOutOfTheText(t *testing.T) {
+	query := url.Values{"query": {"boom filename:cart.js  filename:!vendor/ filename: timeout"}, "filename": {"app.min.js"}}
+
+	filters, err := parseListQuery("demo", query, "", true)
+
+	if err != nil {
+		t.Fatalf("parseListQuery: %v", err)
+	}
+	if filters.Text != "boom filename: timeout" {
+		t.Fatalf("text = %q, want the query without its filename tokens", filters.Text)
+	}
+	want := []issue.Predicate{
+		{Field: issue.FieldFilename, Values: []string{"app.min.js", "cart.js"}},
+		{Field: issue.FieldFilename, Negate: true, Values: []string{"vendor/"}},
+	}
+	if !reflect.DeepEqual(filters.Predicates, want) {
+		t.Fatalf("predicates = %+v, want %+v", filters.Predicates, want)
+	}
+}
+
+func TestParseListQueryLeavesTextWithoutFilenameTokensAlone(t *testing.T) {
+	filters, err := parseListQuery("demo", url.Values{"query": {"  TypeError:  undefined "}}, "", true)
+
+	if err != nil {
+		t.Fatalf("parseListQuery: %v", err)
+	}
+	if filters.Text != "  TypeError:  undefined " || len(filters.Predicates) != 0 {
+		t.Fatalf("filters = %+v, want the text untouched", filters)
 	}
 }

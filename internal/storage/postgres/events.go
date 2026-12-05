@@ -346,6 +346,7 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 	firstSeen := make([]time.Time, count)
 	lastSeen := make([]time.Time, count)
 	timesSeen := make([]int64, count)
+	frameFilenames := make([]string, count)
 	for index, issue := range fresh {
 		insertFingerprints[index] = issue.Fingerprint
 		titles[index] = issue.Title
@@ -354,19 +355,21 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 		firstSeen[index] = issue.FirstSeen
 		lastSeen[index] = issue.LastSeen
 		timesSeen[index] = issue.Count
+		frameFilenames[index] = issue.FrameFilenames
 	}
 
 	rows, err := tx.Query(ctx, `
-		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen)
-		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen
-		FROM unnest($2::char(64)[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::bigint[])
-			AS u(fingerprint, title, culprit, level, first_seen, last_seen, times_seen)
+		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
+		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames
+		FROM unnest($2::char(64)[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::bigint[], $9::text[])
+			AS u(fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
 		ON CONFLICT (project_id, fingerprint) DO UPDATE
 			SET last_seen  = GREATEST(issues.last_seen, EXCLUDED.last_seen),
 			    times_seen = issues.times_seen + EXCLUDED.times_seen,
-			    status     = CASE WHEN issues.status = 'resolved' THEN 'unresolved' ELSE issues.status END
+			    status     = CASE WHEN issues.status = 'resolved' THEN 'unresolved' ELSE issues.status END,
+			    frame_filenames = CASE WHEN issues.frame_filenames = '' THEN EXCLUDED.frame_filenames ELSE issues.frame_filenames END
 		RETURNING new.id, new.fingerprint, new.level, old.id IS NULL, COALESCE(old.status = 'resolved', false)
-	`, batch.ProjectID, insertFingerprints, titles, culprits, levels, firstSeen, lastSeen, timesSeen)
+	`, batch.ProjectID, insertFingerprints, titles, culprits, levels, firstSeen, lastSeen, timesSeen, frameFilenames)
 	if err != nil {
 		return nil, nil, fmt.Errorf("upsert issues: %w", err)
 	}

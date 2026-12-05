@@ -231,6 +231,7 @@ func fingerprintItem(projectID int64, event Event, input grouping.GroupingInput,
 		},
 		LegacyFingerprint:   legacy,
 		SymbolicatedCulprit: deterministic.SymbolicatedCulprit,
+		FrameFilenames:      frameFilenames(input.Exception),
 		Title:               result.Title, Culprit: result.Culprit, Tags: event.Tags, Release: release,
 		User: itemUserIdentity(event.User),
 	}

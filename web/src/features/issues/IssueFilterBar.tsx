@@ -101,7 +101,7 @@ export function IssueFilterBar({ slug, controls }: IssueFilterBarProps) {
             type="search"
             value={controls.queryDraft}
             onChange={(event) => controls.setQueryDraft(event.target.value)}
-            placeholder="Search title or culprit"
+            placeholder="Search title or culprit, or filename:cart.js"
             aria-label="Search issues"
             className="h-8 pl-8"
           />

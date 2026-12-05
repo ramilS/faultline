@@ -24,6 +24,9 @@ const (
 	FieldLastSeen
 	FieldTimesSeen
 	FieldUnseen
+	// FieldFilename matches a substring of the culprit or of a stack frame
+	// filename, case-insensitively.
+	FieldFilename
 )
 
 // Operator is the comparison a Predicate applies. Only FieldTimesSeen,

@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -369,6 +370,7 @@ func groupingFramesFromSentry(frames []sentryFrame) []grouping.Frame {
 			Package:         frame.Package,
 			ImageOffset:     frame.imageOffset(),
 			InstructionAddr: frame.instructionAddr(),
+			Filename:        cmp.Or(frame.Filename, frame.AbsPath),
 		})
 	}
 	return mapped

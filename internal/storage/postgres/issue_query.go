@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -114,6 +115,8 @@ func (b *predicateBuilder) clauseFor(predicate issue.Predicate) (string, error) 
 		return b.timeClause("i.last_seen", predicate.Op, predicate.Values)
 	case issue.FieldUnseen:
 		return unseenExpression, nil
+	case issue.FieldFilename:
+		return b.filenameClause(predicate.Values), nil
 	default:
 		return "", fmt.Errorf("unsupported filter field %d", predicate.Field)
 	}
@@ -169,6 +172,38 @@ func (b *predicateBuilder) tagClause(key string, values []string) string {
 	inner := b.columnMatch("t.value", values)
 	return fmt.Sprintf(`EXISTS (SELECT 1 FROM issue_tag_values t
 		WHERE t.issue_id = i.id AND t.key = $%d AND (%s))`, b.placeholder(key), inner)
+}
+
+// filenameClause matches each value as a substring of the culprit or of one of
+// the newline-separated frame filenames. Both columns carry a trigram index,
+// which serves ~* as well as ILIKE, so the match is a bitmap OR of index scans
+// instead of a scan of every issue or of events. A regular expression rather
+// than ILIKE because LIKE's % would let a wildcard span two filenames.
+func (b *predicateBuilder) filenameClause(values []string) string {
+	clauses := make([]string, 0, len(values))
+	for _, value := range values {
+		placeholder := b.placeholder(filenameRegexp(value))
+		clauses = append(clauses, fmt.Sprintf("i.culprit ~* $%[1]d OR i.frame_filenames ~* $%[1]d", placeholder))
+	}
+	return strings.Join(clauses, " OR ")
+}
+
+// filenameRegexp quotes value for a Postgres regular expression, turning each
+// `*` into a run of characters within one line and `\*` into a literal star.
+func filenameRegexp(value string) string {
+	var pattern strings.Builder
+	for index := 0; index < len(value); index++ {
+		switch {
+		case value[index] == '\\' && index+1 < len(value) && value[index+1] == '*':
+			pattern.WriteString(`\*`)
+			index++
+		case value[index] == '*':
+			pattern.WriteString(`[^\n]*`)
+		default:
+			pattern.WriteString(regexp.QuoteMeta(value[index : index+1]))
+		}
+	}
+	return pattern.String()
 }
 
 func (b *predicateBuilder) assigneeClause(values []string) (string, error) {
