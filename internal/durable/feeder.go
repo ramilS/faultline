@@ -17,9 +17,11 @@ type Config struct {
 	Dedup         *ingest.Deduplicator
 	Dispatch      ingest.Dispatcher
 	DispatchSpans ingest.SpanDispatcher
-	Flush         func(context.Context) error
-	ReportError   func(error)
-	Rules         ingest.RuleLookup
+	// DispatchFeedback is optional; see ingest.HandlerOptions.DispatchFeedback.
+	DispatchFeedback ingest.FeedbackDispatcher
+	Flush            func(context.Context) error
+	ReportError      func(error)
+	Rules            ingest.RuleLookup
 	// Settings resolves a replayed record's project settings (ip-identity
 	// opt-in, data scrubbing). It must be set here (unlike the ingest
 	// handler's own copy, which durable mode leaves unset): a durably-spilled
@@ -87,7 +89,7 @@ func (f *Feeder) processSegment(ctx context.Context, segment spill.Segment) erro
 			f.cfg.ReportError(fmt.Errorf("spill record unmappable, dropped: %w", err))
 			return nil
 		}
-		ingest.DispatchEnvelope(ctx, parsed, rec.ProjectID, rec.ReceivedAt, f.cfg.Dedup, f.cfg.Rules, f.cfg.Settings, f.cfg.Symbols, f.cfg.Drops, f.cfg.Dispatch, f.cfg.DispatchSpans, f.cfg.ReportError)
+		ingest.DispatchEnvelope(ctx, parsed, rec.ProjectID, rec.ReceivedAt, f.cfg.Dedup, f.cfg.Rules, f.cfg.Settings, f.cfg.Symbols, f.cfg.Drops, f.cfg.Dispatch, f.cfg.DispatchSpans, f.cfg.DispatchFeedback, f.cfg.ReportError)
 		return nil
 	})
 	if readErr != nil {

@@ -41,6 +41,8 @@ var foreignProjectCases = []accessCase{
 	{pattern: "POST /api/v1/issues/{id}/digest-links", method: "POST", target: "/api/v1/issues/{foreignIssue}/digest-links", body: `{"ttl":"1h"}`},
 	{pattern: "DELETE /api/v1/issues/{id}/digest-links", method: "DELETE", target: "/api/v1/issues/{foreignIssue}/digest-links"},
 	{pattern: "GET /api/v1/issues/{id}/users", method: "GET", target: "/api/v1/issues/{foreignIssue}/users"},
+	{pattern: "GET /api/v1/issues/{id}/feedback", method: "GET", target: "/api/v1/issues/{foreignIssue}/feedback"},
+	{pattern: "GET /api/v1/projects/{slug}/feedback", method: "GET", target: "/api/v1/projects/secret/feedback"},
 	{pattern: "GET /api/v1/events/{event_id}", method: "GET", target: "/api/v1/events/{foreignEvent}"},
 	{pattern: "GET /api/v1/events/{event_id}/timeline", method: "GET", target: "/api/v1/events/{foreignEvent}/timeline"},
 	{pattern: "GET /api/v1/users/assignable", method: "GET", target: "/api/v1/users/assignable?project=secret"},

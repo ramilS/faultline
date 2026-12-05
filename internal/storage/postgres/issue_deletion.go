@@ -144,6 +144,9 @@ func deleteIssueRows(ctx context.Context, tx pgx.Tx, scope access.Scope, ids []i
 	`, allIDs, projectIDs); err != nil {
 		return 0, nil, fmt.Errorf("delete issues: queue event purge: %w", err)
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_feedback WHERE issue_id = ANY($1)`, allIDs); err != nil {
+		return 0, nil, fmt.Errorf("delete issues: delete user feedback: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM issues WHERE id = ANY($1)`, allIDs); err != nil {
 		return 0, nil, fmt.Errorf("delete issues: %w", err)
 	}

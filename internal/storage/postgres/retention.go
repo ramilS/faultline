@@ -18,6 +18,10 @@ func EventRetention(days int) RetentionPolicy {
 	return RetentionPolicy{hypertable: "events", days: days}
 }
 
+func FeedbackRetention(days int) RetentionPolicy {
+	return RetentionPolicy{hypertable: "user_feedback", days: days}
+}
+
 func SpanRetention(days int) RetentionPolicy {
 	return RetentionPolicy{hypertable: "spans", days: days}
 }

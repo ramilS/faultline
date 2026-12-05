@@ -280,16 +280,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		persistence.Start()
 
 		feeder := durable.New(durable.Config{
-			Store:         store,
-			Dedup:         dedup,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Flush:         persistence.Flush,
-			ReportError:   reportPersistenceError,
-			Rules:         database.GroupingRuleCache.Get,
-			Settings:      database.settingsLookup(),
-			Symbols:       nativeResolver.FunctionNames,
-			Drops:         recordDrop.record,
+			Store:            store,
+			Dedup:            dedup,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Flush:            persistence.Flush,
+			ReportError:      reportPersistenceError,
+			Rules:            database.GroupingRuleCache.Get,
+			Settings:         database.settingsLookup(),
+			Symbols:          nativeResolver.FunctionNames,
+			Drops:            recordDrop.record,
 		})
 		feederCtx, stopFeeder := context.WithCancel(context.Background())
 		feederDone := make(chan struct{})
@@ -329,15 +330,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		// ip-identity gate and data scrubbing in durable mode, once envelopes are replayed out of
 		// the spill log.
 		envelopeHandler = ingest.NewHandlerWithOptions(ingest.HandlerOptions{
-			Store:         database.IngestKeys,
-			Now:           time.Now,
-			ReportError:   reportIngestError,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Dedup:         dedup,
-			Spiller:       storeSpiller{store},
-			Durable:       true,
-			Observer:      ingestObserver,
+			Store:            database.IngestKeys,
+			Now:              time.Now,
+			ReportError:      reportIngestError,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Dedup:            dedup,
+			Spiller:          storeSpiller{store},
+			Durable:          true,
+			Observer:         ingestObserver,
 		})
 	} else {
 		persistence = pipeline.New(database.EventSink, 0, time.Now, reportPersistenceError)
@@ -351,16 +353,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		}()
 
 		envelopeHandler = ingest.NewHandlerWithOptions(ingest.HandlerOptions{
-			Store:         database.IngestKeys,
-			Now:           time.Now,
-			ReportError:   reportIngestError,
-			Dispatch:      persistence.Dispatch,
-			DispatchSpans: persistence.DispatchSpans,
-			Rules:         database.GroupingRuleCache.Get,
-			Settings:      database.settingsLookup(),
-			Symbols:       nativeResolver.FunctionNames,
-			Observer:      ingestObserver,
-			Drops:         recordDrop.record,
+			Store:            database.IngestKeys,
+			Now:              time.Now,
+			ReportError:      reportIngestError,
+			Dispatch:         persistence.Dispatch,
+			DispatchSpans:    persistence.DispatchSpans,
+			DispatchFeedback: persistence.DispatchFeedback,
+			Rules:            database.GroupingRuleCache.Get,
+			Settings:         database.settingsLookup(),
+			Symbols:          nativeResolver.FunctionNames,
+			Observer:         ingestObserver,
+			Drops:            recordDrop.record,
 		})
 	}
 
@@ -454,6 +457,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		Releases:                   database.Releases,
 		IssueService:               issueService,
 		DigestLinkService:          digestLinkService,
+		Feedback:                   database.Feedback,
 		PublicURL:                  configuration.PublicURL,
 		GroupingRuleService:        groupingRuleService,
 		DataScrubbingService:       scrubService,

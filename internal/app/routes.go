@@ -335,6 +335,19 @@ func issueRoutes(dependencies Dependencies) []route {
 	}
 }
 
+// feedbackRoutes covers user feedback reads. It registers nothing when no
+// repository is wired.
+func feedbackRoutes(dependencies Dependencies) []route {
+	if dependencies.Feedback == nil || dependencies.ProjectService == nil {
+		return nil
+	}
+	handler := api.NewFeedbackHandler(dependencies.Feedback, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/issues/{id}/feedback", gate: gateMember, handler: http.HandlerFunc(handler.IssueFeedback)},
+		{pattern: "GET /api/v1/projects/{slug}/feedback", gate: gateMember, handler: http.HandlerFunc(handler.ProjectFeedback)},
+	}
+}
+
 func digestLinkRoutes(dependencies Dependencies) []route {
 	if dependencies.DigestLinkService == nil {
 		return nil

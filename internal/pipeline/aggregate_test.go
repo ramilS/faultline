@@ -129,10 +129,10 @@ func TestAggregateResetsAfterDrain(t *testing.T) {
 func TestAggregatorDrainsSpansOnlyProject(t *testing.T) {
 	baseTime := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
 	agg := newAggregator()
-	agg.addSpans(9, []storage.SpanRow{
+	agg.addRows(rowWork{projectID: 9, spans: []storage.SpanRow{
 		{ProjectID: 9, RequestID: "req-1", SpanID: "s1", Name: "a", StartTime: baseTime},
 		{ProjectID: 9, RequestID: "req-1", SpanID: "s2", Name: "b", StartTime: baseTime},
-	})
+	}})
 	if agg.pending() != 2 {
 		t.Fatalf("pending = %d, want 2", agg.pending())
 	}

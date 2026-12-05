@@ -78,7 +78,7 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 	// still costs the network round trip, decode work, and (in durable mode) a
 	// spill write, and charging 0 would let those requests bypass the limiter
 	// entirely — rate.Limiter.ReserveN(now, 0) always succeeds with no delay.
-	eventUnits := max(1, len(parsed.Events))
+	eventUnits := max(1, len(parsed.Events)+len(parsed.Feedback))
 	if !h.chargeSentryRateLimit(w, info, eventUnits) {
 		return EnvelopeOutcome{Rejection: RejectionRateLimit}
 	}
@@ -93,7 +93,7 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 				return EnvelopeOutcome{Rejection: h.writeSpillFailure(w, err)}
 			}
 		} else {
-			DispatchEnvelope(r.Context(), parsed, info.ProjectID, receivedAt, h.dedup, h.rules, h.settings, h.symbols, h.drops, h.dispatch, h.dispatchSpans, h.reportError)
+			DispatchEnvelope(r.Context(), parsed, info.ProjectID, receivedAt, h.dedup, h.rules, h.settings, h.symbols, h.drops, h.dispatch, h.dispatchSpans, h.dispatchFeedback, h.reportError)
 		}
 	}
 
@@ -108,7 +108,7 @@ func (h *Handler) admitSentry(w http.ResponseWriter, r *http.Request) EnvelopeOu
 // durable feeder passes the spilled record's own timestamp so a replayed
 // envelope keeps its original receipt time instead of the replay time.
 func EnvelopeFromSentryItems(envelope SentryEnvelope, receivedAt time.Time) (Envelope, error) {
-	parsed := Envelope{Events: []Event{}, Spans: []Span{}}
+	parsed := Envelope{Events: []Event{}, Spans: []Span{}, Feedback: []Feedback{}}
 	fallbackEventID := ""
 	if countEventItems(envelope.Items) == 1 {
 		fallbackEventID = envelope.EventID
@@ -133,9 +133,27 @@ func EnvelopeFromSentryItems(envelope SentryEnvelope, receivedAt time.Time) (Env
 				return Envelope{}, fmt.Errorf("%w: more than %d spans", ErrTooLarge, MaxSpans)
 			}
 			parsed.Spans = append(parsed.Spans, spans...)
+		case ItemTypeFeedback, ItemTypeUserReport:
+			if len(parsed.Feedback) >= MaxEvents {
+				return Envelope{}, fmt.Errorf("%w: more than %d feedback items", ErrTooLarge, MaxEvents)
+			}
+			feedback, ok, err := mapSentryFeedbackItem(item, envelope.EventID)
+			if err != nil {
+				return Envelope{}, err
+			}
+			if ok {
+				parsed.Feedback = append(parsed.Feedback, feedback)
+			}
 		}
 	}
 	return parsed, nil
+}
+
+func mapSentryFeedbackItem(item SentryItem, envelopeEventID string) (Feedback, bool, error) {
+	if item.Type == ItemTypeUserReport {
+		return mapSentryUserReport(item.Payload, envelopeEventID)
+	}
+	return mapSentryFeedback(item.Payload, envelopeEventID)
 }
 
 // countEventItems counts the event items. The envelope header's id may stand in
