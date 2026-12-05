@@ -54,6 +54,7 @@ into the binary; there is no separate service, queue, or worker to run.
   and personal Telegram messages when an issue is assigned to you (see
   [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
 - **Issue detail** — occurrence charts, tag facets, event paging, request timelines,
+  http(s) links in event messages and exception values opening in a new tab,
   browser stack traces symbolicated from uploaded source maps, and Android stack
   traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
   symbolicated from uploaded dSYMs.

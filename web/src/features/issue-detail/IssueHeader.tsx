@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import type { IssueSummary, Regression } from "@/api";
 import { LevelBadge } from "@/components/LevelBadge";
+import { LinkifiedText } from "@/components/LinkifiedText";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Sparkline } from "@/components/Sparkline";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -94,7 +95,9 @@ export function IssueHeader({ issue, slug, latestMessage, regression, actions }:
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold tracking-tight break-words">{title}</h1>
           {hasDistinctMessage && (
-            <p className="text-foreground/80 mt-0.5 line-clamp-2 text-sm break-words">{latestMessage}</p>
+            <p className="text-foreground/80 mt-0.5 line-clamp-2 text-sm break-words">
+              <LinkifiedText text={latestMessage ?? ""} />
+            </p>
           )}
           {/* Below sm the actions must stay reachable above the fold, so a long
               culprit is clamped rather than left to run the header past the
