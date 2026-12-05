@@ -129,6 +129,25 @@ test("updateAllowedDomains puts the list under allowed_domains at the escaped sl
   assert.deepEqual(updated.allowed_domains, ["app.example.com"]);
 });
 
+test("updateEventRateLimit puts the limit, or null, under event_rate_limit_per_minute", async () => {
+  const { fetch, calls } = recordingFetch(
+    jsonResponse(200, {
+      project: {
+        id: 2, slug: "api", name: "API", platform: "go", created_at: "2026-07-13T08:00:00Z", source_link_template: "",
+        source_stack_root: "", source_root: "", allowed_domains: [], event_rate_limit_per_minute: null
+      }
+    }),
+  );
+  const api = createApi(fetch);
+
+  const updated = await api.updateEventRateLimit("a/b", null);
+
+  assert.equal(calls[0].url, "/api/v1/projects/a%2Fb/rate-limit");
+  assert.equal(calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { event_rate_limit_per_minute: null });
+  assert.equal(updated.event_rate_limit_per_minute, null);
+});
+
 test("createKey returns raw key material only at the top level", async () => {
   const { fetch, calls } = recordingFetch(
     jsonResponse(201, {

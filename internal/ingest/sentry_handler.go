@@ -13,11 +13,6 @@ import (
 	"github.com/ramilS/faultline/internal/spill"
 )
 
-// sentryRateLimitScope labels the enforcement unit in X-Sentry-Rate-Limits.
-// Our bucket is per ingest key, so "key" is the accurate scope; the empty
-// category field means the limit applies to every data type.
-const sentryRateLimitScope = "key"
-
 type sentryAcceptedResponse struct {
 	ID string `json:"id"`
 }
@@ -251,7 +246,7 @@ func (h *Handler) authorizeSentryKey(w http.ResponseWriter, r *http.Request, pub
 
 func (h *Handler) writeSpillFailure(w http.ResponseWriter, err error) Rejection {
 	if errors.Is(err, spill.ErrSpillFull) {
-		writeSentryRateLimit(w, 30, "spill full")
+		writeSentryRateLimit(w, 30, LimitScopeKey, "spill full")
 		return RejectionSpillFull
 	}
 	h.reportError(fmt.Errorf("spill append: %w", err))
@@ -260,22 +255,23 @@ func (h *Handler) writeSpillFailure(w http.ResponseWriter, err error) Rejection 
 }
 
 func (h *Handler) chargeSentryRateLimit(w http.ResponseWriter, info KeyInfo, eventCount int) bool {
-	retryAfter, ok := h.limiter.Allow(info, eventCount, h.now())
+	retryAfter, scope, ok := h.limiter.Allow(info, eventCount, h.now())
 	if ok {
 		return true
 	}
 	seconds := max(int(math.Ceil(retryAfter.Seconds())), 1)
-	writeSentryRateLimit(w, seconds, "rate limit exceeded")
+	writeSentryRateLimit(w, seconds, scope, "rate limit exceeded")
 	return false
 }
 
 // writeSentryRateLimit sends both headers. Retry-After alone is a valid
 // fallback, but the structured header lets a compliant SDK back off per data
-// category instead of globally.
-func writeSentryRateLimit(w http.ResponseWriter, seconds int, detail string) {
+// category instead of globally; its empty category field means the limit
+// applies to every data type.
+func writeSentryRateLimit(w http.ResponseWriter, seconds int, scope LimitScope, detail string) {
 	value := strconv.Itoa(seconds)
 	w.Header().Set("Retry-After", value)
-	w.Header().Set("X-Sentry-Rate-Limits", value+"::"+sentryRateLimitScope)
+	w.Header().Set("X-Sentry-Rate-Limits", value+"::"+string(scope))
 	writeSentryError(w, http.StatusTooManyRequests, detail)
 }
 

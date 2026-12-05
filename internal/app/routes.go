@@ -223,6 +223,7 @@ func projectRoutes(dependencies Dependencies) []route {
 		{pattern: "PATCH /api/v1/projects/{slug}", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateProject)},
 		{pattern: "PUT /api/v1/projects/{slug}/source-links", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateSourceLinks)},
 		{pattern: "PUT /api/v1/projects/{slug}/allowed-domains", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateAllowedDomains)},
+		{pattern: "PUT /api/v1/projects/{slug}/rate-limit", gate: gateOwner, handler: http.HandlerFunc(projectHandler.UpdateEventRateLimit)},
 		{pattern: "GET /api/v1/projects/{slug}/keys", gate: gateMember, handler: http.HandlerFunc(projectHandler.ListKeys)},
 		{pattern: "POST /api/v1/projects/{slug}/keys", gate: gateOwner, handler: http.HandlerFunc(projectHandler.CreateKey)},
 		{pattern: "POST /api/v1/projects/{slug}/keys/{id}/revoke", gate: gateOwner, handler: http.HandlerFunc(projectHandler.RevokeKey)},

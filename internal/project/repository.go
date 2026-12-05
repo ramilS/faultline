@@ -14,6 +14,7 @@ type ProjectRepository interface {
 	Update(context.Context, string, UpdateProject) (Project, error)
 	UpdateSourceLinks(context.Context, string, SourceLinks) (Project, error)
 	UpdateAllowedDomains(context.Context, string, []string) (Project, error)
+	UpdateEventRateLimit(context.Context, string, *int) (Project, error)
 }
 
 // KeyRepository persists public ingest-key credentials and their settings.

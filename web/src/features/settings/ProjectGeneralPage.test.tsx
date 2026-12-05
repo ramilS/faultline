@@ -68,7 +68,7 @@ describe("ProjectGeneralPage", () => {
   });
 
   it("saves the edited name and platform under the unchanged slug and refreshes the shared list", async () => {
-    updateProject.mockResolvedValue({ id: 3, slug: "acme", name: "Storefront", platform: "go", source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: [], created_at: "2026-07-13T08:00:00Z" });
+    updateProject.mockResolvedValue({ id: 3, slug: "acme", name: "Storefront", platform: "go", source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: [], event_rate_limit_per_minute: null, created_at: "2026-07-13T08:00:00Z" });
 
     renderPage();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Storefront" } });
@@ -81,7 +81,7 @@ describe("ProjectGeneralPage", () => {
   });
 
   it("saves a selected icon with other project settings", async () => {
-    updateProject.mockResolvedValue({ id: 3, slug: "acme", name: "Acme", platform: "javascript", icon_emoji: "🚀", source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: [], created_at: "2026-07-13T08:00:00Z" });
+    updateProject.mockResolvedValue({ id: 3, slug: "acme", name: "Acme", platform: "javascript", icon_emoji: "🚀", source_link_template: "", source_stack_root: "", source_root: "", allowed_domains: [], event_rate_limit_per_minute: null, created_at: "2026-07-13T08:00:00Z" });
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Use 🚀" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -127,7 +127,7 @@ describe("ProjectGeneralPage", () => {
     it("saves the template and both roots and refreshes the shared list", async () => {
       updateSourceLinks.mockResolvedValue({
         id: 3, slug: "acme", name: "Acme", platform: "javascript", created_at: "2026-07-13T08:00:00Z",
-        source_link_template: template, source_stack_root: "/app/", source_root: "src/", allowed_domains: []
+        source_link_template: template, source_stack_root: "/app/", source_root: "src/", allowed_domains: [], event_rate_limit_per_minute: null
       });
 
       renderPage();

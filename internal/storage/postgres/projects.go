@@ -42,7 +42,7 @@ func NewProjectRepository(pool *pgxpool.Pool) *ProjectRepository {
 	}
 }
 
-const projectColumns = `id, slug, name, platform, created_at, icon_emoji, icon_image, source_link_template, source_stack_root, source_root, allowed_domains`
+const projectColumns = `id, slug, name, platform, created_at, icon_emoji, icon_image, source_link_template, source_stack_root, source_root, allowed_domains, event_rate_limit_per_minute`
 
 func scanProject(row pgx.Row) (project.Project, error) {
 	var scanned project.Project
@@ -59,6 +59,7 @@ func scanProject(row pgx.Row) (project.Project, error) {
 		&scanned.SourceLinks.StackRoot,
 		&scanned.SourceLinks.SourceRoot,
 		&scanned.AllowedDomains,
+		&scanned.EventRateLimitPerMinute,
 	)
 	if err != nil {
 		return project.Project{}, err
@@ -166,6 +167,17 @@ func (repository *projectRepository) UpdateAllowedDomains(ctx context.Context, s
 		slug, domains))
 	if err != nil {
 		return project.Project{}, translateProjectError("update project allowed domains", err)
+	}
+	return updated, nil
+}
+
+func (repository *projectRepository) UpdateEventRateLimit(ctx context.Context, slug string, perMinute *int) (project.Project, error) {
+	updated, err := scanProject(repository.pool.QueryRow(ctx, `
+		UPDATE projects SET event_rate_limit_per_minute = $2 WHERE slug = $1
+		RETURNING `+projectColumns,
+		slug, perMinute))
+	if err != nil {
+		return project.Project{}, translateProjectError("update project event rate limit", err)
 	}
 	return updated, nil
 }

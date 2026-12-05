@@ -41,6 +41,18 @@ type projectServiceStub struct {
 	updateInputs []project.UpdateProject
 	linkUpdates  []project.SourceLinks
 	domainCalls  [][]string
+	limitCalls   []*int
+}
+
+func (s *projectServiceStub) UpdateEventRateLimit(_ context.Context, slug string, perMinute *int) (project.Project, error) {
+	s.updateSlug = slug
+	s.limitCalls = append(s.limitCalls, perMinute)
+	if s.updateErr != nil {
+		return project.Project{}, s.updateErr
+	}
+	updated := s.updated
+	updated.EventRateLimitPerMinute = perMinute
+	return updated, nil
 }
 
 func (s *projectServiceStub) UpdateAllowedDomains(_ context.Context, slug string, domains []string) (project.Project, error) {

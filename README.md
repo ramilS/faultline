@@ -231,6 +231,22 @@ A tunnelled envelope authenticated only by the `dsn` in its header is checked
 after it is decoded, once its key is known. Changes apply within about 30
 seconds.
 
+## Project rate limit
+
+Each ingest key has its own rate limit, set when the key is created. An owner
+can also cap the whole project, across all of its keys, under *Project rate
+limit* on the project's **Ingest keys** page or with
+`PUT /api/v1/projects/<slug>/rate-limit`
+(`{"event_rate_limit_per_minute": 600}`, or `null` for no cap, the default; 1 to
+1,000,000). The cap is a token bucket that refills at the set number of events a
+minute and holds at most that many, so after a quiet minute that many can arrive
+at once. A request must fit both the key's bucket and the project's; when the
+project's is short, nothing is charged to the key, and the SDK gets the same
+`429` with `Retry-After` and `X-Sentry-Rate-Limits` as for a key limit, with
+`project` instead of `key` as its scope. Every event and feedback item of an
+envelope counts, and an envelope without any counts as one. Changes apply within
+about 30 seconds.
+
 ## Inbound filters
 
 Owners drop events before they are grouped or stored under *Inbound filters* in

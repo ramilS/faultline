@@ -29,6 +29,9 @@ type KeyInfo struct {
 	RateLimitRPS   int
 	RateLimitBurst int
 	AllowedDomains alloweddomains.List
+	// ProjectEventsPerMinute bounds the project's events across all of its
+	// keys; zero means no project-wide limit.
+	ProjectEventsPerMinute int
 }
 
 // KeyStore resolves ingest keys from durable storage. It returns ErrKeyNotFound

@@ -21,6 +21,7 @@ const project: Project = {
   source_stack_root: "",
   source_root: "",
   allowed_domains: ["app.example.com"],
+  event_rate_limit_per_minute: null,
   created_at: "2026-07-13T08:00:00Z"
 };
 

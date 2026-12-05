@@ -20,6 +20,7 @@ type fakeProjects struct {
 	updatedSlug string
 	sourceLinks []SourceLinks
 	domains     [][]string
+	rateLimits  []*int
 	project     Project
 	createErr   error
 	listErr     error
@@ -75,6 +76,15 @@ func (r *fakeProjects) UpdateAllowedDomains(_ context.Context, slug string, doma
 		return Project{}, r.updateErr
 	}
 	return Project{ID: 1, Slug: slug, AllowedDomains: domains}, nil
+}
+
+func (r *fakeProjects) UpdateEventRateLimit(_ context.Context, slug string, perMinute *int) (Project, error) {
+	r.rateLimits = append(r.rateLimits, perMinute)
+	r.updatedSlug = slug
+	if r.updateErr != nil {
+		return Project{}, r.updateErr
+	}
+	return Project{ID: 1, Slug: slug, EventRateLimitPerMinute: perMinute}, nil
 }
 
 type fakeKeys struct {

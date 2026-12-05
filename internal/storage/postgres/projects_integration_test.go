@@ -205,6 +205,29 @@ func TestProjectRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("stores the project event rate limit", func(t *testing.T) {
+		created, err := projects.Create(ctx, project.CreateProject{Slug: "limited", Name: "Limited", Platform: project.PlatformGo})
+		if err != nil || created.EventRateLimitPerMinute != nil {
+			t.Fatalf("create project = %+v, %v", created, err)
+		}
+		limit := 600
+		updated, err := projects.UpdateEventRateLimit(ctx, "limited", &limit)
+		if err != nil || updated.EventRateLimitPerMinute == nil || *updated.EventRateLimitPerMinute != 600 {
+			t.Fatalf("UpdateEventRateLimit = %+v, %v", updated, err)
+		}
+		tooHigh := 1_000_001
+		if _, err := projects.UpdateEventRateLimit(ctx, "limited", &tooHigh); err == nil {
+			t.Fatal("the column check must refuse a limit above 1000000")
+		}
+		cleared, err := projects.UpdateEventRateLimit(ctx, "limited", nil)
+		if err != nil || cleared.EventRateLimitPerMinute != nil {
+			t.Fatalf("clear = %+v, %v", cleared, err)
+		}
+		if _, err := projects.UpdateEventRateLimit(ctx, "does-not-exist", &limit); !errors.Is(err, project.ErrNotFound) {
+			t.Fatalf("missing slug error = %v, want ErrNotFound", err)
+		}
+	})
+
 	t.Run("finds project by slug and reports missing slug", func(t *testing.T) {
 		created, err := projects.Create(ctx, project.CreateProject{Slug: "mobile", Name: "Mobile", Platform: project.PlatformOther})
 		if err != nil {

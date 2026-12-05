@@ -13,6 +13,7 @@ import { useSession } from "@/features/auth/SessionProvider";
 import { AllowedDomainsForm } from "@/features/settings/AllowedDomainsForm";
 import { CreateKeyDialog } from "@/features/settings/CreateKeyDialog";
 import { KeyList } from "@/features/settings/KeyList";
+import { ProjectRateLimitForm } from "@/features/settings/ProjectRateLimitForm";
 import { useProjects } from "@/features/projects/ProjectsProvider";
 import { useProjectName } from "@/features/projects/useProjectName";
 import { RevealedKey } from "@/features/settings/RevealedKey";
@@ -115,7 +116,10 @@ function KeysScreen({ slug }: KeysScreenProps) {
         )}
 
         {state.status === "ready" && project !== undefined && (
-          <AllowedDomainsForm key={`domains-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
+          <>
+            <AllowedDomainsForm key={`domains-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
+            <ProjectRateLimitForm key={`rate-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
+          </>
         )}
       </div>
 

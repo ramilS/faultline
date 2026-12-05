@@ -10,6 +10,8 @@ export interface Project {
   source_root: string;
   /** Browser origins ingest accepts; empty accepts every origin. */
   allowed_domains: string[];
+  /** Events a minute across all keys; null means no project-wide limit. */
+  event_rate_limit_per_minute: number | null;
   created_at: string;
 }
 
@@ -821,6 +823,7 @@ export interface FaultlineApi {
   updateProject(slug: string, input: UpdateProjectInput): Promise<Project>;
   updateSourceLinks(slug: string, setting: SourceLinkSetting): Promise<Project>;
   updateAllowedDomains(slug: string, domains: string[]): Promise<Project>;
+  updateEventRateLimit(slug: string, perMinute: number | null): Promise<Project>;
   listKeys(slug: string): Promise<Key[]>;
   createKey(slug: string, input: CreateKeyInput): Promise<CreatedKey>;
   revokeKey(slug: string, keyId: number): Promise<void>;
@@ -983,6 +986,14 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
         fetchImpl,
         `/api/v1/projects/${encodeURIComponent(slug)}/allowed-domains`,
         { method: "PUT", json: { allowed_domains: domains } }
+      );
+      return body.project;
+    },
+    updateEventRateLimit: async (slug, perMinute) => {
+      const body = await request<{ project: Project }>(
+        fetchImpl,
+        `/api/v1/projects/${encodeURIComponent(slug)}/rate-limit`,
+        { method: "PUT", json: { event_rate_limit_per_minute: perMinute } }
       );
       return body.project;
     },

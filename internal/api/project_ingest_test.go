@@ -70,3 +70,54 @@ func TestUpdateAllowedDomainsRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateEventRateLimitSetsAndRemovesTheLimitByLiteralKey(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want any
+	}{
+		{body: `{"event_rate_limit_per_minute":600}`, want: float64(600)},
+		{body: `{"event_rate_limit_per_minute":null}`, want: nil},
+	} {
+		service := &projectServiceStub{updated: project.Project{ID: 3, Slug: "shop", Name: "Shop"}}
+
+		recorder := putProjectSetting(t, newProjectHandler(service).UpdateEventRateLimit, "rate-limit", tc.body)
+
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d: %s", tc.body, recorder.Code, recorder.Body.String())
+		}
+		stored := decodeBody(t, recorder)["project"].(map[string]any)
+		got, present := stored["event_rate_limit_per_minute"]
+		if !present || got != tc.want {
+			t.Fatalf("%s: event_rate_limit_per_minute = %v (present %v), want %v", tc.body, got, present, tc.want)
+		}
+	}
+}
+
+func TestUpdateEventRateLimitRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		body    string
+		err     error
+		status  int
+		message string
+	}{
+		{name: "out of range", body: `{"event_rate_limit_per_minute":0}`, err: project.ErrInvalidEventRateLimit, status: http.StatusBadRequest, message: "between 1 and 1000000"},
+		{name: "not a whole number", body: `{"event_rate_limit_per_minute":1.5}`, status: http.StatusBadRequest, message: "between 1 and 1000000"},
+		{name: "missing field", body: `{}`, status: http.StatusBadRequest, message: "event_rate_limit_per_minute is required"},
+		{name: "missing project", body: `{"event_rate_limit_per_minute":null}`, err: fmt.Errorf("update event rate limit: %w", project.ErrNotFound), status: http.StatusNotFound, message: "project not found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &projectServiceStub{updateErr: tc.err}
+
+			recorder := putProjectSetting(t, newProjectHandler(service).UpdateEventRateLimit, "rate-limit", tc.body)
+
+			if recorder.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", recorder.Code, tc.status, recorder.Body.String())
+			}
+			if message, _ := decodeBody(t, recorder)["error"].(string); !strings.Contains(message, tc.message) {
+				t.Fatalf("error = %q, want it to contain %q", message, tc.message)
+			}
+		})
+	}
+}

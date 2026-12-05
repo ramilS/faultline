@@ -62,16 +62,20 @@ func TestIngestKeyStoreRevocationTakesEffectAfterCacheExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initial lookup: %v", err)
 	}
-	if info.ProjectID != created.ID || info.RateLimitRPS != 200 || info.RateLimitBurst != 1000 || len(info.AllowedDomains) != 0 {
+	if info.ProjectID != created.ID || info.RateLimitRPS != 200 || info.RateLimitBurst != 1000 || len(info.AllowedDomains) != 0 || info.ProjectEventsPerMinute != 0 {
 		t.Fatalf("key info = %+v", info)
 	}
 
 	if _, err := repository.Projects.UpdateAllowedDomains(ctx, "ingest", []string{"app.example.com"}); err != nil {
 		t.Fatalf("update allowed domains: %v", err)
 	}
+	perMinute := 600
+	if _, err := repository.Projects.UpdateEventRateLimit(ctx, "ingest", &perMinute); err != nil {
+		t.Fatalf("update event rate limit: %v", err)
+	}
 	guarded, err := store.FindByPublicKey(ctx, "known-public-key")
-	if err != nil || len(guarded.AllowedDomains) != 1 || guarded.AllowedDomains[0] != "app.example.com" {
-		t.Fatalf("key info after allowed domains = %+v, %v", guarded, err)
+	if err != nil || len(guarded.AllowedDomains) != 1 || guarded.AllowedDomains[0] != "app.example.com" || guarded.ProjectEventsPerMinute != 600 {
+		t.Fatalf("key info after project settings = %+v, %v", guarded, err)
 	}
 
 	if err := repository.Keys.Revoke(ctx, access.Unrestricted(), "ingest", key.ID); err != nil {
