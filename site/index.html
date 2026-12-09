@@ -61,8 +61,12 @@
           "Deterministic issue grouping",
           "Data scrubbing on by default",
           "Telegram, Slack, Discord, Teams, Google Chat, ntfy, Gotify, Zulip and webhook notifications",
-          "MCP server for AI assistants",
-          "Google Workspace and Zitadel single sign-on"
+          "MCP server for AI assistants, with OAuth sign-in",
+          "Inbound filters, allowed domains, rate limits and spike protection",
+          "User feedback from Sentry SDKs",
+          "Single sign-on through any OpenID Connect provider",
+          "Two-factor authentication",
+          "Prometheus metrics"
         ],
         "sameAs": ["https://github.com/ramilS/faultline"]
       },
@@ -197,7 +201,7 @@
           <article class="card card-wide reveal spot">
             <div class="card-icon">⇄</div>
             <h3>Sentry-protocol ingestion</h3>
-            <p>A single envelope endpoint that accepts gzip and requests from any browser origin, with per-key rate limits and optional durable acknowledgement. <code>sentry-cli</code> and the <code>@sentry/*</code> bundler plugins upload source maps to it directly.</p>
+            <p>The envelope endpoint, the legacy <code>store</code> endpoint for older SDKs and the <code>security</code> endpoint for browser CSP reports, with gzip and optional durable acknowledgement. <code>sentry-cli</code> and the <code>@sentry/*</code> bundler plugins upload source maps to it directly.</p>
             <div class="chips"><span>source maps</span><span>ProGuard / R8</span><span>Apple dSYMs</span></div>
           </article>
           <article class="card reveal spot">
@@ -215,19 +219,29 @@
             </div>
           </article>
           <article class="card reveal spot">
+            <div class="card-icon">≈</div>
+            <h3>Noise control</h3>
+            <p>Inbound filters drop browser noise and events matching your rules, allowed domains refuse other sites, and per-key and per-project rate limits and spike protection keep one broken release from flooding storage.</p>
+          </article>
+          <article class="card reveal spot">
             <div class="card-icon">✓</div>
             <h3>Triage</h3>
-            <p>Resolve, ignore, reopen, assign and merge. A resolved issue reopens automatically if it happens again.</p>
+            <p>Resolve, ignore, reopen, assign, rename, merge and delete. Saved filters, a file name search and a list that refreshes itself. A resolved issue reopens automatically if it happens again.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">↗</div>
             <h3>Notifications</h3>
-            <p>Telegram, Slack, Discord, Teams, Google Chat, ntfy, Gotify or Zulip messages, or templated webhook calls, when a new issue appears or a resolved one recurs.</p>
+            <p>Telegram, Slack, Discord, Teams, Google Chat, ntfy, Gotify or Zulip messages, or templated webhook calls: new issues, regressions, N events in M minutes, status changes and new releases, filtered by level, environment and tags, with mute rules.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">⌘</div>
             <h3>Single sign-on</h3>
-            <p>Google Workspace or Zitadel over OIDC, limited to your domains or organizations. Password accounts keep working alongside.</p>
+            <p>Any OpenID Connect provider, several at once: Google Workspace, Zitadel, Okta, Keycloak. Password accounts keep working alongside, with two-factor authentication.</p>
+          </article>
+          <article class="card reveal spot">
+            <div class="card-icon">✉</div>
+            <h3>User feedback</h3>
+            <p>What users send through the Sentry SDKs' feedback widget or API shows on the issue of the error it names.</p>
           </article>
           <article class="card card-wide reveal spot">
             <div class="card-icon">▤</div>
@@ -237,7 +251,7 @@
           <article class="card reveal spot">
             <div class="card-icon">⚙</div>
             <h3>Explicit operations</h3>
-            <p>Migrations and accounts are never created behind your back: each one is an explicit CLI command.</p>
+            <p>Migrations and accounts are never created behind your back: each one is an explicit CLI command. Retention is configurable, and Prometheus metrics are on an opt-in listener.</p>
           </article>
         </div>
       </div>
@@ -279,10 +293,11 @@
         <div class="reveal">
           <p class="kicker">MCP for AI assistants</p>
           <h2>Give your AI assistant the error it is fixing.</h2>
-          <p class="muted">Faultline serves the Model Context Protocol at <code>/mcp</code>. Claude Code, Cursor and other MCP clients can search and read issues with the signed-in user's project access. Every tool is read-only.</p>
+          <p class="muted">Faultline serves the Model Context Protocol at <code>/mcp</code>. Claude Code, Cursor and other MCP clients connect with a browser sign-in or a personal API token and search and read issues with your project access. Give a connection write access, and they resolve, ignore and assign issues too. A <em>Fix with AI</em> button copies a ready prompt for the issue on screen.</p>
           <ul class="tool-list mono">
             <li>list_projects</li><li>search_issues</li><li>get_issue</li>
             <li>get_issue_stats</li><li>list_issue_events</li><li>get_event</li>
+            <li>update_issue</li>
           </ul>
         </div>
       </div>
@@ -318,7 +333,7 @@
               <li>Sentry SDKs reporting to a server you run yourself, in a single container</li>
               <li>Readable browser and mobile stack traces from the standard Sentry tooling</li>
               <li>AI assistants reading production errors through MCP</li>
-              <li>Team sign-in through Google Workspace or Zitadel</li>
+              <li>Team sign-in through Google Workspace, Okta, Keycloak or any other OIDC provider</li>
             </ul>
           </div>
           <div>
@@ -396,11 +411,11 @@ docker compose exec faultline faultline user create \
           </details>
           <details>
             <summary>How do AI assistants read errors?</summary>
-            <p>Through the Model Context Protocol endpoint at <code>/mcp</code>. Claude Code, Cursor and other MCP clients see the same projects as the signed-in user, and every tool is read-only.</p>
+            <p>Through the Model Context Protocol endpoint at <code>/mcp</code>. Claude Code, Cursor and other MCP clients see the same projects as the signed-in user. Connections are read-only unless you allow changes, which lets them resolve, ignore and assign issues.</p>
           </details>
           <details>
             <summary>How are alerts delivered?</summary>
-            <p>Through Telegram, Slack, Discord, Microsoft Teams, Google Chat, ntfy, Gotify, Zulip or a webhook, when a new issue appears or a resolved one recurs. Email notifications are not supported.</p>
+            <p>Through Telegram, Slack, Discord, Microsoft Teams, Google Chat, ntfy, Gotify, Zulip or a webhook, when a new issue appears, a resolved one recurs, an issue gets N events in M minutes, someone changes its status, or a new release arrives. Email notifications are not supported.</p>
           </details>
           <details>
             <summary>Is there a hosted plan?</summary>

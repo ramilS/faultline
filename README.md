@@ -66,8 +66,9 @@ into the binary; there is no separate service, queue, or worker to run.
   issue matching the list's filters; deletion takes the issue's events with it (they
   disappear at once and are purged from storage in the background) and cannot be
   undone. A later event with the same fingerprint opens a new issue.
-- **Notifications** — a Telegram message or a webhook call when an issue first
-  appears, a resolved one recurs, or one receives N events in M minutes (see
+- **Notifications** — Telegram, Slack, Discord, Teams, Google Chat, ntfy, Gotify
+  or Zulip messages, or a webhook call, when an issue first appears, a resolved
+  one recurs, or one receives N events in M minutes (see
   [Notifications](#notifications)), with Resolve and Ignore buttons in Telegram
   and personal Telegram messages when an issue is assigned to you (see
   [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
@@ -125,7 +126,7 @@ if you need:
 - **Uptime and cron monitoring.** GlitchTip, for one, includes uptime checks.
 - **Session replay, profiling, release health.** These envelope items are
   accepted and discarded.
-- **Email notifications.** Alerts go to Telegram or a webhook.
+- **Email notifications.** Alerts go to chat and push services or a webhook.
 - **A hosted plan.** Faultline is self-hosted only.
 
 ## Quickstart
