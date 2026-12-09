@@ -128,15 +128,14 @@
         <div class="hero-copy reveal">
           <p class="eyebrow"><span class="dot"></span> Open-source Sentry alternative · MIT</p>
           <h1>Sentry-compatible error tracking in <span class="accent-text">one Go binary.</span></h1>
-          <p class="lede">Keep your Sentry SDKs, point their <code>dsn</code> at Faultline, and get issues, stack traces and alerts without running Kafka, ClickHouse and the rest of the Sentry stack.</p>
+          <p class="lede">Keep your Sentry SDKs and point their <code>dsn</code> at Faultline. You get grouped issues, readable stack traces and alerts, without running Kafka, ClickHouse and the rest of the Sentry stack.</p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="#quickstart">Get started in 5 minutes</a>
             <a class="btn btn-ghost" href="https://github.com/ramilS/faultline">Star on GitHub</a>
           </div>
           <ul class="hero-facts">
-            <li><strong>1</strong> binary</li>
-            <li><strong>1</strong> database</li>
-            <li><strong>0</strong> new SDKs</li>
+            <li><strong>2</strong> containers</li>
+            <li><strong>0</strong> SDK code changes</li>
           </ul>
         </div>
 
@@ -194,25 +193,25 @@
     <section id="features" class="section">
       <div class="wrap">
         <header class="section-head reveal">
-          <p class="kicker">What you get</p>
-          <h2>The parts of error tracking teams actually use.</h2>
+          <p class="kicker">Features</p>
+          <h2>Grouping, symbolication, triage and alerts in one server.</h2>
         </header>
         <div class="bento">
           <article class="card card-wide reveal spot">
             <div class="card-icon">⇄</div>
-            <h3>Sentry-protocol ingestion</h3>
-            <p>The envelope endpoint, the legacy <code>store</code> endpoint for older SDKs and the <code>security</code> endpoint for browser CSP reports, with gzip and optional durable acknowledgement. <code>sentry-cli</code> and the <code>@sentry/*</code> bundler plugins upload source maps to it directly.</p>
+            <h3>Speaks the Sentry protocol</h3>
+            <p>Envelopes, the legacy <code>store</code> endpoint for older SDKs and browser CSP reports. Debug files go up the way they do today, with <code>sentry-cli</code> and the <code>@sentry/*</code> bundler plugins.</p>
             <div class="chips"><span>source maps</span><span>ProGuard / R8</span><span>Apple dSYMs</span></div>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">#</div>
-            <h3>Deterministic grouping</h3>
-            <p>Events are fingerprinted into issues that persist across releases. When the default grouping is wrong, add per-project rules or merge issues by hand.</p>
+            <h3>One bug, one issue</h3>
+            <p>The same error stays one issue across releases. When the grouping is wrong, add a project rule or merge issues by hand.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">✱</div>
             <h3>Data scrubbing, on by default</h3>
-            <p>Passwords, tokens, card numbers and user IPs are replaced with <code>[Filtered]</code> before an event is stored. Hover to see it.</p>
+            <p>Passwords, tokens, card numbers and user IPs become <code>[Filtered]</code> before the event reaches the database.</p>
             <div class="scrub mono" aria-hidden="true">
               <span>"password": "<b data-scrub>hunter2</b>"</span>
               <span>"card": "<b data-scrub>4242 4242 4242 4242</b>"</span>
@@ -220,38 +219,38 @@
           </article>
           <article class="card reveal spot">
             <div class="card-icon">≈</div>
-            <h3>Noise control</h3>
-            <p>Inbound filters drop browser noise and events matching your rules, allowed domains refuse other sites, and per-key and per-project rate limits and spike protection keep one broken release from flooding storage.</p>
+            <h3>Spike protection</h3>
+            <p>Rate limits per key and per project stop one broken release from flooding storage. Inbound filters drop browser noise, and an allowlist decides which sites may send events.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">✓</div>
             <h3>Triage</h3>
-            <p>Resolve, ignore, reopen, assign, rename, merge and delete. Saved filters, a file name search and a list that refreshes itself. A resolved issue reopens automatically if it happens again.</p>
+            <p>Resolve, ignore, assign or merge, with saved filters and search by file name. A resolved issue reopens by itself when the error comes back.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">↗</div>
-            <h3>Notifications</h3>
-            <p>Telegram, Slack, Discord, Teams, Google Chat, ntfy, Gotify or Zulip messages, or templated webhook calls: new issues, regressions, N events in M minutes, status changes and new releases, filtered by level, environment and tags, with mute rules.</p>
+            <h3>Alerts in your team chat</h3>
+            <p>Slack, Telegram, Discord, Teams and four more, or a webhook. Get told about new issues, regressions and bursts of N events in M minutes, filtered by level, environment and tags.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">⌘</div>
             <h3>Single sign-on</h3>
-            <p>Any OpenID Connect provider, several at once: Google Workspace, Zitadel, Okta, Keycloak. Password accounts keep working alongside, with two-factor authentication.</p>
+            <p>Google Workspace, Okta, Keycloak, Zitadel or any other OpenID Connect provider, several at once. Password accounts with two-factor authentication work alongside.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">✉</div>
             <h3>User feedback</h3>
-            <p>What users send through the Sentry SDKs' feedback widget or API shows on the issue of the error it names.</p>
+            <p>Reports from the Sentry feedback widget show up on the issue they are about.</p>
           </article>
           <article class="card card-wide reveal spot">
             <div class="card-icon">▤</div>
-            <h3>Issue detail</h3>
-            <p>Occurrence charts, tag breakdowns, event paging, request timelines and readable stack traces, symbolicated from source maps, ProGuard/R8 mappings and Apple dSYMs.</p>
+            <h3>Stack traces you can read</h3>
+            <p>Minified JavaScript, obfuscated Android code and Apple crash addresses come back as your file names and line numbers. Next to them: occurrence charts, tag breakdowns, event paging and request timelines.</p>
           </article>
           <article class="card reveal spot">
             <div class="card-icon">⚙</div>
-            <h3>Explicit operations</h3>
-            <p>Migrations and accounts are never created behind your back: each one is an explicit CLI command. Retention is configurable, and Prometheus metrics are on an opt-in listener.</p>
+            <h3>Nothing behind your back</h3>
+            <p>The server never migrates the schema or creates accounts on its own: each is a CLI command you run. Retention is configurable, and Prometheus metrics are opt-in.</p>
           </article>
         </div>
       </div>
@@ -261,8 +260,8 @@
       <div class="wrap split">
         <div class="reveal">
           <p class="kicker">Drop-in</p>
-          <h2>Change the DSN. Keep everything else.</h2>
-          <p class="muted">Your SDK code stays as it is. Replace the DSN with the one Faultline shows next to the project's ingest key, and events appear in the project's issue stream.</p>
+          <h2>The only line you change is the DSN.</h2>
+          <p class="muted">Copy the DSN Faultline shows next to the project's ingest key into your SDK's <code>init</code> call. Events show up in the project's issue list.</p>
           <ul class="checks">
             <li>Python, Go, Ruby, PHP, Rust and Scala are verified against events captured from the real SDKs</li>
             <li>An end-to-end suite runs the real Sentry SDKs against a disposable Faultline instance</li>
@@ -292,8 +291,8 @@
         </div>
         <div class="reveal">
           <p class="kicker">MCP for AI assistants</p>
-          <h2>Give your AI assistant the error it is fixing.</h2>
-          <p class="muted">Faultline serves the Model Context Protocol at <code>/mcp</code>. Claude Code, Cursor and other MCP clients connect with a browser sign-in or a personal API token and search and read issues with your project access. Give a connection write access, and they resolve, ignore and assign issues too. A <em>Fix with AI</em> button copies a ready prompt for the issue on screen.</p>
+          <h2>Let your AI assistant read the production error.</h2>
+          <p class="muted">Claude Code, Cursor and other MCP clients connect to <code>/mcp</code> with a browser sign-in or a personal token and see the projects you see. Allow writes, and they can resolve, ignore and assign issues too. On any issue, <em>Fix with AI</em> copies a ready prompt.</p>
           <ul class="tool-list mono">
             <li>list_projects</li><li>search_issues</li><li>get_issue</li>
             <li>get_issue_stats</li><li>list_issue_events</li><li>get_event</li>
@@ -307,7 +306,7 @@
       <div class="wrap">
         <header class="section-head reveal">
           <p class="kicker">How it compares</p>
-          <h2>Error tracking, and nothing else.</h2>
+          <h2>53 services, or 2 containers.</h2>
         </header>
         <div class="stack-compare reveal">
           <div class="stack-col">
@@ -354,7 +353,7 @@
       <div class="wrap">
         <header class="section-head reveal">
           <p class="kicker">Quickstart</p>
-          <h2>All you need is Docker. Your first issue is five minutes away.</h2>
+          <h2>From docker compose up to your first issue.</h2>
         </header>
         <ol class="steps">
           <li class="step reveal">
@@ -399,11 +398,11 @@ docker compose exec faultline faultline user create \
           </details>
           <details>
             <summary>Which Sentry SDKs work with it?</summary>
-            <p>Any Sentry SDK works without changes, including the browser and JavaScript framework SDKs, Python, Go, Ruby, PHP, Rust, Java, Scala and Android. Python, Go, Ruby, PHP, Rust and Scala are verified against events captured from the real SDKs.</p>
+            <p>Any of them, without changes: browser and JavaScript framework SDKs, Python, Go, Ruby, PHP, Rust, Java, Scala, Android and Apple. Events captured from the real Python, Go, Ruby, PHP, Rust and Scala SDKs are part of the test suite.</p>
           </details>
           <details>
             <summary>What does it take to run?</summary>
-            <p>A single Go binary with the dashboard built in, plus PostgreSQL with TimescaleDB. There is no separate queue, worker or cache to operate. The quickstart above brings everything up with Docker Compose.</p>
+            <p>One Go binary with the dashboard built in, plus PostgreSQL with TimescaleDB. No queue, worker or cache to operate.</p>
           </details>
           <details>
             <summary>Do I get readable stack traces for minified JS, Android and iOS?</summary>
@@ -411,11 +410,11 @@ docker compose exec faultline faultline user create \
           </details>
           <details>
             <summary>How do AI assistants read errors?</summary>
-            <p>Through the Model Context Protocol endpoint at <code>/mcp</code>. Claude Code, Cursor and other MCP clients see the same projects as the signed-in user. Connections are read-only unless you allow changes, which lets them resolve, ignore and assign issues.</p>
+            <p>Through the MCP endpoint at <code>/mcp</code>, with the access of the user who signed in. Connections are read-only unless you allow changes.</p>
           </details>
           <details>
             <summary>How are alerts delivered?</summary>
-            <p>Through Telegram, Slack, Discord, Microsoft Teams, Google Chat, ntfy, Gotify, Zulip or a webhook, when a new issue appears, a resolved one recurs, an issue gets N events in M minutes, someone changes its status, or a new release arrives. Email notifications are not supported.</p>
+            <p>Through Telegram, Slack, Discord, Microsoft Teams, Google Chat, ntfy, Gotify, Zulip or a templated webhook. Alerts fire on a new issue, a regression, N events in M minutes, a status change or a new release, and mute rules silence the rest. Email is not supported.</p>
           </details>
           <details>
             <summary>Is there a hosted plan?</summary>
