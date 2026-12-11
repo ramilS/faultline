@@ -12,7 +12,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@sentry/node": "^11.22.0",
+    "@sentry/node": "^11.24.0",
     "sentry": "4.2.0"
   },
   "optionalDependencies": {
