@@ -63,10 +63,9 @@ function isExpired(token: ApiToken, now: Date): boolean {
 interface RevealedApiTokenProps {
   rawToken: string;
   scope: ApiTokenScope;
-  onDismiss: () => void;
 }
 
-function RevealedApiToken({ rawToken, scope, onDismiss }: RevealedApiTokenProps) {
+function RevealedApiToken({ rawToken, scope }: RevealedApiTokenProps) {
   const command = claudeCodeCommand(window.location.origin, rawToken);
   return (
     <Alert className="border-level-warning/40 bg-level-warning-surface">
@@ -105,10 +104,6 @@ function RevealedApiToken({ rawToken, scope, onDismiss }: RevealedApiTokenProps)
             Copy
           </Button>
         </div>
-        <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={onDismiss}>
-          <Check aria-hidden="true" />
-          I have stored it
-        </Button>
       </AlertDescription>
     </Alert>
   );
@@ -247,11 +242,19 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
               <DialogDescription>
                 {revealed === null
                   ? "Name it for the client that will use it. It acts on every project you can read."
-                  : "It is shown only once."}
+                  : "It is shown only once. Copy it before you close this window."}
               </DialogDescription>
             </DialogHeader>
             {revealed !== null ? (
-              <RevealedApiToken rawToken={revealed} scope={scope} onDismiss={closeCreate} />
+              <>
+                <RevealedApiToken rawToken={revealed} scope={scope} />
+                <DialogFooter>
+                  <Button type="button" onClick={closeCreate}>
+                    <Check aria-hidden="true" />
+                    I have stored it
+                  </Button>
+                </DialogFooter>
+              </>
             ) : (
               <form onSubmit={(event) => void create(event)} noValidate className="space-y-4">
                 <div className="space-y-2">

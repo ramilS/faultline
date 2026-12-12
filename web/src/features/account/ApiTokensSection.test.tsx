@@ -92,7 +92,9 @@ describe("ApiTokensSection", () => {
     );
     expect(createApiToken).toHaveBeenCalledWith("Claude Code", 90, "read");
 
-    fireEvent.click(screen.getByRole("button", { name: "I have stored it" }));
+    const dismiss = screen.getByRole("button", { name: "I have stored it" });
+    expect(screen.getByRole("alert").contains(dismiss)).toBe(false);
+    fireEvent.click(dismiss);
     expect(screen.queryByLabelText("API token")).toBeNull();
     await screen.findByRole("list", { name: "API tokens" });
   });
