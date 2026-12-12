@@ -508,6 +508,43 @@ func TestMetadataDocumentIsCachedForADay(t *testing.T) {
 	}
 }
 
+func TestUnfetchedMetadataDocumentIsReportedWithItsCause(t *testing.T) {
+	const documentURL = "https://app.example/client.json"
+	h := newHarness(t)
+	var reported []error
+	h.service = NewService(h.repository, Options{Issuer: testIssuer, Fetcher: h.fetcher, Now: func() time.Time { return h.now }, ReportError: func(err error) { reported = append(reported, err) }})
+
+	_, refusal, err := h.service.Describe(t.Context(), testUserID, h.start(t, authorizeQuery(documentURL, "https://app.example/cb", nil)))
+	if err != nil || refusal == nil || refusal.Message != "Faultline could not fetch the client's metadata document." {
+		t.Fatalf("Describe = %+v, %v", refusal, err)
+	}
+	if len(reported) != 1 || !errors.Is(reported[0], errClientMetadataUnfetched) || !strings.Contains(reported[0].Error(), "connection refused") {
+		t.Fatalf("reported = %v, want the fetch failure with its cause", reported)
+	}
+}
+
+func TestWithoutMetadataDocumentsAnURLClientIDIsUnregistered(t *testing.T) {
+	const documentURL = "https://app.example/client.json"
+	h := newHarness(t)
+	h.fetcher.documents[documentURL] = `{"client_id":"` + documentURL + `","redirect_uris":["https://app.example/cb"]}`
+	h.service = NewService(h.repository, Options{Issuer: testIssuer, WithoutMetadataDocuments: true, Fetcher: h.fetcher, Now: func() time.Time { return h.now }})
+
+	if h.service.MetadataDocumentsSupported() {
+		t.Fatal("MetadataDocumentsSupported() = true")
+	}
+	_, refusal, err := h.service.Describe(t.Context(), testUserID, h.start(t, authorizeQuery(documentURL, "https://app.example/cb", nil)))
+	if err != nil || refusal == nil || refusal.Message != "This client is not registered with Faultline." {
+		t.Fatalf("Describe = %+v, %v", refusal, err)
+	}
+	if len(h.fetcher.fetched) != 0 {
+		t.Fatalf("fetched %v, want no fetch", h.fetcher.fetched)
+	}
+	client := h.register(t, "http://127.0.0.1/callback")
+	if _, refusal, err := h.service.Describe(t.Context(), testUserID, h.start(t, authorizeQuery(client.ClientID, loopbackRedir, nil))); err != nil || refusal != nil {
+		t.Fatalf("Describe for a registered client = %+v, %v", refusal, err)
+	}
+}
+
 func TestDynamicClientIsMarkedUnverified(t *testing.T) {
 	h := newHarness(t)
 	client := h.register(t, "http://127.0.0.1/callback")

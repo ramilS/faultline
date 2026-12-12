@@ -35,19 +35,23 @@ const (
 var randomPartLength = base64.RawURLEncoding.EncodedLen(randomBytes)
 
 type Options struct {
-	Issuer  string
-	Fetcher MetadataFetcher
-	Random  io.Reader
-	Now     func() time.Time
+	Issuer                   string
+	WithoutMetadataDocuments bool
+	Fetcher                  MetadataFetcher
+	Random                   io.Reader
+	Now                      func() time.Time
+	ReportError              func(error)
 }
 
 type Service struct {
-	repository Repository
-	fetcher    MetadataFetcher
-	random     io.Reader
-	now        func() time.Time
-	issuer     string
-	resource   string
+	repository        Repository
+	fetcher           MetadataFetcher
+	random            io.Reader
+	now               func() time.Time
+	reportError       func(error)
+	issuer            string
+	resource          string
+	metadataDocuments bool
 }
 
 func NewService(repository Repository, options Options) *Service {
@@ -63,18 +67,25 @@ func NewService(repository Repository, options Options) *Service {
 	if fetcher == nil {
 		fetcher = NewHTTPMetadataFetcher()
 	}
+	reportError := options.ReportError
+	if reportError == nil {
+		reportError = func(error) {}
+	}
 	return &Service{
-		repository: repository,
-		fetcher:    fetcher,
-		random:     random,
-		now:        now,
-		issuer:     options.Issuer,
-		resource:   options.Issuer + resourcePath,
+		repository:        repository,
+		fetcher:           fetcher,
+		random:            random,
+		now:               now,
+		reportError:       reportError,
+		issuer:            options.Issuer,
+		resource:          options.Issuer + resourcePath,
+		metadataDocuments: !options.WithoutMetadataDocuments,
 	}
 }
 
-func (s *Service) Issuer() string   { return s.issuer }
-func (s *Service) Resource() string { return s.resource }
+func (s *Service) Issuer() string                   { return s.issuer }
+func (s *Service) Resource() string                 { return s.resource }
+func (s *Service) MetadataDocumentsSupported() bool { return s.metadataDocuments }
 
 type Refusal struct {
 	Message     string
@@ -257,10 +268,11 @@ func parseQuery(rawQuery string) (url.Values, bool) {
 }
 
 func (s *Service) resolveClient(ctx context.Context, clientID string) (Client, *Refusal, error) {
-	if isMetadataDocumentClientID(clientID) {
+	if s.metadataDocuments && isMetadataDocumentClientID(clientID) {
 		client, err := s.metadataClient(ctx, clientID)
 		switch {
 		case errors.Is(err, errClientMetadataUnfetched):
+			s.reportError(err)
 			return Client{}, &Refusal{Message: "Faultline could not fetch the client's metadata document."}, nil
 		case errors.Is(err, errClientMetadataUnusable):
 			return Client{}, &Refusal{Message: "The client's metadata document is not usable: " + strings.TrimPrefix(err.Error(), errClientMetadataUnusable.Error()+": ") + "."}, nil

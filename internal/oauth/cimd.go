@@ -47,7 +47,7 @@ func (f *HTTPMetadataFetcher) Fetch(ctx context.Context, documentURL string) ([]
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", response.StatusCode)
+		return nil, fmt.Errorf("GET %s: HTTP %d", documentURL, response.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, metadataMaxBytes+1))
 	if err != nil {

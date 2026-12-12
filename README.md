@@ -886,7 +886,10 @@ Clients identify themselves with a metadata document at an `https` URL or regist
 at `/oauth/register`; only public clients with PKCE (`S256`) and redirects to
 `https` or a loopback address are accepted. Faultline fetches metadata documents
 from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` and
-`FAULTLINE_NOTIFY_ALLOWED_NETWORKS` say. With
+`FAULTLINE_NOTIFY_ALLOWED_NETWORKS` say. When the server cannot reach a client's
+document (a host that blocks the server's region, for example), it logs the
+cause, and `FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS=false` stops advertising
+metadata documents so clients register at `/oauth/register` instead. With
 any other `FAULTLINE_PUBLIC_URL`, or none, OAuth is off, the server logs why at
 startup, and clients connect with a personal API token.
 

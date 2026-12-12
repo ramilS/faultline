@@ -29,6 +29,7 @@ const (
 type OAuthService interface {
 	Issuer() string
 	Resource() string
+	MetadataDocumentsSupported() bool
 	StartRequest(ctx context.Context, rawQuery string) (string, error)
 	Describe(ctx context.Context, userID int64, requestID string) (oauth.Consent, *oauth.Refusal, error)
 	Decide(ctx context.Context, userID int64, requestID string, decision oauth.Decision) (string, *oauth.Refusal, error)
@@ -96,7 +97,7 @@ func (h *OAuthHandler) AuthorizationServerMetadata(w http.ResponseWriter, r *htt
 		GrantTypesSupported:                        []string{grantAuthorizationCode, grantRefreshToken},
 		TokenEndpointAuthMethodsSupported:          []string{"none"},
 		CodeChallengeMethodsSupported:              []string{"S256"},
-		ClientIDMetadataDocumentSupported:          true,
+		ClientIDMetadataDocumentSupported:          h.service.MetadataDocumentsSupported(),
 		AuthorizationResponseIssParameterSupported: true,
 	})
 }
