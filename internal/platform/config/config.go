@@ -324,6 +324,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	metadataDocuments, err := boolValue("FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS", true)
+	if err != nil {
+		return Config{}, err
+	}
 	spikeProtection, err := loadSpikeProtection()
 	if err != nil {
 		return Config{}, err
@@ -334,7 +338,7 @@ func Load() (Config, error) {
 		CookieSecure:  cookieSecure,
 		PublicURL:     publicURL,
 		NotifyNetwork: notifyNetwork,
-		OAuth:         oauthFor(publicURL),
+		OAuth:         oauthFor(publicURL, metadataDocuments),
 		Database: DatabaseConfig{
 			URL:                databaseURL,
 			MaxConns:           maxConns,
@@ -473,13 +477,14 @@ const (
 )
 
 type OAuthConfig struct {
-	Issuer         string
-	DisabledReason string
+	Issuer                  string
+	ClientMetadataDocuments bool
+	DisabledReason          string
 }
 
 func (c OAuthConfig) Enabled() bool { return c.Issuer != "" }
 
-func oauthFor(publicURL string) OAuthConfig {
+func oauthFor(publicURL string, metadataDocuments bool) OAuthConfig {
 	if publicURL == "" {
 		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is not set"}
 	}
@@ -493,7 +498,7 @@ func oauthFor(publicURL string) OAuthConfig {
 	if parsed.Scheme != schemeHTTPS && !isLoopbackHost(parsed.Hostname()) {
 		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is plain http on a non-loopback host; MCP OAuth needs https"}
 	}
-	return OAuthConfig{Issuer: parsed.Scheme + "://" + parsed.Host}
+	return OAuthConfig{Issuer: parsed.Scheme + "://" + parsed.Host, ClientMetadataDocuments: metadataDocuments}
 }
 
 func isLoopbackHost(host string) bool {

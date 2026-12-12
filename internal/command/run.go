@@ -472,7 +472,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	case !configuration.OAuth.Enabled():
 		fmt.Fprintf(stderr, "faultline: mcp oauth is off: %s\n", configuration.OAuth.DisabledReason)
 	case database.OAuth != nil:
-		oauthService = oauth.NewService(database.OAuth, oauth.Options{Issuer: configuration.OAuth.Issuer})
+		oauthService = oauth.NewService(database.OAuth, oauth.Options{
+			Issuer:                   configuration.OAuth.Issuer,
+			WithoutMetadataDocuments: !configuration.OAuth.ClientMetadataDocuments,
+			ReportError: func(err error) {
+				fmt.Fprintf(stderr, "faultline: mcp oauth: %v\n", err)
+			},
+		})
 	}
 
 	var digestLinkService api.DigestLinkService

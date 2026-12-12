@@ -467,6 +467,7 @@ func clearEnvironment(t *testing.T) {
 		"FAULTLINE_SSO_ONLY_MEMBERS",
 		"FAULTLINE_TELEGRAM_BOT_TOKEN",
 		"FAULTLINE_TELEGRAM_PROXY",
+		"FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS",
 		"DATABASE_URL",
 		"DATABASE_MAX_CONNS",
 		"DATABASE_MIN_CONNS",
@@ -687,6 +688,41 @@ func TestLoadDerivesOAuthFromThePublicURL(t *testing.T) {
 			}
 			if got.OAuth.Enabled() != (testCase.wantIssuer != "") {
 				t.Fatalf("Enabled() = %v", got.OAuth.Enabled())
+			}
+		})
+	}
+}
+
+func TestLoadOAuthClientMetadataDocuments(t *testing.T) {
+	cases := map[string]struct {
+		value   string
+		want    bool
+		wantErr bool
+	}{
+		"default on": {"", true, false},
+		"off":        {"false", false, false},
+		"on":         {"true", true, false},
+		"invalid":    {"sometimes", false, true},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearEnvironment(t)
+			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("FAULTLINE_PUBLIC_URL", "https://faultline.example")
+			t.Setenv("FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS", testCase.value)
+
+			got, err := Load()
+			if testCase.wantErr {
+				if err == nil {
+					t.Fatal("Load() error = nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if got.OAuth.ClientMetadataDocuments != testCase.want {
+				t.Fatalf("ClientMetadataDocuments = %v, want %v", got.OAuth.ClientMetadataDocuments, testCase.want)
 			}
 		})
 	}

@@ -25,10 +25,12 @@ type stubOAuthService struct {
 	authUser     auth.User
 	authErr      error
 	decision     oauth.Decision
+	noDocuments  bool
 }
 
-func (s *stubOAuthService) Issuer() string   { return "https://faultline.example" }
-func (s *stubOAuthService) Resource() string { return "https://faultline.example/mcp" }
+func (s *stubOAuthService) Issuer() string                   { return "https://faultline.example" }
+func (s *stubOAuthService) Resource() string                 { return "https://faultline.example/mcp" }
+func (s *stubOAuthService) MetadataDocumentsSupported() bool { return !s.noDocuments }
 func (s *stubOAuthService) StartRequest(context.Context, string) (string, error) {
 	return "rid", nil
 }
@@ -79,6 +81,16 @@ func TestAuthorizationServerMetadataDocument(t *testing.T) {
 	}
 	if recorder.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("metadata CORS = %q", recorder.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
+func TestAuthorizationServerMetadataStopsAdvertisingMetadataDocumentsWhenOff(t *testing.T) {
+	handler := api.NewOAuthHandler(&stubOAuthService{noDocuments: true}, api.Options{})
+	recorder := httptest.NewRecorder()
+	handler.AuthorizationServerMetadata(recorder, httptest.NewRequest(http.MethodGet, api.AuthorizationServerMetadataPath, http.NoBody))
+
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"client_id_metadata_document_supported":false`) {
+		t.Fatalf("metadata = %d %s", recorder.Code, recorder.Body)
 	}
 }
 
