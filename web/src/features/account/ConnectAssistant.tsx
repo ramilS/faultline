@@ -3,7 +3,16 @@ import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/lib/clipboard";
 
-import { claudeCodeCommand, claudeCodeOAuthCommand, mcpEndpoint, vsCodeConfig } from "./mcpConnection";
+import {
+  claudeCodeCommand,
+  claudeCodeOAuthCommand,
+  codexConfig,
+  codexOAuthConfig,
+  geminiCliCommand,
+  geminiCliOAuthCommand,
+  mcpEndpoint,
+  vsCodeConfig
+} from "./mcpConnection";
 
 interface SnippetProps {
   label: string;
@@ -43,6 +52,8 @@ export function ConnectAssistant({ oauthEnabled }: ConnectAssistantProps) {
             approval, and the app then appears under Connected apps.
           </p>
           <Snippet label="Claude Code, sign in with the browser" value={claudeCodeOAuthCommand(origin)} />
+          <Snippet label="Codex CLI, sign in with the browser" value={codexOAuthConfig(origin)} />
+          <Snippet label="Gemini CLI, sign in with the browser" value={geminiCliOAuthCommand(origin)} />
           <p className="text-muted-foreground">Clients without MCP sign-in take a personal API token instead.</p>
         </>
       )}
@@ -51,6 +62,8 @@ export function ConnectAssistant({ oauthEnabled }: ConnectAssistantProps) {
         with the header <code className="font-mono">Authorization: Bearer &lt;token&gt;</code>.
       </p>
       <Snippet label="Claude Code" value={claudeCodeCommand(origin, "<token>")} />
+      <Snippet label="Codex CLI" value={codexConfig(origin)} />
+      <Snippet label="Gemini CLI" value={geminiCliCommand(origin, "<token>")} />
       <Snippet label="VS Code (.mcp.json, token in FAULTLINE_TOKEN)" value={vsCodeConfig(origin)} />
     </div>
   );
