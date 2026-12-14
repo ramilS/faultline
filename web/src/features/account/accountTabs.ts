@@ -1,7 +1,7 @@
-const ACCOUNT_TABS = ["profile", "security", "notifications", "api"] as const;
+const ACCOUNT_TABS = ["profile", "security", "notifications", "ai"] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number];
 
-const LEGACY_TABS: Readonly<Record<string, AccountTab>> = { sessions: "security" };
+const LEGACY_TABS: Readonly<Record<string, AccountTab>> = { sessions: "security", api: "ai" };
 
 export function accountTabFrom(value: string | null): AccountTab {
   if (value === null) {

@@ -85,7 +85,7 @@ export function AccountPage() {
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="api">API access</TabsTrigger>
+          <TabsTrigger value="ai">AI assistants</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile" className="space-y-4">
@@ -125,7 +125,7 @@ export function AccountPage() {
           </SettingsCard>
         </TabsContent>
 
-        <TabsContent value="api" className="space-y-4">
+        <TabsContent value="ai" className="space-y-4">
           <SettingsCard
             id="api-tokens"
             title="API tokens"

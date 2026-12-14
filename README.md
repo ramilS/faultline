@@ -829,13 +829,13 @@ Access is chosen per connection. A personal API token is created *Read only* (th
 default) or *Read and write*; an OAuth client gets `mcp:read`, plus `mcp:write` when
 you tick *Allow changes to issues* on the consent page (ticked in advance when the
 client asks for `mcp:write`). Tokens and connected apps list their access under
-*Account → API access*. Tokens and apps connected before write access existed stay
+*Account → AI assistants*. Tokens and apps connected before write access existed stay
 read-only; a read-only connection still lists `update_issue`, and calling it
 returns an error that says how to get write access.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
-  <img alt="API access tab: personal tokens and MCP client setup" src="docs/screenshots/mcp-light.png">
+  <img alt="AI assistants tab: personal tokens and MCP client setup" src="docs/screenshots/mcp-light.png">
 </picture>
 
 ### Sign in with the browser (OAuth)
@@ -858,8 +858,8 @@ your click, and the page is shown on every authorization. The client gets an
 access token for one hour, read-only (`mcp:read`) unless you allowed changes to
 issues (`mcp:read mcp:write`), and a refresh token it rotates on every use, which
 keeps the access you approved; a grant left unused for 30 days expires. Tokens act as you, like a
-personal token, and stop working when you revoke the app under *Account → API
-access → Connected apps* or your account is deactivated.
+personal token, and stop working when you revoke the app under *Account → AI
+assistants → Connected apps* or your account is deactivated.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/oauth-consent-dark.png">
@@ -880,7 +880,7 @@ startup, and clients connect with a personal API token.
 ### Personal API tokens
 
 A client can also authenticate with a personal API token. Create one under *Account →
-API access*, valid for 30 days, 90 days (the default), a year, or without expiry,
+AI assistants*, valid for 30 days, 90 days (the default), a year, or without expiry,
 read-only (the default) or read and write; it is shown once. The token acts as you:
 it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
 deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
