@@ -53,7 +53,6 @@ type Dependencies struct {
 	InboundFilterService       api.InboundFilterService
 	SpikeProtectionService     api.SpikeProtectionService
 	SavedFilterService         api.SavedFilterService
-	FixPromptService           api.FixPromptService
 	NotificationService        api.NotificationService
 	TelegramLinkService        api.TelegramLinkService
 	GroupService               api.GroupService
@@ -144,7 +143,6 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, issueRoutes(dependencies)...)
 	routes = append(routes, savedFilterRoutes(dependencies)...)
 	routes = append(routes, digestLinkRoutes(dependencies)...)
-	routes = append(routes, fixPromptRoutes(dependencies)...)
 	routes = append(routes, feedbackRoutes(dependencies)...)
 	routes = append(routes, groupRoutes(dependencies)...)
 	routes = append(routes, sentryCLIRoutes(dependencies)...)

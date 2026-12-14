@@ -799,22 +799,6 @@ through an [artifact token](#android-readable-stack-traces) read from
 for members the assistant asks for it. The prompt is built in the browser and is
 sent nowhere.
 
-**Fix with AI.** The issue page's *Fix with AI* button copies a prompt for the
-event on screen, filled in from the project's template. Owners edit the template
-under the project's *Fix with AI* settings, preview it against the project's most
-recently seen issue, and can restore the default. Variables are written as
-`{{name}}`: `title`, `culprit`, `level`, `message`, `stack_trace` (in-app frames,
-symbolicated, error site first), `tags`, `release`, `environment`, `request`
-(method and URL without the query string), `breadcrumbs`, `issue_url`, and
-`digest_link`. A template that uses `digest_link` creates a new 24-hour digest
-link on every copy, the same kind the issue page's *Temporary link* creates,
-readable without signing in; the default template does not use it. Like the digest, the prompt leaves out user
-identities, request headers, cookies and frame variables. A template holds at most
-8,000 characters, and a filled prompt is cut at 32,000. The same is available over
-the API: `GET`/`PUT /api/v1/projects/<slug>/fix-prompt` (a `null` template
-restores the default), `POST /api/v1/projects/<slug>/fix-prompt/preview`, and
-`GET /api/v1/issues/<id>/fix-prompt?event=<event id>`, which returns Markdown.
-
 ## MCP
 
 Faultline serves the [Model Context Protocol](https://modelcontextprotocol.io) at

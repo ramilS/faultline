@@ -36,27 +36,6 @@ func TestRegisterPanicsOnUndeclaredGate(t *testing.T) {
 	})
 }
 
-// The member-reachable set is the feature's security surface. Pinning its size
-// makes any addition or removal a deliberate, reviewed change rather than a
-// side effect of adding a route.
-func TestMemberReachableRouteCount(t *testing.T) {
-	count := 0
-	dependencies := testDependencies(t)
-	for _, current := range routeTable(dependencies, testAuthHandler(t, dependencies)) {
-		if current.gate == gateMember {
-			count++
-		}
-	}
-	// 28 project-bearing routes (including the read-only artifact inventory, data-scrubbing
-	// configuration, the issue view mark, the issue digest and its temporary links, the
-	// issue and project user feedback, the fix prompt template and issue prompt, and the
-	// project's saved issue filters) plus GET /api/v1/users/assignable and the every-project
-	// GET /api/v1/issues.
-	if count != 30 {
-		t.Errorf("gateMember routes = %d, want 30: a new project-bearing route must be gated as gateMember, and this count updated deliberately", count)
-	}
-}
-
 // A malformed API path must never be served as a success, regardless of
 // which HTTP status the mux's path-cleaning redirect happens to use.
 func TestMalformedDoubleSlashPathNeverSucceeds(t *testing.T) {

@@ -1,4 +1,4 @@
-import { Bot, CircleCheck, CircleDot, GitMerge, Link2, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { CircleCheck, CircleDot, GitMerge, Link2, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -10,7 +10,6 @@ import { Separator } from "@/components/ui/separator";
 import { messageFor } from "@/errors";
 import { useSession } from "@/features/auth/SessionProvider";
 import { DeleteIssuesDialog } from "@/features/issues/DeleteIssuesDialog";
-import { copyLoadedText } from "@/lib/clipboard";
 
 import { AssigneeMenu } from "./AssigneeMenu";
 import { CopyButton } from "./CopyButton";
@@ -132,26 +131,6 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
       <CopyButton value={() => window.location.href} label="Issue link" variant="outline" size="sm">
         Share
       </CopyButton>
-
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => void copyLoadedText(() => api.getIssueFixPrompt(issue.id, selectedEventId), "Fix with AI prompt")}
-      >
-        <Sparkles aria-hidden="true" />
-        Fix with AI
-      </Button>
-
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => void copyLoadedText(() => api.getIssueDigest(issue.id, selectedEventId), "Issue digest for AI")}
-      >
-        <Bot aria-hidden="true" />
-        For AI
-      </Button>
 
       <Button type="button" variant="outline" size="sm" onClick={() => setLinkOpen(true)}>
         <Link2 aria-hidden="true" />

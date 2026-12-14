@@ -22,7 +22,6 @@ import (
 	"github.com/ramilS/faultline/internal/artifactauth"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
-	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/issue"
@@ -274,7 +273,6 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		IssueService:         issue.NewService(storagepostgres.NewIssueRepository(pool)),
 		DigestLinkService:    digestlink.NewService(storagepostgres.NewDigestLinkRepository(pool), digestlink.Options{}),
 		Feedback:             storagepostgres.NewFeedbackRepository(pool),
-		FixPromptService:     fixprompt.NewService(storagepostgres.NewFixPromptStore(pool)),
 		GroupingRuleService:  grouping.NewRuleService(storagepostgres.NewGroupingRuleRepository(pool)),
 		DataScrubbingService: scrub.NewService(storagepostgres.NewProjectSettingsStore(pool)),
 		GroupService:         group.NewService(storagepostgres.NewGroupRepository(pool)),

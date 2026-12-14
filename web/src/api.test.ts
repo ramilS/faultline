@@ -991,28 +991,6 @@ test("updateNotificationMuteRules puts the rules and returns them as stored", as
   assert.deepEqual(rules, stored);
 });
 
-test("getIssueDigest reads the selected event's digest as text", async () => {
-  const { fetch, calls } = recordingFetch(
-    new Response("# Issue 5 · web\n", { status: 200, headers: { "Content-Type": "text/markdown; charset=utf-8" } }),
-  );
-  const api = createApi(fetch);
-
-  const digest = await api.getIssueDigest(5, "11111111-1111-4111-8111-111111111111");
-
-  assert.equal(calls[0].url, "/api/v1/issues/5/digest?event=11111111-1111-4111-8111-111111111111");
-  assert.equal(calls[0].init.credentials, "same-origin");
-  assert.equal(digest, "# Issue 5 · web\n");
-});
-
-test("getIssueDigest without a selected event asks for the latest one", async () => {
-  const { fetch, calls } = recordingFetch(new Response("digest", { status: 200 }));
-  const api = createApi(fetch);
-
-  await api.getIssueDigest(5, null);
-
-  assert.equal(calls[0].url, "/api/v1/issues/5/digest");
-});
-
 test("createDigestLink posts the lifetime and returns the link", async () => {
   const { fetch, calls } = recordingFetch(
     jsonResponse(201, { url: "https://f.example/api/v1/digest-links/fl_dig_x", expires_at: "2026-11-21T10:00:00Z" }),
@@ -1206,43 +1184,6 @@ test("updateInboundFilters PUTs presets and rules as JSON", async () => {
     presets: ["crawlers"],
     rules: [{ kind: "message", mode: "glob", pattern: "*ResizeObserver*" }]
   });
-});
-
-test("updateFixPrompt PUTs the template, and null to restore the default", async () => {
-  const settings = { template: "x", default_template: "x", custom: false, variables: [], max_template_length: 8000 };
-  const custom = recordingFetch(jsonResponse(200, settings));
-  const reset = recordingFetch(jsonResponse(200, settings));
-
-  await createApi(custom.fetch).updateFixPrompt("web", "Fix {{title}}");
-  await createApi(reset.fetch).updateFixPrompt("web", null);
-
-  assert.equal(custom.calls[0].url, "/api/v1/projects/web/fix-prompt");
-  assert.equal(custom.calls[0].init.method, "PUT");
-  assert.equal(custom.calls[0].init.body, '{"template":"Fix {{title}}"}');
-  assert.equal(reset.calls[0].init.body, '{"template":null}');
-});
-
-test("previewFixPrompt posts the draft template", async () => {
-  const { fetch, calls } = recordingFetch(jsonResponse(200, { prompt: "Fix boom", issue_id: 5 }));
-
-  const preview = await createApi(fetch).previewFixPrompt("web", "Fix {{title}}");
-
-  assert.equal(calls[0].url, "/api/v1/projects/web/fix-prompt/preview");
-  assert.equal(calls[0].init.method, "POST");
-  assert.equal(calls[0].init.body, '{"template":"Fix {{title}}"}');
-  assert.deepEqual(preview, { prompt: "Fix boom", issue_id: 5 });
-});
-
-test("getIssueFixPrompt reads the selected event's prompt as text", async () => {
-  const selected = recordingFetch(new Response("Fix boom", { status: 200 }));
-  const latest = recordingFetch(new Response("Fix boom", { status: 200 }));
-
-  const prompt = await createApi(selected.fetch).getIssueFixPrompt(5, "11111111-1111-4111-8111-111111111111");
-  await createApi(latest.fetch).getIssueFixPrompt(5, null);
-
-  assert.equal(selected.calls[0].url, "/api/v1/issues/5/fix-prompt?event=11111111-1111-4111-8111-111111111111");
-  assert.equal(latest.calls[0].url, "/api/v1/issues/5/fix-prompt");
-  assert.equal(prompt, "Fix boom");
 });
 
 test("login reports the two-factor step when the server asks for it", async () => {

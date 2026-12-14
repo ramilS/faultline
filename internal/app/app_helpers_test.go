@@ -18,7 +18,6 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/feedback"
-	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/ingest"
@@ -410,7 +409,6 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.IssueService = &stubIssueService{}
 	dependencies.DigestLinkService = appDigestLinkServiceStub{}
 	dependencies.Feedback = appFeedbackRepositoryStub{}
-	dependencies.FixPromptService = appFixPromptServiceStub{}
 	dependencies.GroupingRuleService = &appGroupingRuleServiceStub{}
 	dependencies.DataScrubbingService = &appDataScrubbingServiceStub{}
 	dependencies.GlobalDataScrubbingService = &appGlobalDataScrubbingServiceStub{}
@@ -461,16 +459,6 @@ func (appFeedbackRepositoryStub) IssueFeedback(context.Context, access.Scope, in
 
 func (appFeedbackRepositoryStub) ProjectFeedback(context.Context, int64, int) (feedback.Page, error) {
 	return feedback.Page{}, nil
-}
-
-type appFixPromptServiceStub struct{}
-
-func (appFixPromptServiceStub) Get(context.Context, int64) (fixprompt.Setting, error) {
-	return fixprompt.Setting{Template: fixprompt.DefaultTemplate}, nil
-}
-
-func (appFixPromptServiceStub) Update(context.Context, int64, *string) (fixprompt.Setting, error) {
-	return fixprompt.Setting{Template: fixprompt.DefaultTemplate}, nil
 }
 
 type appDigestLinkServiceStub struct{}

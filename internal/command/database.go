@@ -13,7 +13,6 @@ import (
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/feedback"
-	"github.com/ramilS/faultline/internal/fixprompt"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
@@ -84,8 +83,7 @@ type runtimeDatabase struct {
 	InboundFilterDrops inboundfilter.DropStore
 	// Spikes holds spike protection's counts, spikes and settings; nil in
 	// tests runs without spike protection.
-	Spikes     *storagepostgres.SpikeStore
-	FixPrompts fixprompt.Repository
+	Spikes *storagepostgres.SpikeStore
 	// NotificationChannels and NotificationQueue back issue notifications:
 	// the dashboard's channel editor and the background delivery worker.
 	// Either may be nil in tests, which then run without notifications.
@@ -202,7 +200,6 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		InboundFilters:       inboundFilters,
 		InboundFilterDrops:   inboundFilters,
 		Spikes:               storagepostgres.NewSpikeStore(pool),
-		FixPrompts:           storagepostgres.NewFixPromptStore(pool),
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),
 		Telegram:             storagepostgres.NewTelegramStore(pool),

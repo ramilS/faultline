@@ -21,16 +21,15 @@ const SHARE_URL = "https://app.example.com/acme/issues/42?event=evt-9";
 // the only way to observe what was copied, following the same pattern
 // CopyButton.test.tsx uses.
 vi.mock("@/lib/clipboard", () => ({
-  copyToClipboard: vi.fn(),
-  copyLoadedText: vi.fn()
+  copyToClipboard: vi.fn()
 }));
 
 vi.mock("@/apiClient", () => ({
-  api: { patchIssue: vi.fn(), getIssueDigest: vi.fn(), getIssueFixPrompt: vi.fn(), deleteIssues: vi.fn() }
+  api: { patchIssue: vi.fn(), deleteIssues: vi.fn() }
 }));
 
 import { api } from "@/apiClient";
-import { copyLoadedText, copyToClipboard } from "@/lib/clipboard";
+import { copyToClipboard } from "@/lib/clipboard";
 
 import type { IssueDetail, IssueStatus, IssueSummary } from "@/api";
 
@@ -96,35 +95,6 @@ describe("IssueActions share button", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
 
     expect(mockedCopyToClipboard).toHaveBeenCalledWith(laterUrl, "Issue link");
-  });
-});
-
-describe("IssueActions digest for AI", () => {
-  it("copies the digest of the event on screen", async () => {
-    vi.mocked(api.getIssueDigest).mockResolvedValue("# Issue 42");
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId="evt-9" onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "For AI" }));
-
-    const [load, label] = vi.mocked(copyLoadedText).mock.calls[0];
-    expect(label).toBe("Issue digest for AI");
-    await expect(load()).resolves.toBe("# Issue 42");
-    expect(api.getIssueDigest).toHaveBeenCalledWith(buildIssue().id, "evt-9");
-  });
-});
-
-describe("IssueActions fix with AI", () => {
-  it("copies the project's fix prompt for the event on screen", async () => {
-    vi.mocked(copyLoadedText).mockClear();
-    vi.mocked(api.getIssueFixPrompt).mockResolvedValue("Fix TypeError");
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId="evt-9" onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Fix with AI" }));
-
-    const [load, label] = vi.mocked(copyLoadedText).mock.calls[0];
-    expect(label).toBe("Fix with AI prompt");
-    await expect(load()).resolves.toBe("Fix TypeError");
-    expect(api.getIssueFixPrompt).toHaveBeenCalledWith(buildIssue().id, "evt-9");
   });
 });
 
