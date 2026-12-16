@@ -159,7 +159,7 @@ func TestAdminConnectionOfAFormerOwnerIsToldItLostAdminAccess(t *testing.T) {
 }
 
 func TestReadAndWriteConnectionsKeepTheIssueToolsUnaudited(t *testing.T) {
-	want := []string{"get_event", "get_issue", "get_issue_stats", "list_issue_events", "list_projects", "search_issues", "update_issue"}
+	want := []string{"get_event", "get_issue", "get_issue_stats", "list_issue_events", "list_projects", "list_tag_values", "merge_issues", "search_issues", "update_issue"}
 	for _, scope := range []apitoken.Scope{apitoken.ScopeRead, apitoken.ScopeReadWrite} {
 		t.Run(string(scope), func(t *testing.T) {
 			session, audited := connectMCPHandler(t, api.MCPDependencies{

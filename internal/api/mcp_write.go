@@ -12,14 +12,16 @@ import (
 	"github.com/ramilS/faultline/internal/issue"
 )
 
-const updateIssueDescription = "Change one issue's triage state, as the dashboard's Resolve, Ignore, Reopen and Assign actions do, " +
-	"and return the issue as it is afterwards. Set any of status and assignee; a field you omit stays as it is. " +
+const updateIssueDescription = "Change one issue's triage state or title, as the dashboard's Resolve, Ignore, Reopen, Assign and Rename actions do, " +
+	"and return the issue as it is afterwards. Set any of status, assignee and title; a field you omit stays as it is. " +
 	"status resolved marks the issue fixed (a new event reopens it as a regression); unresolved reopens it; " +
 	"ignored hides it, forever unless ignore_until names exactly one condition that brings it back. " +
 	"Requires a token or connection with read and write access; ask the user before changing an issue they did not ask you to change."
 
-const readOnlyRefusal = "this connection is read-only: update_issue needs a personal API token with read and write access, " +
-	"or an OAuth connection approved with write access (Account → AI assistants in Faultline)"
+func readOnlyRefusal(tool string) error {
+	return errors.New("this connection is read-only: " + tool + " needs a personal API token with read and write access, " +
+		"or an OAuth connection approved with write access (Account → AI assistants in Faultline)")
+}
 
 const (
 	assigneeMe   = "me"
@@ -35,6 +37,7 @@ type updateIssueInput struct {
 	Status      string          `json:"status,omitempty" jsonschema:"resolved, unresolved or ignored; omit to keep the status"`
 	IgnoreUntil *mcpIgnoreUntil `json:"ignore_until,omitempty" jsonschema:"only with status ignored: the one condition that ends the ignore; omit to ignore until changed by hand"`
 	Assignee    *string         `json:"assignee,omitempty" jsonschema:"me to assign yourself, none to unassign, or the email of a user who can read the issue's project; omit to keep the assignee"`
+	Title       *string         `json:"title,omitempty" jsonschema:"the title people see instead of the computed one, at most 255 characters; empty returns to the computed title; omit to keep the title"`
 }
 
 type mcpIgnoreUntil struct {
@@ -44,18 +47,23 @@ type mcpIgnoreUntil struct {
 }
 
 type updateIssueOutput struct {
-	Issue issueResponse `json:"issue"`
+	Issue mcpIssue `json:"issue"`
+}
+
+type mcpIssue struct {
+	issueResponse
+	URL string `json:"url,omitempty"`
 }
 
 func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input updateIssueInput) (*mcp.CallToolResult, any, error) {
 	if !t.caller.connection.canWrite {
-		return nil, nil, errors.New(readOnlyRefusal)
+		return nil, nil, readOnlyRefusal("update_issue")
 	}
 	if input.IssueID <= 0 {
-		return nil, nil, errors.New("invalid issue id")
+		return nil, nil, errInvalidIssueID
 	}
-	if input.Status == "" && input.Assignee == nil {
-		return nil, nil, errors.New("nothing to update: set status, assignee or both")
+	if input.Status == "" && input.Assignee == nil && input.Title == nil {
+		return nil, nil, errors.New("nothing to update: set status, assignee or title")
 	}
 	status := issue.Status(input.Status)
 	if input.Status != "" && !issue.ValidateStatus(status) {
@@ -78,6 +86,11 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 			return nil, nil, err
 		}
 	}
+	if input.Title != nil {
+		if err := issues.Rename(ctx, scope, input.IssueID, *input.Title); err != nil {
+			return nil, nil, t.triageError("rename issue", err)
+		}
+	}
 	switch {
 	case condition != nil:
 		err = issues.Ignore(ctx, scope, input.IssueID, *condition)
@@ -96,7 +109,10 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 	if err != nil {
 		return nil, nil, t.triageError("reload issue", err)
 	}
-	return nil, updateIssueOutput{Issue: toIssueResponse(updated.Issue)}, nil
+	return nil, updateIssueOutput{Issue: mcpIssue{
+		issueResponse: toIssueResponse(updated.Issue),
+		URL:           t.links().issue(updated.Issue.ProjectSlug, input.IssueID),
+	}}, nil
 }
 
 func (input updateIssueInput) ignoreCondition(status issue.Status) (*issue.IgnoreCondition, error) {
@@ -164,6 +180,8 @@ func (t mcpTools) triageError(operation string, err error) error {
 		return errors.New("issue not found")
 	case errors.Is(err, issue.ErrInvalidAssignee):
 		return errors.New("invalid assignee: the user cannot be assigned this issue")
+	case errors.Is(err, issue.ErrInvalidTitle):
+		return fmt.Errorf("invalid title: at most %d characters, no control characters", issue.MaxCustomTitleLength)
 	case isInvalidTriageInput(err):
 		return errors.New("invalid issue update")
 	default:

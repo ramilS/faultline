@@ -206,6 +206,7 @@ func mcpRoutes(dependencies Dependencies) []route {
 		Issues:   dependencies.IssueService,
 		Projects: dependencies.ProjectService,
 		Users:    dependencies.UserAdminService,
+		Feedback: dependencies.Feedback,
 
 		InboundFilters:      dependencies.InboundFilterService,
 		SpikeProtection:     dependencies.SpikeProtectionService,
