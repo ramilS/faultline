@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	maxTagKeys         = 20
+	maxTagKeys         = 40
 	maxValuesPerTag    = 5
 	maxInAppFrames     = 30
 	maxFallbackFrames  = 10

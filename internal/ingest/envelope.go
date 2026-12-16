@@ -81,6 +81,9 @@ type Event struct {
 	DebugMeta   json.RawMessage
 
 	filterFacts eventFilterFacts
+	// contextTagKeys are the Tags derived from the payload's contexts, which
+	// scrubItem derives again from the scrubbed payload.
+	contextTagKeys []string
 }
 
 // eventFilterFacts are the fields inbound filters read that grouping does not

@@ -41,8 +41,7 @@ type sentryEvent struct {
 		Trace *struct {
 			TraceID string `json:"trace_id"`
 		} `json:"trace"`
-		Device json.RawMessage `json:"device"`
-		OS     json.RawMessage `json:"os"`
+		filterableContexts
 	} `json:"contexts"`
 }
 
@@ -118,21 +117,24 @@ func mapSentryEventInEnvelope(payload []byte, envelopeEventID string, receivedAt
 		return Event{}, err
 	}
 
+	tags, contextTagKeys := withContextTags(coerceSentryTags(raw.Tags), raw.Contexts.tags())
+
 	return Event{
-		EventID:     id,
-		Timestamp:   timestamp,
-		Level:       level,
-		Message:     message,
-		Environment: environment,
-		Release:     raw.Release,
-		RequestID:   requestID,
-		Logger:      raw.Logger,
-		Tags:        withContextTags(coerceSentryTags(raw.Tags), raw.Contexts.Device, raw.Contexts.OS),
-		User:        identity,
-		Exception:   exception,
-		Violation:   raw.CSP.violation(),
-		DebugMeta:   raw.DebugMeta,
-		filterFacts: sentryFilterFacts(raw, exception),
+		EventID:        id,
+		Timestamp:      timestamp,
+		Level:          level,
+		Message:        message,
+		Environment:    environment,
+		Release:        raw.Release,
+		RequestID:      requestID,
+		Logger:         raw.Logger,
+		Tags:           tags,
+		User:           identity,
+		Exception:      exception,
+		Violation:      raw.CSP.violation(),
+		DebugMeta:      raw.DebugMeta,
+		filterFacts:    sentryFilterFacts(raw, exception),
+		contextTagKeys: contextTagKeys,
 		// bytes.Clone, not the parameter directly: payload aliases the envelope's
 		// whole decompressed buffer (see sentry_envelope.go's readItemPayload), and
 		// this field is retained on pipeline.Item past the request — an uncloned

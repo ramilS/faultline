@@ -68,7 +68,7 @@ func DispatchEnvelope(ctx context.Context, env Envelope, projectID int64, receiv
 		}
 		input := groupingInputWithSymbols(ctx, projectID, event, symbols, reportError)
 		fingerprint, project, item := fingerprintItem(projectID, event, input, receivedAt, resolvedRules, applyRules)
-		scrubItem(&item, resolvedSettings, reportError)
+		scrubItem(&item, event.contextTagKeys, resolvedSettings, reportError)
 		eventShards[event.EventID] = fingerprint
 		dispatch(fingerprint, project, item)
 	}
@@ -119,25 +119,26 @@ func resolveSettings(ctx context.Context, projectID int64, lookup SettingsLookup
 
 // scrubItem redacts secrets from the text about to be stored: the event row's
 // message and payload, the issue's title and culprit, which are derived from
-// the message, and the tag values that feed the tag facets. The fingerprint and
+// the message, and the tag values that feed the tag facets. Tags derived from
+// contexts are read again from the scrubbed payload, so a context field redacted
+// there by its own name does not survive under the tag's name. The fingerprint and
 // identity were derived from the unscrubbed event by the caller, so grouping is
 // unaffected. A payload that cannot be scrubbed is stored as received and the
 // failure reported: dropping the event would cost more than it protects.
-func scrubItem(item *pipeline.Item, settings ProjectSettings, reportError func(error)) {
+func scrubItem(item *pipeline.Item, contextTagKeys []string, settings ProjectSettings, reportError func(error)) {
 	item.Row.Message = settings.scrubber.String(item.Row.Message)
 	item.Title = settings.scrubber.String(item.Title)
 	item.Culprit = settings.scrubber.String(item.Culprit)
 	item.SymbolicatedCulprit = settings.scrubber.String(item.SymbolicatedCulprit)
-	item.Tags = scrubTags(item.Tags, settings.scrubber)
-	if len(item.Row.Payload) == 0 {
-		return
+	if len(item.Row.Payload) > 0 {
+		payload, err := settings.scrubber.Payload(item.Row.Payload, !settings.StoreUserIP)
+		if err != nil {
+			reportError(fmt.Errorf("scrub event payload: %w", err))
+		} else {
+			item.Row.Payload = payload
+		}
 	}
-	payload, err := settings.scrubber.Payload(item.Row.Payload, !settings.StoreUserIP)
-	if err != nil {
-		reportError(fmt.Errorf("scrub event payload: %w", err))
-		return
-	}
-	item.Row.Payload = payload
+	item.Tags = scrubTags(withStoredContextTags(item.Tags, contextTagKeys, item.Row.Payload), settings.scrubber)
 }
 
 // scrubTags returns a copy of tags with each value scrubbed, and replaced

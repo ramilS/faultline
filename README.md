@@ -58,6 +58,17 @@ into the binary; there is no separate service, queue, or worker to run.
   wildcard within one file name and `filename:!vendor/` excludes. The file names
   are those the SDK sent, so minified JavaScript matches its bundle names; an
   issue created before the upgrade matches by file name from its next event on.
+  A project's list has *Device* and *OS* filters and a *More filters* menu with the
+  other fields its events carry, so a mobile project sees many and a backend one
+  few: from the event's contexts the device family, manufacturer, architecture,
+  simulator, orientation, connection type, online and low-memory state, locale,
+  OS name and whether it is rooted, app version, build, identifier, build type and
+  foreground state, runtime and browser, plus your own tags. Context fields act
+  as ordinary tags (`tag=app.version:2.4.0` on the same endpoints) in channel tag
+  filters and grouping rules too; a tag the SDK sets under the same name wins,
+  and data scrubbing applies to them. Fields other than the device model and OS
+  are read from events received after the upgrade; earlier events are not
+  backfilled.
   *Saved filters* name the list's current filters for a project or for *All
   issues*; a project's saved filter can be shared with everyone who can read the
   project, and only its author can delete it. *All issues* lists every project you can access in one
