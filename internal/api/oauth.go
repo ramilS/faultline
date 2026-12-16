@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
@@ -62,7 +63,7 @@ func (h *OAuthHandler) ProtectedResourceMetadata() http.Handler {
 	return mcpauth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
 		Resource:               h.service.Resource(),
 		AuthorizationServers:   []string{h.service.Issuer()},
-		ScopesSupported:        []string{oauth.ScopeRead, oauth.ScopeWrite},
+		ScopesSupported:        oauth.SupportedScopes(),
 		BearerMethodsSupported: []string{"header"},
 		ResourceName:           productName,
 	})
@@ -92,7 +93,7 @@ func (h *OAuthHandler) AuthorizationServerMetadata(w http.ResponseWriter, r *htt
 		AuthorizationEndpoint:                      issuer + oauthAuthorizePath,
 		TokenEndpoint:                              issuer + OAuthTokenPath,
 		RegistrationEndpoint:                       issuer + OAuthRegisterPath,
-		ScopesSupported:                            []string{oauth.ScopeRead, oauth.ScopeWrite},
+		ScopesSupported:                            oauth.SupportedScopes(),
 		ResponseTypesSupported:                     []string{"code"},
 		GrantTypesSupported:                        []string{grantAuthorizationCode, grantRefreshToken},
 		TokenEndpointAuthMethodsSupported:          []string{"none"},
@@ -258,7 +259,7 @@ func (h *OAuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 			TokenEndpointAuthMethod: "none",
 			GrantTypes:              []string{grantAuthorizationCode, grantRefreshToken},
 			ResponseTypes:           []string{"code"},
-			Scope:                   oauth.GrantScope(true),
+			Scope:                   strings.Join(oauth.SupportedScopes(), " "),
 		})
 	}
 }
@@ -370,8 +371,8 @@ func (h *OAuthHandler) writeRequestFailure(w http.ResponseWriter, operation stri
 }
 
 type decisionRequest struct {
-	Approve *bool `json:"approve"`
-	Write   bool  `json:"write"`
+	Approve *bool             `json:"approve"`
+	Access  oauth.AccessLevel `json:"access"`
 }
 
 func (h *OAuthHandler) Decide(w http.ResponseWriter, r *http.Request) {
@@ -390,7 +391,15 @@ func (h *OAuthHandler) Decide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid decision")
 		return
 	}
-	redirect, refusal, err := h.service.Decide(r.Context(), user.ID, r.PathValue("rid"), oauth.Decision{Approve: *input.Approve, Write: *input.Approve && input.Write})
+	if *input.Approve && input.Access == oauth.AccessAdmin && !user.IsOwner() {
+		writeError(w, http.StatusForbidden, "owner role required")
+		return
+	}
+	redirect, refusal, err := h.service.Decide(r.Context(), user.ID, r.PathValue("rid"), oauth.Decision{Approve: *input.Approve, Access: input.Access})
+	if errors.Is(err, oauth.ErrInvalidAccess) {
+		writeError(w, http.StatusBadRequest, "invalid access level")
+		return
+	}
 	if !h.writeRequestFailure(w, "decide", err) {
 		return
 	}

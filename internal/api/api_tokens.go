@@ -115,6 +115,10 @@ func (h *APITokenHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid api token")
 		return
 	}
+	if input.scope() == apitoken.ScopeAdmin && !user.IsOwner() {
+		writeError(w, http.StatusForbidden, "owner role required")
+		return
+	}
 	lifetime, ok := input.lifetime()
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid api token lifetime")

@@ -18,6 +18,13 @@ import { useSession } from "@/features/auth/SessionProvider";
 
 import { ConsentPage } from "./ConsentPage";
 
+// Radix Select opens on pointerdown and probes pointer capture and scrolling
+// APIs that jsdom does not implement.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
+
 const start = vi.mocked(startOAuthRequest);
 const describeRequest = vi.mocked(api.describeOAuthRequest);
 const decide = vi.mocked(api.decideOAuthRequest);
@@ -50,9 +57,18 @@ function renderAt(entry: string) {
   );
 }
 
-function signedIn() {
+function openAccess(trigger: HTMLElement) {
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+}
+
+function chooseAccess(name: string) {
+  openAccess(screen.getByLabelText("Access"));
+  fireEvent.click(screen.getByRole("option", { name }));
+}
+
+function signedIn(role: "owner" | "member" = "member") {
   session.mockReturnValue({
-    session: { state: "authenticated", user: { id: 1, email: "member@example.com", name: "M", role: "member" } },
+    session: { state: "authenticated", user: { id: 1, email: "member@example.com", name: "M", role } },
     retryProbe: vi.fn(),
     signIn: vi.fn(),
     signOut: vi.fn()
@@ -99,38 +115,79 @@ describe("ConsentPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://evil.example/cb?code=c&state=s&iss=x"));
-    expect(decide).toHaveBeenCalledWith("rid-1", true, false);
+    expect(decide).toHaveBeenCalledWith("rid-1", true, "read");
     expect(describeRequest).toHaveBeenCalledWith("rid-1");
   });
 
-  it("offers write access checked when the app asks for it, and sends the user's choice", async () => {
+  it("preselects write access when the app asks for it, and sends the user's choice", async () => {
     signedIn();
     describeRequest.mockResolvedValue({ consent: { ...consent, requested_write: true } });
     decide.mockResolvedValue({ redirect: "https://claude.ai/cb?code=c" });
     renderAt("/oauth/authorize?rid=rid-1");
 
-    const write = await screen.findByRole("checkbox", { name: "Allow changes to issues" });
-    expect(write.getAttribute("aria-checked")).toBe("true");
+    expect((await screen.findByLabelText("Access")).textContent).toBe("Read and write");
     expect(screen.getByText(/It can also resolve, ignore, reopen and assign their issues/)).toBeDefined();
-    fireEvent.click(write);
+    chooseAccess("Read only");
     expect(screen.getByText(/It cannot change anything/)).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
 
-    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", true, false));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", true, "read"));
   });
 
-  it("grants write access to an app that asked for read only when the user checks it", async () => {
+  it("grants write access to an app that asked for read only when the user chooses it", async () => {
     signedIn();
     describeRequest.mockResolvedValue({ consent });
     decide.mockResolvedValue({ redirect: "https://claude.ai/cb?code=c" });
     renderAt("/oauth/authorize?rid=rid-1");
 
-    const write = await screen.findByRole("checkbox", { name: "Allow changes to issues" });
-    expect(write.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(write);
+    expect((await screen.findByLabelText("Access")).textContent).toBe("Read only");
+    chooseAccess("Read and write");
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
 
-    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", true, true));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", true, "read_write"));
+  });
+
+  it("never preselects admin for an owner, and grants it when chosen", async () => {
+    signedIn("owner");
+    describeRequest.mockResolvedValue({ consent: { ...consent, requested_write: true } });
+    decide.mockResolvedValue({ redirect: "https://claude.ai/cb?code=c" });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    expect((await screen.findByLabelText("Access")).textContent).toBe("Read and write");
+    chooseAccess("Admin");
+    expect(screen.getByText(/It will have admin access to every project/)).toBeDefined();
+    expect(screen.queryByText(/It will read the issues/)).toBeNull();
+    expect(screen.queryByText(/The app asks to resolve/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", true, "admin"));
+  });
+
+  it("keeps the request open when the server refuses the chosen access", async () => {
+    signedIn("owner");
+    describeRequest.mockResolvedValue({ consent });
+    decide.mockRejectedValueOnce(new ApiError(403, "owner role required"));
+    decide.mockResolvedValueOnce({ redirect: "https://claude.ai/cb?code=c" });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    await screen.findByLabelText("Access");
+    chooseAccess("Admin");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText("Access not granted");
+    chooseAccess("Read only");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://claude.ai/cb?code=c"));
+    expect(decide).toHaveBeenLastCalledWith("rid-1", true, "read");
+  });
+
+  it("does not offer admin access to a member", async () => {
+    signedIn("member");
+    describeRequest.mockResolvedValue({ consent });
+    renderAt("/oauth/authorize?rid=rid-1");
+
+    openAccess(await screen.findByLabelText("Access"));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Read only", "Read and write"]);
   });
 
   it("marks a self-registered loopback client", async () => {
@@ -151,7 +208,7 @@ describe("ConsentPage", () => {
     renderAt("/oauth/authorize?rid=rid-1");
 
     fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
-    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", false, false));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("rid-1", false, "read"));
     expect(assign).toHaveBeenCalledWith("https://claude.ai/cb?error=access_denied");
   });
 

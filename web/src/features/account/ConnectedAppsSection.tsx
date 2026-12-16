@@ -19,6 +19,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { messageFor } from "@/errors";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 
+import { ACCESS_LABELS, grantedAccess } from "./accessLevel";
+
 interface AppRowProps {
   app: ConnectedApp;
   busy: boolean;
@@ -36,7 +38,7 @@ function AppRow({ app, busy, onRevoke }: AppRowProps) {
           ) : (
             <Badge variant="secondary">Unverified</Badge>
           )}
-          <Badge variant="outline">{app.scope.split(" ").includes("mcp:write") ? "Read and write" : "Read only"}</Badge>
+          <Badge variant="outline">{ACCESS_LABELS[grantedAccess(app.scope)]}</Badge>
         </p>
         <p className="text-muted-foreground text-xs">
           {app.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={app.last_used_at} /></>} ·

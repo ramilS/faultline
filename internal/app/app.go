@@ -68,6 +68,7 @@ type Dependencies struct {
 	MembersUseSSOOnly          bool
 	CookieSecure               bool
 	ReportError                func(error)
+	Audit                      func(string)
 }
 
 // gate is the authorization posture a route runs under. It is declared per

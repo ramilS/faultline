@@ -2,7 +2,7 @@ import { Check, Copy, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { type ApiToken, type ApiTokenScope, ApiError } from "@/api";
+import { type AccessLevel, type ApiToken, ApiError } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -27,6 +27,8 @@ import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { copyToClipboard } from "@/lib/clipboard";
 import { absoluteTime } from "@/lib/time";
 
+import { AccessSelect } from "./AccessSelect";
+import { ACCESS_LABELS } from "./accessLevel";
 import { claudeCodeCommand, mcpEndpoint } from "./mcpConnection";
 
 /** The server's limit on a token name. */
@@ -42,15 +44,17 @@ const LIFETIMES = [
   { value: NO_EXPIRY, label: "No expiry" }
 ] as const;
 
-const DEFAULT_SCOPE: ApiTokenScope = "read";
-const SCOPES = [
-  { value: "read", label: "Read only" },
-  { value: "read_write", label: "Read and write" }
-] as const satisfies readonly { value: ApiTokenScope; label: string }[];
-
-function isScope(value: string): value is ApiTokenScope {
-  return SCOPES.some((option) => option.value === value);
-}
+const DEFAULT_SCOPE: AccessLevel = "read";
+const SCOPE_HINTS: Record<AccessLevel, string> = {
+  read: "An assistant can search and read issues and events, and change nothing.",
+  read_write: "An assistant can also resolve, ignore, reopen and assign issues through MCP.",
+  admin: "An assistant gets admin access to every project through MCP, and cannot read issues or events."
+};
+const SCOPE_WARNINGS: Record<AccessLevel, string> = {
+  read: "Anyone holding it can read every project you can read",
+  read_write: "Anyone holding it can read every project you can read and resolve, ignore, reopen or assign their issues",
+  admin: "Anyone holding it has admin access to every project"
+};
 
 function expiresInDays(lifetime: string): number | null {
   return lifetime === NO_EXPIRY ? null : Number(lifetime);
@@ -62,7 +66,7 @@ function isExpired(token: ApiToken, now: Date): boolean {
 
 interface RevealedApiTokenProps {
   rawToken: string;
-  scope: ApiTokenScope;
+  scope: AccessLevel;
 }
 
 function RevealedApiToken({ rawToken, scope }: RevealedApiTokenProps) {
@@ -73,8 +77,7 @@ function RevealedApiToken({ rawToken, scope }: RevealedApiTokenProps) {
       <AlertTitle>New API token created</AlertTitle>
       <AlertDescription>
         <p>
-          It cannot be retrieved later. Anyone holding it can read every project you can read
-          {scope === "read_write" && " and resolve, ignore, reopen or assign their issues"} until it is revoked.
+          It cannot be retrieved later. {SCOPE_WARNINGS[scope]} until it is revoked.
         </p>
         <div className="mt-3 flex w-full items-center gap-2">
           <code
@@ -124,7 +127,7 @@ function TokenRow({ token, busy, onRevoke }: TokenRowProps) {
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
           <span className="break-all">{token.name}</span>
           <span className="text-muted-foreground font-mono text-xs">{tokenPrefixLabel(token.token_prefix)}</span>
-          <Badge variant="outline">{token.scope === "read_write" ? "Read and write" : "Read only"}</Badge>
+          <Badge variant="outline">{ACCESS_LABELS[token.scope]}</Badge>
           {revoked && <Badge variant="secondary">Revoked</Badge>}
           {expired && <Badge variant="secondary">Expired</Badge>}
         </p>
@@ -145,13 +148,14 @@ function TokenRow({ token, busy, onRevoke }: TokenRowProps) {
 
 interface ApiTokensSectionProps {
   oauthEnabled: boolean;
+  isOwner: boolean;
 }
 
-export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
+export function ApiTokensSection({ oauthEnabled, isOwner }: ApiTokensSectionProps) {
   const { state, reload } = useAsyncResource<ApiToken[]>(useCallback(() => api.listApiTokens(), []));
   const [name, setName] = useState("");
   const [lifetime, setLifetime] = useState<string>(DEFAULT_LIFETIME);
-  const [scope, setScope] = useState<ApiTokenScope>(DEFAULT_SCOPE);
+  const [scope, setScope] = useState<AccessLevel>(DEFAULT_SCOPE);
   const [nameError, setNameError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
@@ -294,22 +298,15 @@ export function ApiTokensSection({ oauthEnabled }: ApiTokensSectionProps) {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="api-token-scope">Access</Label>
-                  <Select value={scope} onValueChange={(value) => isScope(value) && setScope(value)}>
-                    <SelectTrigger id="api-token-scope" className="w-full" aria-describedby="api-token-scope-hint">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SCOPES.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <AccessSelect
+                    id="api-token-scope"
+                    value={scope}
+                    isOwner={isOwner}
+                    describedBy="api-token-scope-hint"
+                    onChange={setScope}
+                  />
                   <p id="api-token-scope-hint" className="text-muted-foreground text-xs">
-                    {scope === "read_write"
-                      ? "An assistant can also resolve, ignore, reopen and assign issues through MCP."
-                      : "An assistant can search and read issues and events, and change nothing."}
+                    {SCOPE_HINTS[scope]}
                   </p>
                 </div>
                 <DialogFooter>

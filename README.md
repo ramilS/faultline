@@ -92,7 +92,8 @@ into the binary; there is no separate service, queue, or worker to run.
   shows on the issue of the error it names (see [User feedback](#user-feedback)).
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user,
-  and resolve, ignore or assign them when you give the connection write access
+  and resolve, ignore or assign them when you give the connection write access;
+  an owner can connect one with admin access instead
   (see [MCP](#mcp)). Copyable prompts set up the SDK and fix an issue with a
   coding assistant (see [AI assistant prompts](#ai-assistant-prompts)).
 - **Single sign-on** — any OpenID Connect provider, with Google Workspace and
@@ -836,13 +837,24 @@ One tool writes, and only over a connection with write access:
   same assignee check (the user must be active and able to read the project), and
   the same side effects, such as the assignee's personal Telegram message.
 
-Access is chosen per connection. A personal API token is created *Read only* (the
-default) or *Read and write*; an OAuth client gets `mcp:read`, plus `mcp:write` when
-you tick *Allow changes to issues* on the consent page (ticked in advance when the
-client asks for `mcp:write`). Tokens and connected apps list their access under
-*Account → AI assistants*. Tokens and apps connected before write access existed stay
-read-only; a read-only connection still lists `update_issue`, and calling it
-returns an error that says how to get write access.
+Access is chosen per connection, under *Access* when you create a personal API token
+and on the consent page of an OAuth client:
+
+- *Read only* (the default; `mcp:read`) — the reading tools. The connection still
+  lists `update_issue`, and calling it returns an error that says how to get write
+  access.
+- *Read and write* (`mcp:read mcp:write`) — also `update_issue`. The consent page
+  preselects it when the client asks for `mcp:write`.
+- *Admin* (`mcp:admin`) — `list_projects` over every project, and no issue tool:
+  event content is written by whoever reports errors, so it never shares a
+  connection with admin access. Only an owner can grant it, and the consent page
+  never preselects it. The owner role is checked on every request: after a
+  demotion the connection lists only the projects that user can read. Each tool
+  call writes a `faultline: audit:` line to the server log with the user, the token
+  or grant id and the tool name, without the arguments.
+
+Tokens and connected apps list their access under *Account → AI assistants*. Tokens
+and apps connected before write access existed stay read-only.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
@@ -866,10 +878,9 @@ the browser; you sign in as usual (password or single sign-on) and approve it on
 consent page that names the app, the host it returns to, and whether it identified
 itself with a metadata document or registered itself. Nothing is issued without
 your click, and the page is shown on every authorization. The client gets an
-access token for one hour, read-only (`mcp:read`) unless you allowed changes to
-issues (`mcp:read mcp:write`), and a refresh token it rotates on every use, which
-keeps the access you approved; a grant left unused for 30 days expires. Tokens act as you, like a
-personal token, and stop working when you revoke the app under *Account → AI
+access token for one hour, with the access you chose, and a refresh token it
+rotates on every use, which keeps that access; a grant left unused for 30 days
+expires. Tokens act as you, like a personal token, and stop working when you revoke the app under *Account → AI
 assistants → Connected apps* or your account is deactivated.
 
 <picture>
@@ -892,8 +903,8 @@ startup, and clients connect with a personal API token.
 
 A client can also authenticate with a personal API token. Create one under *Account →
 AI assistants*, valid for 30 days, 90 days (the default), a year, or without expiry,
-read-only (the default) or read and write; it is shown once. The token acts as you:
-it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
+read-only (the default), read and write, or admin for an owner; it is shown once.
+The token acts as you: it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
 deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
 the same tab shows the settings below for your instance. For Claude Code:
 

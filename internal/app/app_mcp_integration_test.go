@@ -239,8 +239,8 @@ func TestMCPUpdateIssueNeedsAWriteToken(t *testing.T) {
 	if listed := fixture.getJSON(t, server, "/api/v1/auth/tokens"); !strings.Contains(listed, `"scope":"read"`) || !strings.Contains(listed, `"scope":"read_write"`) {
 		t.Fatalf("GET /api/v1/auth/tokens = %s, want both scopes", listed)
 	}
-	if response := postAPIToken(t, server, fixture.cookie, `{"name":"ci","scope":"admin"}`); response.StatusCode != http.StatusBadRequest {
-		t.Fatalf("POST with scope admin = %d, want 400: %s", response.StatusCode, response.body)
+	if response := postAPIToken(t, server, fixture.cookie, `{"name":"ci","scope":"root"}`); response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("POST with scope root = %d, want 400: %s", response.StatusCode, response.body)
 	}
 	session := connectMCP(t, server, writer.raw)
 

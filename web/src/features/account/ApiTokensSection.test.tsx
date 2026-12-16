@@ -63,14 +63,14 @@ describe("vsCodeConfig", () => {
 describe("ApiTokensSection", () => {
   it("points to MCP sign-in as the alternative to a token when OAuth is on", async () => {
     listApiTokens.mockResolvedValue([]);
-    render(<ApiTokensSection oauthEnabled />);
+    render(<ApiTokensSection oauthEnabled isOwner={false} />);
 
     expect(await screen.findByText(/need no token/)).toBeTruthy();
   });
 
   it("says nothing about MCP sign-in when OAuth is off", async () => {
     listApiTokens.mockResolvedValue([]);
-    render(<ApiTokensSection oauthEnabled={false} />);
+    render(<ApiTokensSection oauthEnabled={false} isOwner={false} />);
 
     await screen.findByText("You have no API tokens.");
     expect(screen.queryByText(/need no token/)).toBeNull();
@@ -79,7 +79,7 @@ describe("ApiTokensSection", () => {
   it("shows a new token once, with the command that connects Claude Code", async () => {
     listApiTokens.mockResolvedValueOnce([]).mockResolvedValueOnce([laptop]);
     createApiToken.mockResolvedValue({ token: laptop, raw_token: "fl_pat_secret_value" });
-    render(<ApiTokensSection oauthEnabled={false} />);
+    render(<ApiTokensSection oauthEnabled={false} isOwner={false} />);
 
     await screen.findByText("You have no API tokens.");
     fireEvent.click(screen.getByRole("button", { name: "New token" }));
@@ -103,7 +103,7 @@ describe("ApiTokensSection", () => {
     const writer: ApiToken = { ...laptop, id: 5, name: "Assistant", scope: "read_write" };
     listApiTokens.mockResolvedValueOnce([laptop]).mockResolvedValueOnce([laptop, writer]);
     createApiToken.mockResolvedValue({ token: writer, raw_token: "fl_pat_writer" });
-    render(<ApiTokensSection oauthEnabled={false} />);
+    render(<ApiTokensSection oauthEnabled={false} isOwner={false} />);
 
     const list = await screen.findByRole("list", { name: "API tokens" });
     expect(within(list).getByText("Read only")).toBeDefined();
@@ -121,9 +121,40 @@ describe("ApiTokensSection", () => {
     expect(within(second).getByText("Read and write")).toBeDefined();
   });
 
+  it("lets an owner create an admin token and marks it in the list", async () => {
+    const admin: ApiToken = { ...laptop, id: 6, name: "Setup", scope: "admin" };
+    listApiTokens.mockResolvedValueOnce([]).mockResolvedValueOnce([admin]);
+    createApiToken.mockResolvedValue({ token: admin, raw_token: "fl_pat_admin" });
+    render(<ApiTokensSection oauthEnabled={false} isOwner />);
+
+    await screen.findByText("You have no API tokens.");
+    fireEvent.click(screen.getByRole("button", { name: "New token" }));
+    expect(screen.getByLabelText("Access").textContent).toBe("Read only");
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "Setup" } });
+    fireEvent.pointerDown(screen.getByLabelText("Access"), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("option", { name: "Admin" }));
+    expect(screen.getByText(/cannot read issues or events/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+
+    await screen.findByText(/has admin access to every project until it is revoked/);
+    expect(createApiToken).toHaveBeenCalledWith("Setup", 90, "admin");
+    fireEvent.click(screen.getByRole("button", { name: "I have stored it" }));
+    expect(within(await screen.findByRole("list", { name: "API tokens" })).getByText("Admin")).toBeDefined();
+  });
+
+  it("does not offer admin access to a member", async () => {
+    listApiTokens.mockResolvedValue([]);
+    render(<ApiTokensSection oauthEnabled={false} isOwner={false} />);
+
+    await screen.findByText("You have no API tokens.");
+    fireEvent.click(screen.getByRole("button", { name: "New token" }));
+    fireEvent.pointerDown(screen.getByLabelText("Access"), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Read only", "Read and write"]);
+  });
+
   it("asks for a name instead of creating an unnamed token", async () => {
     listApiTokens.mockResolvedValue([]);
-    render(<ApiTokensSection oauthEnabled={false} />);
+    render(<ApiTokensSection oauthEnabled={false} isOwner={false} />);
 
     await screen.findByText("You have no API tokens.");
     fireEvent.click(screen.getByRole("button", { name: "New token" }));
@@ -140,7 +171,7 @@ describe("ApiTokensSection", () => {
       .mockResolvedValueOnce([laptop])
       .mockResolvedValueOnce([{ ...laptop, revoked_at: "2026-12-03T10:00:00Z" }]);
     revokeApiToken.mockResolvedValue();
-    render(<ApiTokensSection oauthEnabled={false} />);
+    render(<ApiTokensSection oauthEnabled={false} isOwner={false} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Revoke Claude Code" }));
     expect(revokeApiToken).not.toHaveBeenCalled();
@@ -154,7 +185,7 @@ describe("ApiTokensSection", () => {
 
   it("marks an expired token and offers no revoke for it", async () => {
     listApiTokens.mockResolvedValue([{ ...laptop, expires_at: "2020-01-01T00:00:00Z" }]);
-    render(<ApiTokensSection oauthEnabled={false} />);
+    render(<ApiTokensSection oauthEnabled={false} isOwner={false} />);
 
     const list = await screen.findByRole("list", { name: "API tokens" });
     expect(within(list).getByText("Expired")).toBeDefined();

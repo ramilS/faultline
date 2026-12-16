@@ -32,6 +32,7 @@ const cli: ConnectedApp = {
   scope: "mcp:read",
   last_used_at: null
 };
+const setup: ConnectedApp = { ...claude, id: 11, client_name: "Setup", scope: "mcp:admin" };
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -39,17 +40,18 @@ afterEach(() => {
 
 describe("ConnectedAppsSection", () => {
   it("lists apps with their publisher or an unverified mark", async () => {
-    listConnectedApps.mockResolvedValue([claude, cli]);
+    listConnectedApps.mockResolvedValue([claude, cli, setup]);
     render(<ConnectedAppsSection />);
 
     const list = await screen.findByRole("list", { name: "Connected apps" });
-    const [first, second] = within(list).getAllByRole("listitem");
+    const [first, second, third] = within(list).getAllByRole("listitem");
     expect(within(first).getByText("claude.ai")).toBeDefined();
     expect(within(first).queryByText("Unverified")).toBeNull();
     expect(within(second).getByText("Unverified")).toBeDefined();
     expect(within(second).getByText(/Never used/)).toBeDefined();
     expect(within(first).getByText("Read and write")).toBeDefined();
     expect(within(second).getByText("Read only")).toBeDefined();
+    expect(within(third).getByText("Admin")).toBeDefined();
   });
 
   it("revokes an app only after confirmation and reloads the list", async () => {

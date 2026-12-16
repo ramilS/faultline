@@ -129,17 +129,17 @@ export function AccountPage() {
           <SettingsCard
             id="api-tokens"
             title="API tokens"
-            description="Tokens let AI assistants and scripts read issues as you through the MCP endpoint. They see exactly the projects you see."
+            description="Tokens let AI assistants and scripts act as you through the MCP endpoint, with the access you choose. They see exactly the projects you see."
             action={<ConnectAssistantDialog oauthEnabled={oauthEnabled} />}
           >
-            <ApiTokensSection oauthEnabled={oauthEnabled} />
+            <ApiTokensSection oauthEnabled={oauthEnabled} isOwner={user.role === "owner"} />
           </SettingsCard>
 
           {oauthEnabled && (
             <SettingsCard
               id="connected-apps"
               title="Connected apps"
-              description="Apps you approved in the browser. They read issues as you until you disconnect them."
+              description="Apps you approved in the browser. They act as you, with the access you chose, until you disconnect them."
             >
               <ConnectedAppsSection />
             </SettingsCard>

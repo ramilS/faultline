@@ -528,6 +528,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		MembersUseSSOOnly:          membersUseSSOOnly,
 		CookieSecure:               configuration.CookieSecure,
 		ReportError:                reportAuthError,
+		Audit:                      reportAudit,
 	})
 	var metricsHandler http.Handler
 	if registry != nil {

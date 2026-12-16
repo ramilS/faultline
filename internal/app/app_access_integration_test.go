@@ -8,8 +8,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -126,6 +128,24 @@ type memberFixture struct {
 	foreignIssue       int64
 	secondForeignIssue int64
 	foreignEvent       uuid.UUID
+	audit              *auditRecorder
+}
+
+type auditRecorder struct {
+	mutex sync.Mutex
+	lines []string
+}
+
+func (r *auditRecorder) record(line string) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.lines = append(r.lines, line)
+}
+
+func (r *auditRecorder) recorded() []string {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return slices.Clone(r.lines)
 }
 
 // recordedResponse is the status plus the already-drained body, so a failing
@@ -259,6 +279,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		notificationService = notify.NewService(storagepostgres.NewNotificationChannelRepository(pool),
 			notify.NewSender(notify.SenderOptions{Network: netguard.Policy{AllowPrivate: true}}), notify.ServiceOptions{Network: netguard.Policy{AllowPrivate: true}})
 	}
+	audit := &auditRecorder{}
 	handler := New(Dependencies{
 		OAuthService:         oauthService,
 		NotificationService:  notificationService,
@@ -280,6 +301,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		LoginLimiter:         auth.NewLoginLimiter(nil),
 		ScopeResolver:        access.NewResolver(storagepostgres.NewAccessRepository(pool)),
 		ReportError:          func(err error) { t.Errorf("server reported: %v", err) },
+		Audit:                audit.record,
 	})
 	// The server is the fixture's own resource, so it closes it: a t.Fatalf
 	// in signIn below happens before any caller could defer a Close of its own.
@@ -295,7 +317,24 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		foreignIssue:       foreignIssue,
 		secondForeignIssue: secondForeignIssue,
 		foreignEvent:       foreignEvent,
+		audit:              audit,
 	}
+}
+
+type ownerFixture struct {
+	id     int64
+	cookie *http.Cookie
+}
+
+func (f *memberFixture) addOwner(t *testing.T, server *httptest.Server) ownerFixture {
+	t.Helper()
+	repositories := storagepostgres.NewAuthRepository(f.pool)
+	owner, err := auth.NewService(repositories.Users, repositories.Sessions, auth.ServiceOptions{}).
+		CreateUser(t.Context(), "owner@example.com", "Owner", memberPassword, auth.RoleOwner)
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	return ownerFixture{id: owner.ID, cookie: signIn(t, server, "owner@example.com", memberPassword)}
 }
 
 // signIn authenticates through POST /api/v1/auth/login and returns the session

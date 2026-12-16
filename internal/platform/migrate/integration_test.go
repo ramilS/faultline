@@ -753,3 +753,68 @@ func assertVersion(t *testing.T, databaseURL, want string) {
 		t.Fatalf("migration version = %q, want %q", output.String(), want)
 	}
 }
+
+func TestMigrateDownFromAdminScopeDropsAdminCredentialsAndKeepsTheRest(t *testing.T) {
+	databaseURL := testdatabase.StartTimescale(t)
+	ctx := t.Context()
+	sourceDriver, err := iofs.New(migrations.FS, ".")
+	if err != nil {
+		t.Fatalf("open embedded migrations: %v", err)
+	}
+	database, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		t.Fatalf("open migration database: %v", err)
+	}
+	databaseDriver, err := pgxmigrate.WithInstance(database, &pgxmigrate.Config{})
+	if err != nil {
+		t.Fatalf("initialize migration database: %v", err)
+	}
+	runner, err := gomigrate.NewWithInstance("iofs", sourceDriver, "pgx5", databaseDriver)
+	if err != nil {
+		t.Fatalf("initialize migrations: %v", err)
+	}
+	defer func() { _, _ = runner.Close() }()
+	if err := runner.Migrate(59); err != nil {
+		t.Fatalf("migrate to version 59: %v", err)
+	}
+
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("open verification pool: %v", err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, `
+		WITH owner AS (
+			INSERT INTO users (email, name, password_hash, role) VALUES ('owner@example.com', 'Owner', 'x', 'owner') RETURNING id
+		), client AS (
+			INSERT INTO oauth_clients (client_id, kind, name, redirect_uris) VALUES ('c', 'dcr', 'C', '{}') RETURNING id
+		), tokens AS (
+			INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, scope)
+			SELECT owner.id, scope, scope, sha256(scope::bytea), scope
+			FROM owner, unnest(ARRAY['read', 'read_write', 'admin']) AS scope
+		)
+		INSERT INTO oauth_grants (user_id, client_id, scope, resource)
+		SELECT owner.id, client.id, scope, 'https://faultline.example/mcp'
+		FROM owner, client, unnest(ARRAY['mcp:read', 'mcp:admin']) AS scope
+	`); err != nil {
+		t.Fatalf("seed credentials: %v", err)
+	}
+
+	if err := runner.Migrate(58); err != nil {
+		t.Fatalf("migrate down to version 58: %v", err)
+	}
+
+	var tokens, grants string
+	if err := pool.QueryRow(ctx, `
+		SELECT (SELECT string_agg(scope, ',' ORDER BY scope) FROM api_tokens),
+		       (SELECT string_agg(scope, ',' ORDER BY scope) FROM oauth_grants)
+	`).Scan(&tokens, &grants); err != nil {
+		t.Fatalf("read credentials: %v", err)
+	}
+	if tokens != "read,read_write" || grants != "mcp:read" {
+		t.Fatalf("after the rollback tokens = %s, grants = %s; want no admin credential", tokens, grants)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE api_tokens SET scope = 'admin' WHERE scope = 'read'`); err == nil {
+		t.Fatal("the rolled back schema accepts an admin token")
+	}
+}

@@ -19,7 +19,7 @@ const updateIssueDescription = "Change one issue's triage state, as the dashboar
 	"Requires a token or connection with read and write access; ask the user before changing an issue they did not ask you to change."
 
 const readOnlyRefusal = "this connection is read-only: update_issue needs a personal API token with read and write access, " +
-	"or an OAuth connection approved with write access (Account → API access in Faultline)"
+	"or an OAuth connection approved with write access (Account → AI assistants in Faultline)"
 
 const (
 	assigneeMe   = "me"
@@ -48,7 +48,7 @@ type updateIssueOutput struct {
 }
 
 func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input updateIssueInput) (*mcp.CallToolResult, any, error) {
-	if !t.caller.canWrite {
+	if !t.caller.connection.canWrite {
 		return nil, nil, errors.New(readOnlyRefusal)
 	}
 	if input.IssueID <= 0 {

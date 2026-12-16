@@ -23,10 +23,11 @@ type Scope string
 const (
 	ScopeRead      Scope = "read"
 	ScopeReadWrite Scope = "read_write"
+	ScopeAdmin     Scope = "admin"
 )
 
 func (s Scope) Valid() bool {
-	return s == ScopeRead || s == ScopeReadWrite
+	return s == ScopeRead || s == ScopeReadWrite || s == ScopeAdmin
 }
 
 func (s Scope) AllowsWrite() bool {
@@ -34,8 +35,9 @@ func (s Scope) AllowsWrite() bool {
 }
 
 type Access struct {
-	User  auth.User
-	Scope Scope
+	TokenID int64
+	User    auth.User
+	Scope   Scope
 }
 
 type Token struct {

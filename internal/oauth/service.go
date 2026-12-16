@@ -104,7 +104,7 @@ type Consent struct {
 
 type Decision struct {
 	Approve bool
-	Write   bool
+	Access  AccessLevel
 }
 
 type authorization struct {
@@ -172,6 +172,14 @@ func consentFor(validated authorization) Consent {
 }
 
 func (s *Service) Decide(ctx context.Context, userID int64, requestID string, decision Decision) (string, *Refusal, error) {
+	var scope string
+	if decision.Approve {
+		granted, err := GrantScope(decision.Access)
+		if err != nil {
+			return "", nil, err
+		}
+		scope = granted
+	}
 	request, err := s.repository.ConsumeRequest(ctx, sha256.Sum256([]byte(requestID)), userID, s.now())
 	if errors.Is(err, ErrNotFound) {
 		return "", nil, ErrRequestNotFound
@@ -203,7 +211,7 @@ func (s *Service) Decide(ctx context.Context, userID int64, requestID string, de
 		RedirectURI:   validated.redirectURI,
 		CodeChallenge: validated.challenge,
 		Resource:      validated.resource,
-		Scope:         GrantScope(decision.Write),
+		Scope:         scope,
 		ExpiresAt:     s.now().Add(codeLifetime).UTC(),
 	}); err != nil {
 		return "", nil, fmt.Errorf("store authorization code: %w", err)
@@ -478,7 +486,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Access, error) 
 	if err := s.repository.TouchGrant(ctx, record.Grant.ID); err != nil {
 		return Access{}, fmt.Errorf("touch grant: %w", err)
 	}
-	return Access{User: record.User, Scope: record.Grant.Scope}, nil
+	return Access{GrantID: record.Grant.ID, User: record.User, Scope: record.Grant.Scope}, nil
 }
 
 func IsAccessToken(raw string) bool {
