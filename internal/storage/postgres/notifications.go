@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/storage"
@@ -553,20 +554,21 @@ func enqueueStatusNotifications(ctx context.Context, tx pgx.Tx, projectID, issue
 	}
 	change := notify.IssueChange{IssueID: issueID, Trigger: trigger, Level: level}
 	var (
-		event   notify.ChangeEvent
-		release string
-		tags    []byte
+		event    notify.ChangeEvent
+		release  string
+		tags     []byte
+		contexts []byte
 	)
 	err = tx.QueryRow(ctx, `
-		SELECT environment, event_id::text, COALESCE(release, ''), payload->'tags'
+		SELECT environment, event_id::text, COALESCE(release, ''), payload->'tags', payload->'contexts'
 		FROM events WHERE issue_id = $1 ORDER BY received_at DESC LIMIT 1
-	`, issueID).Scan(&event.Environment, &event.EventID, &release, &tags)
+	`, issueID).Scan(&event.Environment, &event.EventID, &release, &tags, &contexts)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return fmt.Errorf("load latest event of issue %d: %w", issueID, err)
 	default:
-		event.Tags = notify.EventTags(notify.PayloadTags(tags), event.Environment, release)
+		event.Tags = notify.EventTags(ingest.AddContextTags(notify.PayloadTags(tags), contexts), event.Environment, release)
 		change.Events = []notify.ChangeEvent{event}
 	}
 	return insertDeliveries(ctx, tx, notify.Match(channels, []notify.IssueChange{change}))

@@ -12,8 +12,17 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
 import { FacetSelect } from "@/features/issues/FacetSelect";
+import { filterFieldGroups, filterFieldLabel } from "@/features/issues/filterFields";
 import { TimeRangePicker } from "@/features/issues/TimeRangePicker";
 import type { UrlFilterControls } from "@/features/issues/useUrlFilters";
 import { cn } from "@/lib/utils";
@@ -55,6 +64,10 @@ const DEDICATED_TAG_FILTERS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "device", label: "Device" },
   { key: "os", label: "OS" }
 ];
+
+function hasDedicatedFilter(key: string): boolean {
+  return DEDICATED_TAG_FILTERS.some((dedicated) => dedicated.key === key);
+}
 
 const ASSIGNED_ANYONE = "anyone";
 const ASSIGNED_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
@@ -221,7 +234,7 @@ export function IssueFilterBar({ slug, controls }: IssueFilterBarProps) {
                 />
               ))}
 
-              <TagFilterControl slug={slug} tags={filters.tags} onChange={controls.setTags} />
+              <MoreFilters key={slug} slug={slug} tags={filters.tags} onChange={controls.setTags} />
             </>
           )}
 
@@ -318,12 +331,11 @@ function FacetFilterIfPopulated({
 }
 
 /**
- * Adds a tag=key:value filter: pick a key from the project's tag vocabulary,
- * then reuse FacetSelect to multi-select that key's values. Values already
- * chosen for other keys stay untouched — only the active key's slice of
- * `tags` is replaced.
+ * Filters by any other field the project's events carry: context fields such as
+ * the manufacturer or app version, and the project's own tags. A picked field,
+ * or one the URL already filters by, gets its own value picker next to the list.
  */
-function TagFilterControl({
+function MoreFilters({
   slug,
   tags,
   onChange
@@ -333,7 +345,7 @@ function TagFilterControl({
   onChange: (tags: readonly TagFilter[]) => void;
 }) {
   const [keys, setKeys] = useState<readonly TagKeyFacet[]>([]);
-  const [activeKey, setActiveKey] = useState("");
+  const [pickedKeys, setPickedKeys] = useState<readonly string[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -344,7 +356,7 @@ function TagFilterControl({
         // see TagKeys in internal/storage/postgres/issues.go — so this
         // control only ever offers keys without a dedicated filter.
         if (active) {
-          setKeys(result.filter((key) => !DEDICATED_TAG_FILTERS.some((dedicated) => dedicated.key === key.key)));
+          setKeys(result.filter(({ key }) => !hasDedicatedFilter(key)));
         }
       })
       .catch(() => {
@@ -356,38 +368,46 @@ function TagFilterControl({
     };
   }, [slug]);
 
-  if (keys.length === 0) {
-    return null;
-  }
-
-  function setValuesForActiveKey(values: readonly string[]): void {
-    onChange(withTagValues(tags, activeKey, values));
-  }
+  const filteredKeys = tags.map((tag) => tag.key).filter((key) => !hasDedicatedFilter(key));
+  const shownKeys = [...new Set([...pickedKeys, ...filteredKeys])];
+  const groups = filterFieldGroups(keys.filter(({ key }) => !shownKeys.includes(key)));
 
   return (
-    <div className="flex items-center gap-2">
-      <Select value={activeKey} onValueChange={setActiveKey}>
-        <SelectTrigger size="sm" aria-label="Tag key to filter by" className="h-8">
-          <SelectValue placeholder="Tag…" />
-        </SelectTrigger>
-        <SelectContent>
-          {keys.map((key) => (
-            <SelectItem key={key.key} value={key.key}>
-              {key.key}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      {activeKey !== "" && (
+    <>
+      {shownKeys.map((key) => (
         <FacetSelect
+          key={key}
           slug={slug}
-          tagKey={activeKey}
-          label={`Tag: ${activeKey}`}
-          selectedValues={tagValuesFor(tags, activeKey)}
-          onChange={setValuesForActiveKey}
+          tagKey={key}
+          label={filterFieldLabel(key)}
+          selectedValues={tagValuesFor(tags, key)}
+          onChange={(values) => {
+            // Clearing the last value drops the key from the URL; its open picker must stay.
+            setPickedKeys(shownKeys);
+            onChange(withTagValues(tags, key, values));
+          }}
         />
+      ))}
+
+      {groups.length > 0 && (
+        <Select value="" onValueChange={(key) => setPickedKeys([...shownKeys, key])}>
+          <SelectTrigger size="sm" aria-label="Add a filter" className="h-8">
+            <SelectValue placeholder="More filters" />
+          </SelectTrigger>
+          <SelectContent>
+            {groups.map((group) => (
+              <SelectGroup key={group.label}>
+                <SelectLabel>{group.label}</SelectLabel>
+                {group.fields.map((field) => (
+                  <SelectItem key={field.key} value={field.key}>
+                    {field.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
       )}
-    </div>
+    </>
   );
 }

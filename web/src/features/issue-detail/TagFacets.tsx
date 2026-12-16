@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { IssueDetail, TagFacet } from "@/api";
 import { EmptyState } from "@/components/EmptyState";
 import { RelativeTime } from "@/components/RelativeTime";
+import { ownTagsFirst } from "@/features/issues/filterFields";
 
 import { DetailSection } from "./DetailSection";
 import { streamPathForEnvironment, streamPathForRelease, streamPathForTag } from "./facetLinks";
@@ -40,7 +41,7 @@ export function TagFacets({ slug, detail }: TagFacetsProps) {
             hrefFor={(value) => streamPathForEnvironment(slug, value)}
           />
           <ValueList label="Release" values={detail.releases} hrefFor={(value) => streamPathForRelease(slug, value)} />
-          {detail.tags.map((facet) => (
+          {ownTagsFirst(detail.tags).map((facet) => (
             <FacetRow key={facet.key} slug={slug} facet={facet} />
           ))}
         </div>

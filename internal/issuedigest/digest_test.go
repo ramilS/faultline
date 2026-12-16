@@ -2,6 +2,7 @@ package issuedigest
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -234,5 +235,19 @@ func TestRenderClipsLongText(t *testing.T) {
 
 	if !strings.Contains(got, "message: "+strings.Repeat("x", maxTextRunes)+"…\n") {
 		t.Errorf("message not clipped to %d runes:\n%s", maxTextRunes, got)
+	}
+}
+
+func TestRenderKeepsOwnTagsNextToContextTags(t *testing.T) {
+	detail := issue.Detail{Issue: issue.Issue{TimesSeen: 1}}
+	for index := range 25 {
+		detail.Tags = append(detail.Tags, issue.TagFacet{
+			Key: fmt.Sprintf("device.field%02d", index), Values: []issue.TagValue{{Value: "x", TimesSeen: 1}},
+		})
+	}
+	detail.Tags = append(detail.Tags, issue.TagFacet{Key: "tenant", Values: []issue.TagValue{{Value: "acme", TimesSeen: 1}}})
+
+	if digest := Render(detail, nil); !strings.Contains(digest, "tenant: acme 100%\n") {
+		t.Fatalf("digest lost the project's own tag:\n%s", digest)
 	}
 }
