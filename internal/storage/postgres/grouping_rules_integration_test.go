@@ -144,6 +144,32 @@ func TestGroupingRuleRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("moves across the gap a deleted rule leaves", func(t *testing.T) {
+		owner := createProject(t, ctx, projects, "grouping-rules-gap")
+		var rules []grouping.Rule
+		for _, name := range []string{"a", "b", "c", "d"} {
+			rule, err := repository.Create(ctx, owner.ID, "logger:"+name, name)
+			if err != nil {
+				t.Fatalf("create %s: %v", name, err)
+			}
+			rules = append(rules, rule)
+		}
+		for _, gap := range rules[1:3] {
+			if err := repository.Delete(ctx, owner.ID, gap.ID); err != nil {
+				t.Fatalf("delete: %v", err)
+			}
+		}
+
+		moved, err := repository.Move(ctx, owner.ID, rules[0].ID, grouping.MoveDown)
+		if err != nil || moved.Position != 4 {
+			t.Fatalf("move down = %+v, %v; want position 4", moved, err)
+		}
+		moved, err = repository.Move(ctx, owner.ID, rules[0].ID, grouping.MoveUp)
+		if err != nil || moved.Position != 1 {
+			t.Fatalf("move up = %+v, %v; want position 1", moved, err)
+		}
+	})
+
 	t.Run("deletes and enforces project scoping", func(t *testing.T) {
 		owner := createProject(t, ctx, projects, "grouping-rules-delete")
 		foreign := createProject(t, ctx, projects, "grouping-rules-foreign")

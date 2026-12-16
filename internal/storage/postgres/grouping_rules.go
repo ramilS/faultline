@@ -176,8 +176,9 @@ func (repository *groupingRuleRepository) Update(ctx context.Context, projectID,
 	return updated, nil
 }
 
-// Move swaps ruleID's position with its adjacent sibling (direction-dependent)
-// inside one transaction. The swap stages through moveSentinelPosition (never
+// Move swaps ruleID's position with the nearest rule in that direction, which can
+// be several positions away because Delete leaves gaps, inside one
+// transaction. The swap stages through moveSentinelPosition (never
 // a legal position) so the (project_id, position) unique index never sees a
 // duplicate mid-swap: current moves to the sentinel first (freeing its slot),
 // the adjacent row moves into that freed slot, and only then does current
@@ -224,15 +225,14 @@ func (repository *groupingRuleRepository) Move(ctx context.Context, projectID, r
 		return grouping.Rule{}, translateGroupingRuleError("move grouping rule", err)
 	}
 
-	adjacentPosition := current.Position - 1
+	nearest := `SELECT id, position FROM grouping_rules WHERE project_id = $1 AND position < $2 ORDER BY position DESC LIMIT 1`
 	if direction == grouping.MoveDown {
-		adjacentPosition = current.Position + 1
+		nearest = `SELECT id, position FROM grouping_rules WHERE project_id = $1 AND position > $2 ORDER BY position LIMIT 1`
 	}
 
 	var adjacentID int64
-	err = tx.QueryRow(ctx, `
-		SELECT id FROM grouping_rules WHERE project_id = $1 AND position = $2
-	`, projectID, adjacentPosition).Scan(&adjacentID)
+	var adjacentPosition int
+	err = tx.QueryRow(ctx, nearest, projectID, current.Position).Scan(&adjacentID, &adjacentPosition)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err := tx.Commit(ctx); err != nil {
 			return grouping.Rule{}, fmt.Errorf("commit no-op move grouping rule: %w", err)
