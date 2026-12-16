@@ -172,10 +172,16 @@ func (store *SpikeStore) Prune(ctx context.Context, countsBefore, spikesBefore t
 }
 
 func (store *SpikeStore) Override(ctx context.Context, projectID int64) (spike.Override, error) {
+	return scanSpikeOverride(store.pool.QueryRow(ctx, selectSpikeOverride, projectID))
+}
+
+const selectSpikeOverride = `
+	SELECT spike_protection_enabled, spike_protection_multiplier, spike_protection_floor_per_hour
+	FROM projects WHERE id = $1`
+
+func scanSpikeOverride(row pgx.Row) (spike.Override, error) {
 	var override spike.Override
-	err := store.pool.QueryRow(ctx, `
-		SELECT spike_protection_enabled, spike_protection_multiplier, spike_protection_floor_per_hour
-		FROM projects WHERE id = $1`, projectID).Scan(&override.Enabled, &override.Multiplier, &override.FloorPerHour)
+	err := row.Scan(&override.Enabled, &override.Multiplier, &override.FloorPerHour)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return spike.Override{}, project.ErrNotFound
 	}
@@ -186,7 +192,31 @@ func (store *SpikeStore) Override(ctx context.Context, projectID int64) (spike.O
 }
 
 func (store *SpikeStore) UpdateOverride(ctx context.Context, projectID int64, override spike.Override) error {
-	tag, err := store.pool.Exec(ctx, `
+	return pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
+		return updateSpikeOverride(ctx, tx, projectID, override)
+	})
+}
+
+func (store *SpikeStore) EditOverride(ctx context.Context, projectID int64, edit func(spike.Override) (spike.Override, error)) (before spike.Override, err error) {
+	err = pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
+		before, err = scanSpikeOverride(tx.QueryRow(ctx, selectSpikeOverride+` FOR NO KEY UPDATE`, projectID))
+		if err != nil {
+			return err
+		}
+		edited, err := edit(before)
+		if err != nil {
+			return err
+		}
+		return updateSpikeOverride(ctx, tx, projectID, edited)
+	})
+	if err != nil {
+		return spike.Override{}, err
+	}
+	return before, nil
+}
+
+func updateSpikeOverride(ctx context.Context, tx pgx.Tx, projectID int64, override spike.Override) error {
+	tag, err := tx.Exec(ctx, `
 		UPDATE projects SET spike_protection_enabled = $2, spike_protection_multiplier = $3, spike_protection_floor_per_hour = $4
 		WHERE id = $1`, projectID, override.Enabled, override.Multiplier, override.FloorPerHour)
 	if err != nil {

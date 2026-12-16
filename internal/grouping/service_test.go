@@ -35,12 +35,21 @@ func (f *fakeRuleRepository) Create(_ context.Context, projectID int64, matcher,
 func (f *fakeRuleRepository) Update(context.Context, int64, int64, string, string) (Rule, error) {
 	return f.updated, f.err
 }
-func (f *fakeRuleRepository) Move(context.Context, int64, int64, MoveDirection) (Rule, error) {
-	return f.moved, f.err
+func (f *fakeRuleRepository) Move(context.Context, int64, int64, MoveDirection) (before, after Rule, err error) {
+	return Rule{ID: f.moved.ID, Position: 1}, f.moved, f.err
 }
 func (f *fakeRuleRepository) Delete(_ context.Context, projectID, ruleID int64) error {
 	f.deletedProjectID, f.deletedRuleID = projectID, ruleID
 	return f.err
+}
+
+func (f *fakeRuleRepository) Edit(_ context.Context, _, _ int64, edit func(Rule) (Rule, error)) (before, after Rule, err error) {
+	before = f.updated
+	if after, err = edit(before); err != nil {
+		return Rule{}, Rule{}, err
+	}
+	f.updated = after
+	return before, after, f.err
 }
 
 func TestRuleServiceCreateRuleValidatesMatcherAndTemplate(t *testing.T) {
@@ -107,8 +116,8 @@ func TestRuleServiceDeleteAndMoveDelegate(t *testing.T) {
 	repository := &fakeRuleRepository{moved: Rule{ID: 9, Position: 2}}
 	service := NewRuleService(repository)
 
-	if _, err := service.MoveRule(t.Context(), 5, 9, MoveDown); err != nil {
-		t.Fatalf("MoveRule: %v", err)
+	if before, after, err := service.MoveRule(t.Context(), 5, 9, MoveDown); err != nil || before.Position != 1 || after.Position != 2 {
+		t.Fatalf("MoveRule = %+v, %+v, %v; want position 1 then 2", before, after, err)
 	}
 	if err := service.DeleteRule(t.Context(), 5, 9); err != nil {
 		t.Fatalf("DeleteRule: %v", err)
@@ -159,5 +168,29 @@ func TestRuleServiceListRulesError(t *testing.T) {
 	_, err := service.ListRules(t.Context(), "my-project")
 	if !errors.Is(err, testErr) {
 		t.Fatalf("ListRules() error = %v, want to wrap %v (errors.Is should match)", err, testErr)
+	}
+}
+
+func TestEditRuleReplacesOnlyTheNamedPart(t *testing.T) {
+	stored := Rule{ID: 4, Matcher: "message:a*", Template: "a"}
+	repository := &fakeRuleRepository{updated: stored}
+	template := "{error.type},b"
+
+	before, after, err := NewRuleService(repository).EditRule(t.Context(), 1, 4, nil, &template)
+
+	if err != nil || before != stored || after != (Rule{ID: 4, Matcher: "message:a*", Template: template}) {
+		t.Fatalf("EditRule = %+v -> %+v, %v", before, after, err)
+	}
+}
+
+func TestEditRuleStoresNothingInvalid(t *testing.T) {
+	stored := Rule{ID: 4, Matcher: "message:a*", Template: "a"}
+	repository := &fakeRuleRepository{updated: stored}
+	matcher, template := "level:error", "b"
+
+	_, _, err := NewRuleService(repository).EditRule(t.Context(), 1, 4, &matcher, &template)
+
+	if !errors.Is(err, ErrInvalidMatcher) || repository.updated != stored {
+		t.Fatalf("error = %v, stored = %+v; want ErrInvalidMatcher and the rule kept", err, repository.updated)
 	}
 }

@@ -10,6 +10,7 @@ import (
 )
 
 type fakeRepository struct {
+	config       Config
 	globalRules  []Rule
 	globalErr    error
 	updates      int
@@ -41,6 +42,24 @@ func (f *fakeRepository) UpdateGlobalRules(_ context.Context, rules []Rule) erro
 	f.updates++
 	f.globalRules = rules
 	return nil
+}
+
+func (f *fakeRepository) Edit(_ context.Context, _ int64, edit func(Config) (Config, error)) (before, after Config, err error) {
+	before = f.config
+	if after, err = edit(before); err != nil {
+		return Config{}, Config{}, err
+	}
+	f.config = after
+	return before, after, nil
+}
+
+func (f *fakeRepository) EditGlobalRules(_ context.Context, edit func([]Rule) ([]Rule, error)) (before, after []Rule, err error) {
+	before = f.globalRules
+	if after, err = edit(before); err != nil {
+		return nil, nil, err
+	}
+	f.globalRules = after
+	return before, after, nil
 }
 
 func TestUpdateGlobalRefusesInvalidRulesWithoutTouchingTheRepository(t *testing.T) {

@@ -48,12 +48,16 @@ type RuleRepository interface {
 	// never edited here. Returns ErrRuleNotFound if no such rule exists under
 	// projectID.
 	Update(ctx context.Context, projectID, ruleID int64, matcher, template string) (Rule, error)
-	// Move swaps a rule's position with its adjacent sibling (the next
-	// position for MoveDown, the previous for MoveUp) in one transaction. A
-	// rule already at the corresponding end of the list is a no-op: it
-	// returns the rule unchanged, not an error. Returns ErrRuleNotFound if no
-	// such rule exists under projectID.
-	Move(ctx context.Context, projectID, ruleID int64, direction MoveDirection) (Rule, error)
+	// Edit stores what edit makes of the rule's matcher and template while
+	// holding the rule's row. An error from edit stores nothing and is
+	// returned as is.
+	Edit(ctx context.Context, projectID, ruleID int64, edit func(Rule) (Rule, error)) (before, after Rule, err error)
+	// Move swaps a rule's position with its nearest sibling (the next one
+	// for MoveDown, the previous for MoveUp, across any gap) in one
+	// transaction and returns the rule before and after. A rule already at
+	// the corresponding end of the list is a no-op: both are the same, not an
+	// error. Returns ErrRuleNotFound if no such rule exists under projectID.
+	Move(ctx context.Context, projectID, ruleID int64, direction MoveDirection) (before, after Rule, err error)
 	// Delete removes a rule. Returns ErrRuleNotFound if no such rule exists
 	// under projectID.
 	Delete(ctx context.Context, projectID, ruleID int64) error

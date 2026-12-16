@@ -14,6 +14,7 @@ import (
 )
 
 type stubSpikeProtectionService struct {
+	SpikeProtectionService
 	status     spike.Status
 	lastUpdate *spike.Override
 }

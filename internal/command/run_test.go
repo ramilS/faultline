@@ -127,7 +127,10 @@ func TestRunWiresArtifactServiceIntoHTTPApplication(t *testing.T) {
 // route-reachability proof for Hazard 1: if run() ever stopped setting
 // app.Dependencies.GroupingRuleService, the routes app.go guards on it would
 // 404 instead of reaching this stub, and listed would stay false.
-type groupingRuleRepositoryStub struct{ listed bool }
+type groupingRuleRepositoryStub struct {
+	grouping.RuleRepository
+	listed bool
+}
 
 func (r *groupingRuleRepositoryStub) ListByProjectID(context.Context, int64) ([]grouping.Rule, error) {
 	return nil, nil
@@ -142,8 +145,8 @@ func (*groupingRuleRepositoryStub) Create(context.Context, int64, string, string
 func (*groupingRuleRepositoryStub) Update(context.Context, int64, int64, string, string) (grouping.Rule, error) {
 	return grouping.Rule{}, errors.New("unexpected update")
 }
-func (*groupingRuleRepositoryStub) Move(context.Context, int64, int64, grouping.MoveDirection) (grouping.Rule, error) {
-	return grouping.Rule{}, errors.New("unexpected move")
+func (*groupingRuleRepositoryStub) Move(context.Context, int64, int64, grouping.MoveDirection) (before, after grouping.Rule, err error) {
+	return grouping.Rule{}, grouping.Rule{}, errors.New("unexpected move")
 }
 func (*groupingRuleRepositoryStub) Delete(context.Context, int64, int64) error {
 	return errors.New("unexpected delete")
@@ -352,7 +355,7 @@ func (accessRepositoryStub) ProjectIDsForUser(context.Context, int64) ([]int64, 
 	return nil, nil
 }
 
-type projectsForArtifactRoute struct{}
+type projectsForArtifactRoute struct{ project.ProjectRepository }
 
 func (projectsForArtifactRoute) Create(context.Context, project.CreateProject) (project.Project, error) {
 	return project.Project{}, errors.New("unexpected create")

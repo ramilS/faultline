@@ -16,6 +16,7 @@ import (
 )
 
 type stubInboundFilterService struct {
+	InboundFilterService
 	overview    inboundfilter.Overview
 	err         error
 	updateCalls int

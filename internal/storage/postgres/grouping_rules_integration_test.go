@@ -98,7 +98,7 @@ func TestGroupingRuleRepository(t *testing.T) {
 		}
 
 		// first (pos1) is at the start: MoveUp must no-op.
-		noopUp, err := repository.Move(ctx, owner.ID, first.ID, grouping.MoveUp)
+		_, noopUp, err := repository.Move(ctx, owner.ID, first.ID, grouping.MoveUp)
 		if err != nil || noopUp.Position != 1 || noopUp.ID != first.ID {
 			t.Fatalf("move up at start must no-op, got %+v, %v", noopUp, err)
 		}
@@ -107,7 +107,7 @@ func TestGroupingRuleRepository(t *testing.T) {
 			t.Fatalf("order after no-op move up = %+v, %v", listedAfterNoop, err)
 		}
 
-		movedDown, err := repository.Move(ctx, owner.ID, first.ID, grouping.MoveDown)
+		_, movedDown, err := repository.Move(ctx, owner.ID, first.ID, grouping.MoveDown)
 		if err != nil || movedDown.Position != 2 {
 			t.Fatalf("move down = %+v, %v", movedDown, err)
 		}
@@ -122,12 +122,12 @@ func TestGroupingRuleRepository(t *testing.T) {
 		}
 
 		// third (now pos3) is at the end: MoveDown must no-op.
-		noopDown, err := repository.Move(ctx, owner.ID, third.ID, grouping.MoveDown)
+		_, noopDown, err := repository.Move(ctx, owner.ID, third.ID, grouping.MoveDown)
 		if err != nil || noopDown.Position != 3 || noopDown.ID != third.ID {
 			t.Fatalf("move down at end must no-op, got %+v, %v", noopDown, err)
 		}
 
-		if _, err := repository.Move(ctx, owner.ID, 9_999_999, grouping.MoveUp); !errors.Is(err, grouping.ErrRuleNotFound) {
+		if _, _, err := repository.Move(ctx, owner.ID, 9_999_999, grouping.MoveUp); !errors.Is(err, grouping.ErrRuleNotFound) {
 			t.Fatalf("move missing rule error = %v, want ErrRuleNotFound", err)
 		}
 
@@ -135,7 +135,7 @@ func TestGroupingRuleRepository(t *testing.T) {
 		// wrong project must report ErrRuleNotFound, matching the authorization
 		// boundary Update and Delete already enforce, and must not move the
 		// rule under its real project.
-		if _, err := repository.Move(ctx, foreign.ID, second.ID, grouping.MoveUp); !errors.Is(err, grouping.ErrRuleNotFound) {
+		if _, _, err := repository.Move(ctx, foreign.ID, second.ID, grouping.MoveUp); !errors.Is(err, grouping.ErrRuleNotFound) {
 			t.Fatalf("move under wrong project error = %v, want ErrRuleNotFound", err)
 		}
 		listedAfterForeignAttempt, err := repository.ListByProjectID(ctx, owner.ID)
@@ -160,13 +160,13 @@ func TestGroupingRuleRepository(t *testing.T) {
 			}
 		}
 
-		moved, err := repository.Move(ctx, owner.ID, rules[0].ID, grouping.MoveDown)
-		if err != nil || moved.Position != 4 {
-			t.Fatalf("move down = %+v, %v; want position 4", moved, err)
+		before, after, err := repository.Move(ctx, owner.ID, rules[0].ID, grouping.MoveDown)
+		if err != nil || before.Position != 1 || after.Position != 4 {
+			t.Fatalf("move down = %+v, %+v, %v; want position 1 then 4", before, after, err)
 		}
-		moved, err = repository.Move(ctx, owner.ID, rules[0].ID, grouping.MoveUp)
-		if err != nil || moved.Position != 1 {
-			t.Fatalf("move up = %+v, %v; want position 1", moved, err)
+		before, after, err = repository.Move(ctx, owner.ID, rules[0].ID, grouping.MoveUp)
+		if err != nil || before.Position != 4 || after.Position != 1 {
+			t.Fatalf("move up = %+v, %+v, %v; want position 4 then 1", before, after, err)
 		}
 	})
 
@@ -251,7 +251,7 @@ func TestGroupingRuleRepository(t *testing.T) {
 		}
 		moveDone := make(chan moveOutcome, 1)
 		go func() {
-			rule, moveErr := repository.Move(ctx, owner.ID, first.ID, grouping.MoveDown)
+			_, rule, moveErr := repository.Move(ctx, owner.ID, first.ID, grouping.MoveDown)
 			moveDone <- moveOutcome{rule: rule, err: moveErr}
 		}()
 		// Generous margin for Move's own (unblocked) reads to complete and

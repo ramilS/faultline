@@ -15,6 +15,7 @@ import (
 )
 
 type stubGroupingRuleService struct {
+	GroupingRuleService
 	rules      []grouping.Rule
 	rule       grouping.Rule
 	err        error
@@ -49,10 +50,10 @@ func (s *stubGroupingRuleService) UpdateRule(_ context.Context, projectID, ruleI
 	return s.rule, s.err
 }
 
-func (s *stubGroupingRuleService) MoveRule(_ context.Context, _, _ int64, direction grouping.MoveDirection) (grouping.Rule, error) {
+func (s *stubGroupingRuleService) MoveRule(_ context.Context, _, _ int64, direction grouping.MoveDirection) (before, after grouping.Rule, err error) {
 	s.moveCalls++
 	s.lastMove = direction
-	return s.rule, s.err
+	return grouping.Rule{}, s.rule, s.err
 }
 
 func (s *stubGroupingRuleService) DeleteRule(_ context.Context, projectID, ruleID int64) error {

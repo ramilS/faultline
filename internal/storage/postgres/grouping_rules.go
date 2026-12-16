@@ -176,6 +176,29 @@ func (repository *groupingRuleRepository) Update(ctx context.Context, projectID,
 	return updated, nil
 }
 
+func (repository *groupingRuleRepository) Edit(ctx context.Context, projectID, ruleID int64, edit func(grouping.Rule) (grouping.Rule, error)) (before, after grouping.Rule, err error) {
+	err = pgx.BeginFunc(ctx, repository.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			SELECT id, project_id, position, matcher, template
+			FROM grouping_rules WHERE project_id = $1 AND id = $2 FOR NO KEY UPDATE
+		`, projectID, ruleID).Scan(&before.ID, &before.ProjectID, &before.Position, &before.Matcher, &before.Template)
+		if err != nil {
+			return translateGroupingRuleError("lock grouping rule", err)
+		}
+		if after, err = edit(before); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE grouping_rules SET matcher = $2, template = $3 WHERE id = $1`, before.ID, after.Matcher, after.Template); err != nil {
+			return translateGroupingRuleError("edit grouping rule", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return grouping.Rule{}, grouping.Rule{}, err
+	}
+	return before, after, nil
+}
+
 // Move swaps ruleID's position with the nearest rule in that direction, which can
 // be several positions away because Delete leaves gaps, inside one
 // transaction. The swap stages through moveSentinelPosition (never
@@ -205,15 +228,15 @@ func (repository *groupingRuleRepository) Update(ctx context.Context, projectID,
 //
 // A missing adjacent sibling (current is already at the corresponding end) is
 // a no-op that returns the rule unchanged, not an error.
-func (repository *groupingRuleRepository) Move(ctx context.Context, projectID, ruleID int64, direction grouping.MoveDirection) (grouping.Rule, error) {
+func (repository *groupingRuleRepository) Move(ctx context.Context, projectID, ruleID int64, direction grouping.MoveDirection) (before, after grouping.Rule, err error) {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
-		return grouping.Rule{}, fmt.Errorf("begin move grouping rule: %w", err)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("begin move grouping rule: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
 	if err := lockProjectForRuleMutation(ctx, tx, projectID); err != nil {
-		return grouping.Rule{}, fmt.Errorf("lock project for move grouping rule: %w", err)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("lock project for move grouping rule: %w", err)
 	}
 
 	var current grouping.Rule
@@ -222,7 +245,7 @@ func (repository *groupingRuleRepository) Move(ctx context.Context, projectID, r
 		WHERE project_id = $1 AND id = $2
 	`, projectID, ruleID).Scan(&current.ID, &current.ProjectID, &current.Position, &current.Matcher, &current.Template)
 	if err != nil {
-		return grouping.Rule{}, translateGroupingRuleError("move grouping rule", err)
+		return grouping.Rule{}, grouping.Rule{}, translateGroupingRuleError("move grouping rule", err)
 	}
 
 	nearest := `SELECT id, position FROM grouping_rules WHERE project_id = $1 AND position < $2 ORDER BY position DESC LIMIT 1`
@@ -235,41 +258,42 @@ func (repository *groupingRuleRepository) Move(ctx context.Context, projectID, r
 	err = tx.QueryRow(ctx, nearest, projectID, current.Position).Scan(&adjacentID, &adjacentPosition)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err := tx.Commit(ctx); err != nil {
-			return grouping.Rule{}, fmt.Errorf("commit no-op move grouping rule: %w", err)
+			return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("commit no-op move grouping rule: %w", err)
 		}
-		return current, nil
+		return current, current, nil
 	}
 	if err != nil {
-		return grouping.Rule{}, translateGroupingRuleError("move grouping rule: find adjacent", err)
+		return grouping.Rule{}, grouping.Rule{}, translateGroupingRuleError("move grouping rule: find adjacent", err)
 	}
 
 	sentinelTag, err := tx.Exec(ctx, `UPDATE grouping_rules SET position = $2 WHERE id = $1`, current.ID, moveSentinelPosition)
 	if err != nil {
-		return grouping.Rule{}, fmt.Errorf("stage move grouping rule: %w", err)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("stage move grouping rule: %w", err)
 	}
 	if sentinelTag.RowsAffected() == 0 {
-		return grouping.Rule{}, fmt.Errorf("stage move grouping rule: %w", grouping.ErrRuleNotFound)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("stage move grouping rule: %w", grouping.ErrRuleNotFound)
 	}
 	adjacentTag, err := tx.Exec(ctx, `UPDATE grouping_rules SET position = $2 WHERE id = $1`, adjacentID, current.Position)
 	if err != nil {
-		return grouping.Rule{}, fmt.Errorf("swap adjacent grouping rule: %w", err)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("swap adjacent grouping rule: %w", err)
 	}
 	if adjacentTag.RowsAffected() == 0 {
-		return grouping.Rule{}, fmt.Errorf("swap adjacent grouping rule: %w", grouping.ErrRuleNotFound)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("swap adjacent grouping rule: %w", grouping.ErrRuleNotFound)
 	}
 	currentTag, err := tx.Exec(ctx, `UPDATE grouping_rules SET position = $2 WHERE id = $1`, current.ID, adjacentPosition)
 	if err != nil {
-		return grouping.Rule{}, fmt.Errorf("swap current grouping rule: %w", err)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("swap current grouping rule: %w", err)
 	}
 	if currentTag.RowsAffected() == 0 {
-		return grouping.Rule{}, fmt.Errorf("swap current grouping rule: %w", grouping.ErrRuleNotFound)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("swap current grouping rule: %w", grouping.ErrRuleNotFound)
 	}
-	current.Position = adjacentPosition
+	moved := current
+	moved.Position = adjacentPosition
 
 	if err := tx.Commit(ctx); err != nil {
-		return grouping.Rule{}, fmt.Errorf("commit move grouping rule: %w", err)
+		return grouping.Rule{}, grouping.Rule{}, fmt.Errorf("commit move grouping rule: %w", err)
 	}
-	return current, nil
+	return current, moved, nil
 }
 
 // Delete removes a rule inside a transaction gated by

@@ -14,6 +14,7 @@ import (
 type GlobalDataScrubbingService interface {
 	GetGlobal(ctx context.Context) ([]scrub.Rule, error)
 	UpdateGlobal(ctx context.Context, rules []scrub.Rule) ([]scrub.Rule, error)
+	AddGlobal(ctx context.Context, rules []scrub.Rule) (before, after []scrub.Rule, err error)
 	PreviewGlobal(draft []scrub.Rule, sample string) (scrub.Preview, error)
 }
 

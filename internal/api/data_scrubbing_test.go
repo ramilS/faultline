@@ -17,6 +17,7 @@ import (
 )
 
 type stubDataScrubbingService struct {
+	DataScrubbingService
 	config      scrub.Config
 	hasEvents   bool
 	err         error

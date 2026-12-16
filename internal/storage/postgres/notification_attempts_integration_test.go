@@ -79,7 +79,7 @@ func TestAFailingWebhookIsLoggedWithItsReplyAndNoSecret(t *testing.T) {
 	}
 	got := attempts[0]
 	if got.StatusCode != http.StatusServiceUnavailable || got.Outcome != notify.AttemptRetried || got.Error != "webhook: HTTP 503" ||
-		got.Trigger != notify.TriggerNew || got.Number != 1 || got.IssueID == 0 {
+		got.Trigger != notify.TriggerNew || got.Number != 1 || got.IssueID == 0 || got.ProjectSlug == "" {
 		t.Fatalf("logged %+v", got)
 	}
 	if got.ResponseBody != "overloaded; you sent [redacted]" || strings.Contains(got.ResponseBody, "header-secret") {

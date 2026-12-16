@@ -36,13 +36,22 @@ func listedProjectSlugs(t *testing.T, session *mcp.ClientSession) []string {
 	return slugs
 }
 
-func assertOnlyListsProjects(t *testing.T, session *mcp.ClientSession) {
+func assertTools(t *testing.T, session *mcp.ClientSession, want ...string) {
 	t.Helper()
-	tools, err := session.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 1 || tools.Tools[0].Name != "list_projects" {
-		t.Fatalf("admin tools = %+v, %v; want only list_projects", tools, err)
+	listed, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("list tools: %v", err)
+	}
+	names := make([]string, 0, len(listed.Tools))
+	for _, tool := range listed.Tools {
+		names = append(names, tool.Name)
+	}
+	if !slices.Equal(names, want) {
+		t.Fatalf("admin tools = %v, want %v", names, want)
 	}
 }
+
+var fixtureAdminTools = []string{"create_project", "list_projects", "manage_dsn_key", "manage_grouping_rule", "update_project"}
 
 func TestMCPAdminTokenListsProjectsAndReadsNoIssues(t *testing.T) {
 	server, fixture := startServerForMemberOfWebOnly(t)
@@ -50,7 +59,7 @@ func TestMCPAdminTokenListsProjectsAndReadsNoIssues(t *testing.T) {
 	token := createScopedAPIToken(t, server, owner.cookie, adminTokenBody, "admin")
 	session := connectMCP(t, server, token.raw)
 
-	assertOnlyListsProjects(t, session)
+	assertTools(t, session, fixtureAdminTools...)
 	if slugs := listedProjectSlugs(t, session); !slices.Equal(slugs, []string{"secret", "web"}) {
 		t.Fatalf("an owner's admin projects = %v, want every project", slugs)
 	}
@@ -84,7 +93,10 @@ func TestMCPAdminTokenListsProjectsAndReadsNoIssues(t *testing.T) {
 	if encoded, _ := json.Marshal(projects); string(encoded) != onlyWebProject {
 		t.Fatalf("a demoted owner's projects = %s, want %s", encoded, onlyWebProject)
 	}
-	assertOnlyListsProjects(t, session)
+	assertTools(t, session, "list_projects")
+	if _, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "update_project", Arguments: map[string]any{"project": "web", "name": "Taken"}}); err == nil || !strings.Contains(err.Error(), "unknown tool") {
+		t.Fatalf("a demoted owner's update_project = %v, want unknown tool", err)
+	}
 }
 
 func TestMCPMemberCannotCreateAnAdminToken(t *testing.T) {
@@ -154,7 +166,7 @@ func TestOAuthAdminGrantNeedsAnOwner(t *testing.T) {
 	}
 
 	session := connectMCP(t, server, refreshed.AccessToken)
-	assertOnlyListsProjects(t, session)
+	assertTools(t, session, fixtureAdminTools...)
 	if slugs := listedProjectSlugs(t, session); !slices.Equal(slugs, []string{"secret", "web"}) {
 		t.Fatalf("admin projects = %v, want every project", slugs)
 	}

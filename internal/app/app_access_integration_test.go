@@ -26,6 +26,7 @@ import (
 	"github.com/ramilS/faultline/internal/digestlink"
 	"github.com/ramilS/faultline/internal/group"
 	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/oauth"
@@ -33,6 +34,7 @@ import (
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/savedfilter"
 	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/faultline/internal/spike"
 	"github.com/ramilS/faultline/internal/storage"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
 	"github.com/ramilS/faultline/internal/testdatabase"
@@ -240,9 +242,12 @@ func startServerForMemberOfWebOnly(t *testing.T) (*httptest.Server, *memberFixtu
 	return startMemberServer(t, memberServerOptions{})
 }
 
+const settingsPublicURL = "https://faultline.example"
+
 type memberServerOptions struct {
 	oauth              bool
 	notifyAllowPrivate bool
+	settingsServices   bool
 }
 
 func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Server, *memberFixture) {
@@ -280,7 +285,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 			notify.NewSender(notify.SenderOptions{Network: netguard.Policy{AllowPrivate: true}}), notify.ServiceOptions{Network: netguard.Policy{AllowPrivate: true}})
 	}
 	audit := &auditRecorder{}
-	handler := New(Dependencies{
+	dependencies := Dependencies{
 		OAuthService:         oauthService,
 		NotificationService:  notificationService,
 		Database:             pool,
@@ -302,7 +307,15 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		ScopeResolver:        access.NewResolver(storagepostgres.NewAccessRepository(pool)),
 		ReportError:          func(err error) { t.Errorf("server reported: %v", err) },
 		Audit:                audit.record,
-	})
+	}
+	if options.settingsServices {
+		dependencies.PublicURL = settingsPublicURL
+		dependencies.InboundFilterService = inboundfilter.NewService(storagepostgres.NewInboundFilterStore(pool))
+		dependencies.SpikeProtectionService = spike.NewService(storagepostgres.NewSpikeStore(pool), spike.Settings{Enabled: true, Multiplier: 10, FloorPerHour: 1000}, time.Now)
+		dependencies.GlobalDataScrubbingService = scrub.NewService(storagepostgres.NewProjectSettingsStore(pool))
+		dependencies.NotificationService = notify.NewService(storagepostgres.NewNotificationChannelRepository(pool), notify.NewSender(notify.SenderOptions{}), notify.ServiceOptions{})
+	}
+	handler := New(dependencies)
 	// The server is the fixture's own resource, so it closes it: a t.Fatalf
 	// in signIn below happens before any caller could defer a Close of its own.
 	server := &httptest.Server{Listener: listener, Config: &http.Server{Handler: handler}}

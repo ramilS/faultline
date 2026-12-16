@@ -46,6 +46,10 @@ type ChannelRepository interface {
 	// Update replaces every field but Kind; a nil Secret keeps the stored
 	// one.
 	Update(ctx context.Context, projectID, channelID int64, input ChannelInput) (Channel, error)
+	// Edit stores what edit makes of the channel while holding its row; a nil
+	// input leaves it untouched. An error from edit stores nothing and is
+	// returned as is.
+	Edit(ctx context.Context, projectID, channelID int64, edit func(Channel, Destination) (*ChannelInput, error)) (before, after Channel, err error)
 	Delete(ctx context.Context, projectID, channelID int64) error
 	AttemptLog
 	// Attempts returns the channel's logged attempts, newest first, or
@@ -55,6 +59,9 @@ type ChannelRepository interface {
 	// project, or project.ErrNotFound.
 	ProjectMuteRules(ctx context.Context, projectID int64) ([]MuteRule, error)
 	SetProjectMuteRules(ctx context.Context, projectID int64, rules []MuteRule) error
+	// EditProjectMuteRules stores what edit makes of the rules, one edit of a
+	// project at a time. An error from edit stores nothing and is returned as is.
+	EditProjectMuteRules(ctx context.Context, projectID int64, edit func([]MuteRule) ([]MuteRule, error)) (before, after []MuteRule, err error)
 }
 
 // ProjectRef names the project a test message is sent for.

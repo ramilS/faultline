@@ -25,6 +25,7 @@ type ProjectService interface {
 	UpdateSourceLinks(context.Context, string, project.SourceLinks) (project.Project, error)
 	UpdateAllowedDomains(context.Context, string, []string) (project.Project, error)
 	UpdateEventRateLimit(context.Context, string, *int) (project.Project, error)
+	EditProject(context.Context, string, project.ProjectEdit) (before, after project.Project, err error)
 	ListKeys(context.Context, access.Scope, string) ([]project.Key, error)
 	CreateKey(context.Context, int64, project.CreateKey) (project.Key, string, error)
 	RevokeKey(context.Context, access.Scope, string, int64) error

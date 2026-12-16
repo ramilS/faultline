@@ -57,7 +57,9 @@ func (b bearer) RoundTrip(request *http.Request) (*http.Response, error) {
 func connectMCPHandler(t *testing.T, dependencies api.MCPDependencies, token string) (session *mcp.ClientSession, audited func() []string) {
 	t.Helper()
 	dependencies.Scopes = allowAllScopes{}
-	dependencies.Projects = oneProject{}
+	if dependencies.Projects == nil {
+		dependencies.Projects = oneProject{}
+	}
 	lines := make(chan string, 16)
 	server := httptest.NewServer(api.NewMCPHandler(dependencies, api.Options{
 		ReportError: func(err error) { t.Errorf("handler reported: %v", err) },
@@ -114,8 +116,8 @@ func TestAdminConnectionServesNoIssueToolsAndAuditsEachCall(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			session, audited := connectMCPHandler(t, testCase.dependencies, testCase.token)
 
-			if names := mcpToolNames(t, session); !slices.Equal(names, []string{"list_projects"}) {
-				t.Fatalf("admin tools = %v, want only list_projects", names)
+			if names := mcpToolNames(t, session); !slices.Equal(names, []string{"create_project", "list_projects", "manage_dsn_key", "update_project"}) {
+				t.Fatalf("admin tools = %v, want the tools whose services are wired", names)
 			}
 			if instructions := session.InitializeResult().Instructions; !strings.HasPrefix(instructions, "This is an admin connection") {
 				t.Fatalf("admin instructions = %q", instructions)

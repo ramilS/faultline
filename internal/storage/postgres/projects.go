@@ -182,6 +182,35 @@ func (repository *projectRepository) UpdateEventRateLimit(ctx context.Context, s
 	return updated, nil
 }
 
+func (repository *projectRepository) Edit(ctx context.Context, slug string, edit func(project.Project) (project.Project, error)) (before, after project.Project, err error) {
+	err = pgx.BeginFunc(ctx, repository.pool, func(tx pgx.Tx) error {
+		before, err = scanProject(tx.QueryRow(ctx, `SELECT `+projectColumns+` FROM projects WHERE slug = $1 FOR NO KEY UPDATE`, slug))
+		if err != nil {
+			return translateProjectError("lock project", err)
+		}
+		edited, err := edit(before)
+		if err != nil {
+			return err
+		}
+		after, err = scanProject(tx.QueryRow(ctx, `
+			UPDATE projects
+			SET name = $2, platform = $3, allowed_domains = $4, event_rate_limit_per_minute = $5,
+				source_link_template = $6, source_stack_root = $7, source_root = $8
+			WHERE id = $1
+			RETURNING `+projectColumns,
+			before.ID, edited.Name, edited.Platform, edited.AllowedDomains, edited.EventRateLimitPerMinute,
+			edited.SourceLinks.Template, edited.SourceLinks.StackRoot, edited.SourceLinks.SourceRoot))
+		if err != nil {
+			return translateProjectError("edit project", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return project.Project{}, project.Project{}, err
+	}
+	return before, after, nil
+}
+
 func (repository *keyRepository) Create(ctx context.Context, input project.CreateKey) (project.Key, error) {
 	var created project.Key
 	err := repository.pool.QueryRow(ctx, `

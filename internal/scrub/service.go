@@ -13,6 +13,10 @@ var ErrNoEvents = errors.New("project has no stored events")
 type Repository interface {
 	Get(ctx context.Context, projectID int64) (Config, error)
 	Update(ctx context.Context, projectID int64, config Config) error
+	// Edit and EditGlobalRules store what edit makes of the stored value while
+	// holding its row. An error from edit stores nothing and is returned as is.
+	Edit(ctx context.Context, projectID int64, edit func(Config) (Config, error)) (before, after Config, err error)
+	EditGlobalRules(ctx context.Context, edit func([]Rule) ([]Rule, error)) (before, after []Rule, err error)
 	GlobalRules(ctx context.Context) ([]Rule, error)
 	UpdateGlobalRules(ctx context.Context, rules []Rule) error
 	StoresUserIP(ctx context.Context, projectID int64) (bool, error)

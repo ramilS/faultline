@@ -21,11 +21,13 @@ type NotificationService interface {
 	List(ctx context.Context, projectID int64) ([]notify.Channel, error)
 	Create(ctx context.Context, projectID int64, input notify.ChannelInput) (notify.Channel, error)
 	Update(ctx context.Context, projectID, channelID int64, input notify.ChannelInput) (notify.Channel, error)
+	EditChannel(ctx context.Context, projectID, channelID int64, edit notify.ChannelEdit) (before, after notify.Channel, err error)
 	Delete(ctx context.Context, projectID, channelID int64) error
 	SendTest(ctx context.Context, projectID, channelID int64, project notify.ProjectRef) error
 	Attempts(ctx context.Context, projectID, channelID int64) ([]notify.Attempt, error)
 	ProjectMuteRules(ctx context.Context, projectID int64) ([]notify.MuteRule, error)
 	SetProjectMuteRules(ctx context.Context, projectID int64, rules []notify.MuteRule) ([]notify.MuteRule, error)
+	EditProjectMuteRules(ctx context.Context, projectID int64, add, remove []notify.MuteRule) (before, after []notify.MuteRule, err error)
 }
 
 // NotificationHandler serves a project's notification channels, or the
@@ -60,14 +62,20 @@ type channelScope struct {
 
 func (h *NotificationHandler) resolveScope(w http.ResponseWriter, r *http.Request) (channelScope, bool) {
 	if h.instance {
-		return channelScope{projectID: notify.InstanceScope, project: notify.ProjectRef{Name: productName}}, true
+		return instanceChannelScope, true
 	}
 	resolved, ok := h.resolveProject(w, r)
 	if !ok {
 		return channelScope{}, false
 	}
-	return channelScope{projectID: resolved.ID, project: notify.ProjectRef{Slug: resolved.Slug, Name: resolved.Name, IconEmoji: resolved.IconEmoji}}, true
+	return projectChannelScope(resolved), true
 }
+
+func projectChannelScope(current project.Project) channelScope {
+	return channelScope{projectID: current.ID, project: notify.ProjectRef{Slug: current.Slug, Name: current.Name, IconEmoji: current.IconEmoji}}
+}
+
+var instanceChannelScope = channelScope{projectID: notify.InstanceScope, project: notify.ProjectRef{Name: productName}}
 
 type notificationChannelResponse struct {
 	ID               int64                       `json:"id"`
@@ -350,7 +358,7 @@ func (h *NotificationHandler) SendTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.service.SendTest(r.Context(), scope.projectID, channelID, scope.project)
-	if failure, ok := errors.AsType[*notify.SendError](err); ok {
+	if failure, ok := refusedTest(err, h.reportError); ok {
 		writeError(w, http.StatusBadGateway, failure.Message)
 		return
 	}
@@ -358,6 +366,17 @@ func (h *NotificationHandler) SendTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func refusedTest(err error, reportError func(error)) (*notify.SendError, bool) {
+	failure, ok := errors.AsType[*notify.SendError](err)
+	if !ok {
+		return nil, false
+	}
+	if unlogged, ok := errors.AsType[*notify.AttemptLogError](err); ok {
+		reportError(unlogged)
+	}
+	return failure, true
 }
 
 func (h *NotificationHandler) ProjectMuteRules(w http.ResponseWriter, r *http.Request) {

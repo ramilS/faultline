@@ -17,6 +17,7 @@ const dataScrubbingBodyLimit = 64 << 10
 type DataScrubbingService interface {
 	Get(ctx context.Context, projectID int64) (scrub.Config, error)
 	Update(ctx context.Context, projectID int64, config scrub.Config) (scrub.Config, error)
+	Add(ctx context.Context, projectID int64, additions scrub.Additions) (before, after scrub.Config, err error)
 	HasEvents(ctx context.Context, projectID int64) (bool, error)
 	PreviewProject(ctx context.Context, projectID int64, input scrub.ProjectPreviewInput) (scrub.Preview, error)
 }

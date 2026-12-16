@@ -29,13 +29,22 @@ const (
 	PlatformOther               = "other"
 
 	maxProjectNameLength = 120
+	maxProjectSlugLength = 64
 	maxRateLimitRPS      = 10_000
 	maxRateLimitBurst    = 100_000
 )
 
+var platforms = []string{
+	PlatformJavaScript, PlatformJVMSpring, PlatformJVMKtor, PlatformKotlinMultiplatform, PlatformScala,
+	PlatformNestJS, PlatformPython, PlatformPythonDjango, PlatformPythonFastAPI, PlatformPythonFlask, PlatformGo,
+	PlatformRuby, PlatformRubyRails, PlatformPHP, PlatformPHPLaravel, PlatformPHPSymfony, PlatformRust,
+	PlatformAndroid, PlatformIOS, PlatformOther,
+}
+
 var (
-	ErrNotFound = errors.New("not found")
-	ErrConflict = errors.New("conflict")
+	ErrNotFound       = errors.New("not found")
+	ErrConflict       = errors.New("conflict")
+	ErrInvalidProject = errors.New("invalid project")
 )
 
 // Project is a configured application that can receive ingest events.
