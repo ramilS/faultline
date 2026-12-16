@@ -3,6 +3,8 @@ package notify
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -111,5 +113,55 @@ func TestSendTestLogsItsOutcome(t *testing.T) {
 				t.Fatalf("logged %+v", got)
 			}
 		})
+	}
+}
+
+func TestARefusalThatEchoesTheRequestKeepsTheCredentialsOut(t *testing.T) {
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("denied " + r.URL.Path))
+	}))
+	t.Cleanup(receiver.Close)
+	sender := NewSender(SenderOptions{Client: receiver.Client()})
+
+	_, err := sender.Send(t.Context(), Destination{Kind: KindSlack, Target: receiver.URL + "/services/T0/s3cret"}, Notification{Trigger: TriggerTest}, 0)
+
+	if err == nil || strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), "slack: HTTP 403: denied [redacted]") {
+		t.Fatalf("error = %v, want the path redacted", err)
+	}
+}
+
+func TestAReplyThatQuotesOnePartOfAChatURLIsBlanked(t *testing.T) {
+	destination := Destination{Kind: KindGoogleChat, Target: "https://chat.example/v1/spaces/AAQA7xyz9/messages/team%2Fs3cretpath?key=AIzaSyKey1234&token=tok-3n-abcdef&sig=onlyLettersInThisOne%3D"}
+	for _, part := range []string{"AAQA7xyz9", "team/s3cretpath", "team%2Fs3cretpath", "/v1/spaces/AAQA7xyz9/messages/team%2Fs3cretpath", "AIzaSyKey1234", "tok-3n-abcdef", "onlyLettersInThisOne%3D", "onlyLettersInThisOne="} {
+		if got := redactReply([]byte("unknown "+part+"!"), destination); got != "unknown [redacted]!" {
+			t.Errorf("reply quoting %s = %q", part, got)
+		}
+	}
+	if got := redactReply([]byte("no messages in spaces"), destination); got != "no messages in spaces" {
+		t.Errorf("a word of the path was blanked: %q", got)
+	}
+	webhook := Destination{Kind: KindWebhook, Target: "https://hooks.example/orders2026"}
+	if got := redactReply([]byte("orders2026 failed"), webhook); got != "orders2026 failed" {
+		t.Errorf("a webhook's path was blanked: %q", got)
+	}
+}
+
+func TestALongerTokenIsBlankedWholeWhenAnotherIsItsStart(t *testing.T) {
+	destination := Destination{Kind: KindSlack, Target: "https://hooks.example/abcd1234/abcd1234efgh"}
+
+	if got := redactReply([]byte("bad abcd1234efgh"), destination); got != "bad [redacted]" {
+		t.Fatalf("reply = %q, want the whole token blanked", got)
+	}
+}
+
+func TestAttemptsBlankTheSecretsOfErrorsLoggedEarlier(t *testing.T) {
+	repository := newMemoryChannels(Channel{ID: 3, Kind: KindSlack, Target: "https://hooks.slack.com/services/T000/B000/s3cretXYZ9"})
+	repository.attempts = []Attempt{{ChannelID: 3, Error: "slack: HTTP 403: denied /services/T000/B000/s3cretXYZ9"}}
+
+	attempts, err := NewService(repository, nil, ServiceOptions{}).Attempts(t.Context(), 1, 3)
+
+	if err != nil || len(attempts) != 1 || attempts[0].Error != "slack: HTTP 403: denied [redacted]" {
+		t.Fatalf("Attempts = %+v, %v; want the path blanked", attempts, err)
 	}
 }

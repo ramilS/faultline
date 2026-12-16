@@ -163,13 +163,22 @@ func (s *Service) Delete(ctx context.Context, projectID, channelID int64) error 
 	return nil
 }
 
-// Attempts is the channel's delivery log, newest first.
+// Attempts is the channel's delivery log, newest first. An error logged by an
+// older version can hold a secret of the channel, so it is blanked here.
 func (s *Service) Attempts(ctx context.Context, projectID, channelID int64) ([]Attempt, error) {
 	attempts, err := s.repository.Attempts(ctx, projectID, channelID)
 	if err != nil {
 		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
 	}
-	return attempts, nil
+	_, destination, err := s.repository.Get(ctx, projectID, channelID)
+	if err != nil {
+		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
+	}
+	redactedAttempts := slices.Clone(attempts)
+	for index := range redactedAttempts {
+		redactedAttempts[index].Error = blankSecrets(redactedAttempts[index].Error, destination)
+	}
+	return redactedAttempts, nil
 }
 
 // SendTest sends a sample message to the channel right away, bypassing the
@@ -196,7 +205,7 @@ func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, proj
 	}
 	attempt := newAttempt(channelID, destination, notification, reply, sendErr, outcome, 1, s.now())
 	if err := s.repository.RecordAttempt(ctx, attempt); err != nil {
-		return errors.Join(sendErr, fmt.Errorf("log test notification: %w", err))
+		return errors.Join(sendErr, &AttemptLogError{err: err})
 	}
 	return sendErr
 }
