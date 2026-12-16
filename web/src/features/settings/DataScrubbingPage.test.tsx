@@ -72,6 +72,17 @@ describe("DataScrubbingPage", () => {
     expect(getDataScrubbing).toHaveBeenCalledWith("acme");
   });
 
+  it("saves a rule that runs after the built-ins as one", async () => {
+    const later = { name: "Order", pattern: "ord", replacement: "", after_built_ins: true };
+    getDataScrubbing.mockResolvedValue({ ...current, rules: [later] });
+    updateDataScrubbing.mockImplementation(async (_slug, input) => input);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(updateDataScrubbing).toHaveBeenCalledWith("acme", expect.objectContaining({ rules: [later] })));
+  });
+
   it("names the tab after the project, not its slug", async () => {
     getDataScrubbing.mockResolvedValue(current);
     renderPage();

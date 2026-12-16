@@ -404,6 +404,7 @@ export interface ScrubRule {
   description?: string;
   pattern: string;
   replacement: string;
+  after_built_ins?: boolean;
 }
 
 export interface DataScrubbing {

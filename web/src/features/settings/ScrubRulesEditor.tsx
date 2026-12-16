@@ -29,7 +29,7 @@ export function ScrubRulesEditor({ rules, editable, disabled, onChange, runPrevi
   const locked = !editable || disabled;
   const atLimit = rules.length >= MAX_SCRUB_RULES;
 
-  const update = (index: number, field: keyof ScrubRule, value: string) =>
+  const update = (index: number, field: "name" | "pattern" | "replacement", value: string) =>
     onChange(rules.map((rule, position) => (position === index ? { ...rule, [field]: value } : rule)));
 
   return (
@@ -89,6 +89,9 @@ export function ScrubRulesEditor({ rules, editable, disabled, onChange, runPrevi
             </div>
             {rule.description !== undefined && rule.description !== "" && (
               <p className="text-muted-foreground text-sm">{rule.description}</p>
+            )}
+            {rule.after_built_ins === true && (
+              <p className="text-muted-foreground text-sm">Runs after the built-in scrubbing.</p>
             )}
             <Button
               type="button"

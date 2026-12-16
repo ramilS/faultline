@@ -52,6 +52,18 @@ describe("ScrubRulesEditor", () => {
     expect(screen.getByText("No custom rules. The defaults above still apply.")).toBeTruthy();
   });
 
+  it("says which rule runs after the built-in scrubbing and keeps that when the rule is edited", () => {
+    let latest: ScrubRule[] = [];
+    const later: ScrubRule = { name: "Order", pattern: "ord-\\d+", replacement: "", after_built_ins: true };
+    render(<Harness initial={[{ name: "Bot", pattern: "bot\\d+", replacement: "" }, later]} onRules={(rules) => (latest = rules)} />);
+
+    const note = screen.getByText("Runs after the built-in scrubbing.");
+    expect(screen.getByRole("group", { name: "Rule 2" }).contains(note)).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Rule 2 pattern"), { target: { value: "order-\\d+" } });
+    expect(latest[1]).toEqual({ ...later, pattern: "order-\\d+" });
+  });
+
   it("asks what to hide before offering any path", () => {
     render(<Harness initial={[]} onAddField={vi.fn()} />);
 

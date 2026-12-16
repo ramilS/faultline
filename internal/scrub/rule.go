@@ -27,12 +27,15 @@ const (
 // Rule replaces every match of Pattern, an RE2 regular expression, in any
 // string the scrubber sees. Replacement is a Go regexp template: "${1}" is the
 // first capture group and "$$" a literal dollar sign. An empty Replacement
-// means Filtered.
+// means Filtered. A rule with AfterBuiltIns runs after the built-in scrubbing and
+// every rule without it, on the same text as the others that have it, so adding
+// one never uncovers what another rule or the built-ins redact.
 type Rule struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Pattern     string `json:"pattern"`
-	Replacement string `json:"replacement"`
+	Name          string `json:"name"`
+	Description   string `json:"description,omitempty"`
+	Pattern       string `json:"pattern"`
+	Replacement   string `json:"replacement"`
+	AfterBuiltIns bool   `json:"after_built_ins,omitempty"`
 }
 
 // groupReference finds "$$", "${name}" and "$name" in a replacement template,
