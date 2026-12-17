@@ -659,6 +659,96 @@ export interface NotificationAttempt {
   outcome: NotificationAttemptOutcome;
 }
 
+export type TrackerKind = "linear" | "github" | "gitlab" | "jira" | "youtrack" | "http";
+
+/** Custom trackers only: a lucide icon name and a #rrggbb color. */
+export interface TrackerIconSetting {
+  name?: string;
+  color?: string;
+}
+
+/** Each kind uses a few of these; the server drops the rest. */
+export interface TrackerSettings {
+  team?: string;
+  repository?: string;
+  project?: string;
+  issue_type?: string;
+  email?: string;
+  labels?: string[];
+  method?: string;
+  id_pointer?: string;
+  url_pointer?: string;
+  url_template?: string;
+  icon?: TrackerIconSetting;
+}
+
+/** An issue tracker tasks can be created in. The token and the header values are write-only. */
+export interface TrackerIntegration {
+  id: number;
+  name: string;
+  kind: TrackerKind;
+  target: string;
+  has_secret: boolean;
+  header_names: string[];
+  body_template: string;
+  settings: TrackerSettings;
+  enabled: boolean;
+  /** Instance integrations only: every project, or the slugs in `projects`. */
+  all_projects: boolean;
+  projects: string[];
+  created_at: string;
+}
+
+/** Create or full update. Omitting `secret` or `headers` on update keeps the stored one; `kind` cannot change. */
+export interface TrackerIntegrationInput {
+  name: string;
+  kind: TrackerKind;
+  target: string;
+  secret?: string;
+  headers?: NotificationHeaderInput[];
+  body_template?: string;
+  settings: TrackerSettings;
+  enabled: boolean;
+  all_projects?: boolean;
+  projects?: string[];
+}
+
+export interface TrackerPreview {
+  method: string;
+  url: string;
+  body: string;
+}
+
+/** A task of an issue. `kind` and `integration_name` are empty when no integration stands behind it. */
+export interface TrackerLink {
+  id: number;
+  integration_id: number | null;
+  integration_name: string;
+  kind: TrackerKind | "";
+  icon: TrackerIconSetting;
+  external_id: string;
+  external_url: string;
+  state: "pending" | "linked";
+  /** A pending link whose creation was interrupted: the task may exist. */
+  stale: boolean;
+  /** Came with a merged issue: the issue can still get a task of its own in that tracker. */
+  merged: boolean;
+  created_at: string;
+}
+
+export interface TrackerChoice {
+  id: number;
+  name: string;
+  kind: TrackerKind;
+  icon: TrackerIconSetting;
+  scope: "project" | "instance";
+}
+
+export interface IssueTasks {
+  links: TrackerLink[];
+  integrations: TrackerChoice[];
+}
+
 export interface GroupingRule {
   id: number;
   project_id: number;
@@ -698,12 +788,15 @@ export class ApiError extends Error {
    * long to wait instead of reporting a bare failure.
    */
   readonly retryAfterSeconds: number | null;
+  /** The parsed JSON body, for endpoints whose refusal carries more than a message. */
+  readonly body: unknown;
 
-  constructor(status: number, message: string, retryAfterSeconds: number | null = null) {
+  constructor(status: number, message: string, retryAfterSeconds: number | null = null, body: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.body = body;
   }
 }
 
@@ -1093,6 +1186,18 @@ export interface FaultlineApi {
   /** The rules that mute every channel of the project, instance-wide ones included. */
   getNotificationMuteRules(slug: string): Promise<NotificationMuteRule[]>;
   updateNotificationMuteRules(slug: string, rules: NotificationMuteRule[]): Promise<NotificationMuteRule[]>;
+  /** A null slug addresses the instance-wide integrations in this and the other integration calls. */
+  listTrackerIntegrations(slug: string | null): Promise<TrackerIntegration[]>;
+  createTrackerIntegration(slug: string | null, input: TrackerIntegrationInput): Promise<TrackerIntegration>;
+  updateTrackerIntegration(slug: string | null, integrationId: number, input: TrackerIntegrationInput): Promise<TrackerIntegration>;
+  deleteTrackerIntegration(slug: string | null, integrationId: number): Promise<void>;
+  /** The request a saved integration would send for a sample issue. Nothing is sent. */
+  previewTrackerIntegration(slug: string | null, integrationId: number): Promise<TrackerPreview>;
+  getIssueTasks(issueId: number): Promise<IssueTasks>;
+  /** Waits for the tracker, which can take up to 30 seconds. */
+  createIssueTask(issueId: number, integrationId: number): Promise<TrackerLink>;
+  attachIssueTask(issueId: number, url: string, integrationId: number | null): Promise<TrackerLink>;
+  unlinkIssueTask(issueId: number, linkId: number): Promise<void>;
   listGroupingRules(slug: string): Promise<GroupingRule[]>;
   createGroupingRule(slug: string, input: CreateGroupingRuleInput): Promise<GroupingRule>;
   updateGroupingRule(slug: string, ruleId: number, input: UpdateGroupingRuleInput): Promise<GroupingRule>;
@@ -1459,6 +1564,33 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
       const body = await request<{ rules: NotificationMuteRule[] }>(fetchImpl, notificationMuteRulesPath(slug), { method: "PUT", json: { rules } });
       return body.rules;
     },
+    listTrackerIntegrations: async (slug) => {
+      const body = await request<{ integrations: TrackerIntegration[] }>(fetchImpl, trackerIntegrationsPath(slug), { method: "GET" });
+      return body.integrations;
+    },
+    createTrackerIntegration: async (slug, input) => {
+      return request<TrackerIntegration>(fetchImpl, trackerIntegrationsPath(slug), { method: "POST", json: input });
+    },
+    updateTrackerIntegration: async (slug, integrationId, input) => {
+      return request<TrackerIntegration>(fetchImpl, `${trackerIntegrationsPath(slug)}/${integrationId}`, { method: "PUT", json: input });
+    },
+    deleteTrackerIntegration: async (slug, integrationId) => {
+      await request<void>(fetchImpl, `${trackerIntegrationsPath(slug)}/${integrationId}`, { method: "DELETE", expectNoContent: true });
+    },
+    previewTrackerIntegration: async (slug, integrationId) => {
+      return request<TrackerPreview>(fetchImpl, `${trackerIntegrationsPath(slug)}/${integrationId}/preview`, { method: "POST" });
+    },
+    getIssueTasks: async (issueId) => request<IssueTasks>(fetchImpl, issueTasksPath(issueId), { method: "GET" }),
+    createIssueTask: async (issueId, integrationId) => {
+      return request<TrackerLink>(fetchImpl, issueTasksPath(issueId), { method: "POST", json: { integration_id: integrationId } });
+    },
+    attachIssueTask: async (issueId, url, integrationId) => {
+      const json = integrationId === null ? { url } : { url, integration_id: integrationId };
+      return request<TrackerLink>(fetchImpl, `${issueTasksPath(issueId)}/attach`, { method: "POST", json });
+    },
+    unlinkIssueTask: async (issueId, linkId) => {
+      await request<void>(fetchImpl, `${issueTasksPath(issueId)}/${linkId}`, { method: "DELETE", expectNoContent: true });
+    },
     mergeIssue: async (id, targetId) => {
       return request<IssueDetail>(fetchImpl, `/api/v1/issues/${id}/merge`, { method: "POST", json: { target_id: targetId } });
     },
@@ -1606,7 +1738,8 @@ async function request<T>(fetchImpl: FetchLike, url: string, options: RequestOpt
 
   const response = await fetchImpl(url, init);
   if (!response.ok) {
-    throw new ApiError(response.status, await errorMessage(response), retryAfterSeconds(response));
+    const body = await errorBody(response);
+    throw new ApiError(response.status, errorMessage(response.status, body), retryAfterSeconds(response), body);
   }
   if (options.expectNoContent) {
     return undefined as T;
@@ -1623,16 +1756,17 @@ function retryAfterSeconds(response: Response): number | null {
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
 }
 
-async function errorMessage(response: Response): Promise<string> {
+async function errorBody(response: Response): Promise<unknown> {
   try {
-    const body = (await response.json()) as { error?: unknown };
-    if (typeof body.error === "string" && body.error !== "") {
-      return body.error;
-    }
+    return await response.json();
   } catch {
-    // Fall through to a generic status message when the body is not JSON.
+    return null;
   }
-  return `request failed with status ${response.status}`;
+}
+
+function errorMessage(status: number, body: unknown): string {
+  const error = (body as { error?: unknown } | null)?.error;
+  return typeof error === "string" && error !== "" ? error : `request failed with status ${status}`;
 }
 
 const usersPath = "/api/v1/users";
@@ -1678,6 +1812,14 @@ function notificationChannelsPath(slug: NotificationScope): string {
     return "/api/v1/notification-channels";
   }
   return `/api/v1/projects/${encodeURIComponent(slug)}/notification-channels`;
+}
+
+function trackerIntegrationsPath(slug: string | null): string {
+  return slug === null ? "/api/v1/tracker-integrations" : `/api/v1/projects/${encodeURIComponent(slug)}/tracker-integrations`;
+}
+
+function issueTasksPath(issueId: number): string {
+  return `/api/v1/issues/${issueId}/tracker-links`;
 }
 
 function groupingRulesPath(slug: string): string {

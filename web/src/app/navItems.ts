@@ -10,6 +10,7 @@ import {
   Settings,
   Settings2,
   ShieldCheck,
+  Ticket,
   Users,
   UsersRound,
   type LucideIcon
@@ -47,6 +48,7 @@ export function administrationNavItems(role: UserRole): readonly NavItem[] {
     { to: "/settings/groups", label: "Groups", icon: UsersRound },
     { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck },
     { to: "/settings/notifications", label: "Notifications", icon: BellRing },
+    { to: "/settings/trackers", label: "Issue trackers", icon: Ticket },
     { to: "/settings/sso", label: "Single sign-on", icon: KeyRound }
   ];
 }
@@ -63,8 +65,8 @@ export function projectNavItems(slug: string): readonly NavItem[] {
 }
 
 /**
- * The project settings screens. Inbound filters and notifications are
- * owner-only on the server, reads included, so a member gets no link to them.
+ * The project settings screens. Inbound filters, notifications and issue
+ * trackers are owner-only on the server, reads included, so a member gets no link to them.
  */
 export function projectSettingsNavItems(slug: string, role: UserRole): readonly NavItem[] {
   const items: NavItem[] = [
@@ -77,6 +79,7 @@ export function projectSettingsNavItems(slug: string, role: UserRole): readonly 
   if (role === "owner") {
     items.push({ to: `/${slug}/settings/inbound-filters`, label: "Inbound filters", icon: Filter });
     items.push({ to: `/${slug}/settings/notifications`, label: "Notifications", icon: BellRing });
+    items.push({ to: `/${slug}/settings/trackers`, label: "Issue trackers", icon: Ticket });
   }
   items.push({ to: `/${slug}/settings/general`, label: "General", icon: Settings2 });
   return items;

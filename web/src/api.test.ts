@@ -1270,3 +1270,52 @@ test("revokeInvite posts to the invite's revoke route", async () => {
   assert.equal(calls[0].init.method, "POST");
   assert.equal(revoked.status, "revoked");
 });
+
+const trackerInput = { name: "Linear", kind: "linear" as const, target: "", secret: "tok", settings: { team: "ENG" }, enabled: true };
+
+test("tracker integrations are addressed by project, or instance-wide for a null slug", async () => {
+  const listed = recordingFetch(jsonResponse(200, { integrations: [{ ...trackerInput, id: 5 }] }));
+  const updated = recordingFetch(jsonResponse(200, { ...trackerInput, id: 5 }));
+  const previewed = recordingFetch(jsonResponse(200, { method: "POST", url: "https://api.linear.app/graphql", body: "{}" }));
+  const deleted = recordingFetch(new Response(null, { status: 204 }));
+
+  assert.equal((await createApi(listed.fetch).listTrackerIntegrations("web shop"))[0].id, 5);
+  await createApi(updated.fetch).updateTrackerIntegration(null, 5, trackerInput);
+  await createApi(previewed.fetch).previewTrackerIntegration("web", 5);
+  await createApi(deleted.fetch).deleteTrackerIntegration("web", 5);
+
+  assert.equal(listed.calls[0].url, "/api/v1/projects/web%20shop/tracker-integrations");
+  assert.equal(updated.calls[0].url, "/api/v1/tracker-integrations/5");
+  assert.equal(updated.calls[0].init.method, "PUT");
+  assert.deepEqual(JSON.parse(updated.calls[0].init.body as string), trackerInput);
+  assert.equal(previewed.calls[0].url, "/api/v1/projects/web/tracker-integrations/5/preview");
+  assert.equal(previewed.calls[0].init.method, "POST");
+  assert.equal(deleted.calls[0].init.method, "DELETE");
+});
+
+test("a task is created with its integration, and attached without one when none is named", async () => {
+  const created = recordingFetch(jsonResponse(201, { id: 1 }));
+  const attached = recordingFetch(jsonResponse(201, { id: 2 }));
+  const unlinked = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(created.fetch).createIssueTask(42, 5);
+  await createApi(attached.fetch).attachIssueTask(42, "https://t.example.com/1", null);
+  await createApi(unlinked.fetch).unlinkIssueTask(42, 2);
+
+  assert.equal(created.calls[0].url, "/api/v1/issues/42/tracker-links");
+  assert.deepEqual(JSON.parse(created.calls[0].init.body as string), { integration_id: 5 });
+  assert.equal(attached.calls[0].url, "/api/v1/issues/42/tracker-links/attach");
+  assert.deepEqual(JSON.parse(attached.calls[0].init.body as string), { url: "https://t.example.com/1" });
+  assert.equal(unlinked.calls[0].url, "/api/v1/issues/42/tracker-links/2");
+});
+
+test("a refusal carries its whole body beside the message", async () => {
+  const { fetch } = recordingFetch(jsonResponse(502, { error: "linear: HTTP 500", reply: "oops", may_exist: true }));
+
+  await assert.rejects(createApi(fetch).createIssueTask(42, 5), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, "linear: HTTP 500");
+    assert.deepEqual(error.body, { error: "linear: HTTP 500", reply: "oops", may_exist: true });
+    return true;
+  });
+});
