@@ -51,7 +51,7 @@ func assertTools(t *testing.T, session *mcp.ClientSession, want ...string) {
 	}
 }
 
-var fixtureAdminTools = []string{"create_project", "list_projects", "manage_dsn_key", "manage_grouping_rule", "update_project"}
+var fixtureAdminTools = []string{"create_project", "list_projects", "manage_dsn_key", "manage_grouping_rule", "manage_tracker_integration", "update_project"}
 
 func TestMCPAdminTokenListsProjectsAndReadsNoIssues(t *testing.T) {
 	server, fixture := startServerForMemberOfWebOnly(t)

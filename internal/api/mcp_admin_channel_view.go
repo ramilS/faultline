@@ -80,13 +80,17 @@ func channelFailing(channel notify.Channel) bool {
 
 const maskedTail = 4
 
-// maskedTarget shows a URL target as scheme, host and its last four
-// characters: a chat webhook URL is itself the credential. A Telegram chat id
-// is not a secret.
+// maskedTarget leaves a Telegram chat id as it is: it is not a secret.
 func maskedTarget(kind notify.Kind, target string) string {
 	if kind == notify.KindTelegram {
 		return target
 	}
+	return maskedURL(target)
+}
+
+// maskedURL shows a URL as scheme, host and its last four characters: the URL
+// of a webhook is itself the credential.
+func maskedURL(target string) string {
 	host := urlHost(target)
 	_, rest, _ := strings.Cut(target, "://")
 	if slash := strings.IndexAny(rest, "/?#"); slash < 0 || len(rest[slash:]) == 1 {

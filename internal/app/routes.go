@@ -214,6 +214,7 @@ func mcpRoutes(dependencies Dependencies) []route {
 		DataScrubbing:       dependencies.DataScrubbingService,
 		GlobalDataScrubbing: dependencies.GlobalDataScrubbingService,
 		Notifications:       dependencies.NotificationService,
+		Trackers:            dependencies.TrackerService,
 		PublicURL:           dependencies.PublicURL,
 	}, api.Options{ReportError: dependencies.ReportError, Audit: dependencies.Audit})
 	return []route{

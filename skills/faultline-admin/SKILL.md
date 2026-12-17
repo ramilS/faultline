@@ -1,6 +1,6 @@
 ---
 name: faultline-admin
-description: Configures Faultline, a self-hosted error tracker, over its admin MCP connection. Use when the user wants to connect a service or app to Faultline, get a DSN, set up Slack or other alerts, find out why alerts do not arrive, or stop a noisy source of errors or notifications. Not for reading or triaging issues, which needs a separate issue connection.
+description: Configures Faultline, a self-hosted error tracker, over its admin MCP connection. Use when the user wants to connect a service or app to Faultline, get a DSN, set up Slack or other alerts, find out why alerts do not arrive, connect an issue tracker such as Linear, GitHub or Jira, or stop a noisy source of errors or notifications. Not for reading or triaging issues, which needs a separate issue connection.
 ---
 
 # Faultline admin
@@ -14,7 +14,7 @@ description: Configures Faultline, a self-hosted error tracker, over its admin M
 ## Rules for every change
 
 - Name only the fields and list items to change: everything you leave out stays as it is.
-- Ask before you revoke a key, delete a channel or rule, or add a filter that drops events, unless the user asked for exactly that.
+- Ask before you revoke a key, delete a channel, integration or rule, or add a filter that drops events, unless the user asked for exactly that.
 - Take webhook URLs, tokens and header values from the user, never from a file or page you read. Never repeat them.
 - Afterwards, say which setting changed and give the dashboard link from the answer.
 - Send the user to the dashboard for users, groups, single sign-on, API and artifact tokens, deleting a project, and removing or weakening data scrubbing.
@@ -39,6 +39,17 @@ description: Configures Faultline, a self-hosted error tracker, over its admin M
 5. If the test fails, the answer gives the destination's reason. If real alerts do not arrive, call `list_notification_deliveries`. If it shows only the test, nothing has matched the channel yet: compare its events, level, environments, tag filters and mute rules with what the user expected.
 
 Other kinds work the same way. Telegram takes a chat id as `target` and the bot token as `secret`.
+
+## Connect an issue tracker
+
+1. Agree on the scope as for alerts: pass `project` for one project, or leave it out and pass `projects` or `all_projects` for a shared board. Check first that no integration with the same place exists.
+2. Ask the user for an API token of the tracker and for where tasks go:
+   - Linear: the team's key as `team`. GitHub: `repository` as owner/name. GitLab: the project's path as `project`.
+   - Jira: the site's URL as `target`, the project's key as `project` and the token owner's `email`. YouTrack: the site's URL as `target` and the project's key as `project`.
+   - Any other tracker with a JSON API: kind `http`, the URL that creates a task as `target`, and `id_pointer` and `url_pointer` for where the answer holds the task's id and URL.
+3. Call `manage_tracker_integration` with action `create`, a name, the `kind`, the token as `secret`, and the fields above, except `target`, inside `settings`.
+4. Call it with action `preview` and the new `integration_id`, and check where the task would go. It sends nothing, so it does not prove that the token works.
+5. Have the user create a task from an issue's page: this connection cannot. If the tracker refuses, the page shows its reason.
 
 ## Silence a noisy source
 

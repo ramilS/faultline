@@ -56,7 +56,9 @@ func (b bearer) RoundTrip(request *http.Request) (*http.Response, error) {
 
 func connectMCPHandler(t *testing.T, dependencies api.MCPDependencies, token string) (session *mcp.ClientSession, audited func() []string) {
 	t.Helper()
-	dependencies.Scopes = allowAllScopes{}
+	if dependencies.Scopes == nil {
+		dependencies.Scopes = allowAllScopes{}
+	}
 	if dependencies.Projects == nil {
 		dependencies.Projects = oneProject{}
 	}

@@ -165,3 +165,36 @@ func TestTrackerIntegrationsAreTheOwnersAlone(t *testing.T) {
 		t.Fatalf("private address = %s", private)
 	}
 }
+
+func TestMCPCreatesATaskOnceAndOnlyForReachableIssues(t *testing.T) {
+	server, member := startMemberServer(t, memberServerOptions{trackerNetwork: loopbackNetwork})
+	owner := member.as(member.addOwner(t, server).cookie)
+	fake := startFakeTracker(t)
+	var own struct {
+		ID int64 `json:"id"`
+	}
+	owner.call(t, server, http.MethodPost, "/api/v1/projects/web/tracker-integrations", customTrackerBody("Next", fake.server.URL, ""), http.StatusCreated, &own)
+	session := connectMCP(t, server, createScopedAPIToken(t, server, member.cookie, writeTokenBody, "read_write").raw)
+
+	create := map[string]any{"issue_id": member.localIssue, "integration_id": own.ID}
+	fake.status.Store(http.StatusForbidden)
+	if text, isError := callToolText(t, session, "create_issue_task", create); !isError || !strings.Contains(text, "HTTP 403") || strings.Contains(text, "refused for") {
+		t.Fatalf("refused creation = %t %s", isError, text)
+	}
+	fake.status.Store(http.StatusCreated)
+	assertAnswers(t, session, "create_issue_task", create, "NT-1")
+	assertAnswers(t, session, "create_issue_task", create, "Nothing changed", "NT-1")
+	assertAnswers(t, session, "list_issue_tasks", map[string]any{"issue_id": member.localIssue}, "NT-1", "Next")
+
+	for tool, arguments := range map[string]map[string]any{
+		"create_issue_task": {"issue_id": member.foreignIssue, "integration_id": own.ID},
+		"list_issue_tasks":  {"issue_id": member.foreignIssue},
+	} {
+		if text, isError := callToolText(t, session, tool, arguments); !isError || !strings.Contains(text, "not found") {
+			t.Errorf("%s on a foreign issue = %t %s", tool, isError, text)
+		}
+	}
+	if fake.created.Load() != 1 {
+		t.Errorf("created %d tasks, want 1", fake.created.Load())
+	}
+}
