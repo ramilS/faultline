@@ -1,35 +1,28 @@
 package notify
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"maps"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ramilS/faultline/internal/outbound"
 	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const (
 	defaultTelegramAPI = "https://api.telegram.org"
 	sendTimeout        = 10 * time.Second
-	// maxResponseBytes bounds how much of a destination's reply is read; only
-	// Telegram's short JSON error description is ever used.
-	maxResponseBytes = 64 << 10
-	maxErrorRunes    = 300
-	userAgent        = "Faultline-Notifications"
+	maxErrorRunes      = 300
+	userAgent          = "Faultline-Notifications"
 )
 
 // SendError is a failed delivery. Its message never contains the
@@ -115,7 +108,7 @@ func (s *Sender) Send(ctx context.Context, destination Destination, n Notificati
 	return Reply{}, &SendError{Message: fmt.Sprintf("unknown channel kind %q", destination.Kind), Permanent: true}
 }
 
-var presetRequests = map[Kind]func(Destination, Notification) (outgoing, error){
+var presetRequests = map[Kind]func(Destination, Notification) (outbound.Request, error){
 	KindSlack:      slackRequest,
 	KindDiscord:    discordRequest,
 	KindTeams:      teamsRequest,
@@ -128,25 +121,25 @@ var presetRequests = map[Kind]func(Destination, Notification) (outgoing, error){
 // sendPreset adds the service's own reason to a refusal: a Test that fails
 // with "zulip: HTTP 400: Stream 'x' does not exist" can be fixed without
 // guessing.
-func (s *Sender) sendPreset(ctx context.Context, destination Destination, n Notification, build func(Destination, Notification) (outgoing, error)) (Reply, error) {
+func (s *Sender) sendPreset(ctx context.Context, destination Destination, n Notification, build func(Destination, Notification) (outbound.Request, error)) (Reply, error) {
 	prefix := string(destination.Kind)
 	request, err := build(destination, n)
 	if err != nil {
 		return Reply{}, &SendError{Message: prefix + ": encode message: " + err.Error(), Permanent: true}
 	}
-	status, header, body, err := s.post(ctx, s.webhookClient, request)
+	response, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
 		return Reply{}, transportError(prefix, destination, err)
 	}
-	reply := Reply{Status: status, Body: body}
+	status, reply := response.Status, Reply{Status: response.Status, Body: response.Body}
 	if status >= 200 && status < 300 {
 		return reply, nil
 	}
 	message := fmt.Sprintf("%s: HTTP %d", prefix, status)
-	if reason := describeReply(body, destination); reason != "" {
+	if reason := describeReply(reply.Body, destination); reason != "" {
 		message += ": " + reason
 	}
-	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
+	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(response.Header)}
 }
 
 type telegramRequest struct {
@@ -188,23 +181,23 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 		return Reply{}, err
 	}
 	endpoint := s.telegramAPI + "/bot" + destination.Secret + "/sendMessage"
-	status, header, answer, err := s.post(ctx, client, outgoing{url: endpoint, body: body, contentType: contentTypeJSON})
+	response, err := s.post(ctx, client, outbound.Request{Method: http.MethodPost, URL: endpoint, Body: body, ContentType: outbound.ContentTypeJSON})
 	if err != nil {
 		return Reply{}, transportError("telegram", destination, err)
 	}
-	reply := Reply{Status: status, Body: answer}
+	status, reply := response.Status, Reply{Status: response.Status, Body: response.Body}
 	var parsed telegramResponse
-	_ = json.Unmarshal(answer, &parsed)
+	_ = json.Unmarshal(reply.Body, &parsed)
 	if status >= 200 && status < 300 && parsed.OK {
 		return reply, nil
 	}
 	message := fmt.Sprintf("telegram: HTTP %d", status)
 	if parsed.Description != "" {
-		message += ": " + truncate(blankSecrets(parsed.Description, destination), maxErrorRunes)
+		message += ": " + outbound.Truncate(blankSecrets(parsed.Description, destination), maxErrorRunes)
 	}
 	retryAfter := time.Duration(parsed.Parameters.RetryAfter) * time.Second
 	if retryAfter == 0 {
-		retryAfter = retryAfterHeader(header)
+		retryAfter = retryAfterHeader(response.Header)
 	}
 	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfter}
 }
@@ -267,39 +260,39 @@ func ValidateTelegramProxy(raw string, network netguard.Policy) error {
 // carry Faultline's own values.
 func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) (Reply, error) {
 	sentAt := s.now()
-	request := outgoing{url: destination.Target, contentType: contentTypeJSON, headers: http.Header{}}
+	request := outbound.Request{Method: http.MethodPost, URL: destination.Target, ContentType: outbound.ContentTypeJSON, Headers: http.Header{}}
 	for _, header := range destination.Headers {
 		if strings.EqualFold(header.Name, "Content-Type") {
-			request.contentType = header.Value
+			request.ContentType = header.Value
 			continue
 		}
-		request.headers.Set(header.Name, header.Value)
+		request.Headers.Set(header.Name, header.Value)
 	}
 	var err error
 	if destination.BodyTemplate == "" {
-		request.body, err = WebhookBody(n, deliveryID, sentAt)
+		request.Body, err = WebhookBody(n, deliveryID, sentAt)
 	} else {
-		request.body, err = RenderBodyTemplate(destination.BodyTemplate, n, deliveryID, sentAt)
+		request.Body, err = RenderBodyTemplate(destination.BodyTemplate, n, deliveryID, sentAt)
 	}
 	if err != nil {
-		return Reply{}, &SendError{Message: "webhook: render body: " + truncate(err.Error(), maxErrorRunes), Permanent: true}
+		return Reply{}, &SendError{Message: "webhook: render body: " + outbound.Truncate(err.Error(), maxErrorRunes), Permanent: true}
 	}
-	request.headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
-	request.headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
+	request.Headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
+	request.Headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
 	if destination.Secret != "" {
 		timestamp := strconv.FormatInt(sentAt.Unix(), 10)
-		request.headers.Set("X-Faultline-Timestamp", timestamp)
-		request.headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, request.body))
+		request.Headers.Set("X-Faultline-Timestamp", timestamp)
+		request.Headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, request.Body))
 	}
-	status, header, body, err := s.post(ctx, s.webhookClient, request)
+	response, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
 		return Reply{}, transportError("webhook", destination, err)
 	}
-	reply := Reply{Status: status, Body: body}
+	status, reply := response.Status, Reply{Status: response.Status, Body: response.Body}
 	if status >= 200 && status < 300 {
 		return reply, nil
 	}
-	return reply, &SendError{Message: fmt.Sprintf("webhook: HTTP %d", status), Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
+	return reply, &SendError{Message: fmt.Sprintf("webhook: HTTP %d", status), Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(response.Header)}
 }
 
 // WebhookSignature is the hex HMAC-SHA256 of "<timestamp>.<body>" under
@@ -313,27 +306,9 @@ func WebhookSignature(secret, timestamp string, body []byte) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Sender) post(ctx context.Context, client *http.Client, out outgoing) (int, http.Header, []byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, out.url, bytes.NewReader(out.body))
-	if err != nil {
-		return 0, nil, nil, err
-	}
-	maps.Copy(request.Header, out.headers)
-	request.Header.Set("Content-Type", out.contentType)
-	request.Header.Set("User-Agent", userAgent)
-	response, err := client.Do(request)
-	if err != nil {
-		return 0, nil, nil, err
-	}
-	reply, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes))
-	closeErr := response.Body.Close()
-	if err != nil {
-		return 0, nil, nil, err
-	}
-	if closeErr != nil {
-		return 0, nil, nil, closeErr
-	}
-	return response.StatusCode, response.Header, reply, nil
+func (s *Sender) post(ctx context.Context, client *http.Client, request outbound.Request) (outbound.Response, error) {
+	request.UserAgent = userAgent
+	return outbound.Exchange(ctx, client, request)
 }
 
 // transportError strips the *url.Error wrapper, whose message repeats the
@@ -344,44 +319,14 @@ func transportError(prefix string, destination Destination, err error) *SendErro
 		err = urlError.Err
 	}
 	_, refused := errors.AsType[*netguard.RefusedDestinationError](err)
-	return &SendError{Message: prefix + ": " + truncate(blankSecrets(transportReason(err), destination), maxErrorRunes), Permanent: refused}
+	return &SendError{Message: prefix + ": " + outbound.Truncate(blankSecrets(transportReason(err), destination), maxErrorRunes), Permanent: refused}
 }
 
-// transportReason returns the text only of errors that cannot quote what the
-// destination sent: net/http puts a reply it cannot parse into its message, and
-// that reply can echo the request.
 func transportReason(err error) string {
-	if refused, ok := errors.AsType[*netguard.RefusedDestinationError](err); ok {
-		return refused.Error()
-	}
 	if refused, ok := errors.AsType[*proxyRefusedError](err); ok {
 		return refused.Error()
 	}
-	if network, ok := errors.AsType[*net.OpError](err); ok {
-		return network.Error()
-	}
-	if lookup, ok := errors.AsType[*net.DNSError](err); ok {
-		return lookup.Error()
-	}
-	if certificate, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
-		return certificate.Error()
-	}
-	if record, ok := errors.AsType[tls.RecordHeaderError](err); ok {
-		return record.Error()
-	}
-	if timeout, ok := errors.AsType[net.Error](err); ok && timeout.Timeout() {
-		return "timed out waiting for the destination"
-	}
-	switch {
-	case errors.Is(err, http.ErrSchemeMismatch):
-		return http.ErrSchemeMismatch.Error()
-	case errors.Is(err, context.Canceled):
-		return context.Canceled.Error()
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		return "the destination closed the connection before it finished its answer"
-	default:
-		return "the destination did not answer with valid HTTP"
-	}
+	return outbound.TransportReason(err)
 }
 
 type proxyRefusedError struct{ status int }

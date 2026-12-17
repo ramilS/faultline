@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/ramilS/faultline/internal/outbound"
 )
 
 func TestRedactReplyBlanksEverySecretOfTheDestination(t *testing.T) {
@@ -30,7 +32,7 @@ func TestRedactReplyBlanksEverySecretOfTheDestination(t *testing.T) {
 		}
 	}
 	if !strings.HasSuffix(got, " and ab") {
-		t.Errorf("redacted reply %q blanked a value shorter than %d bytes", got, minRedactedLength)
+		t.Errorf("redacted reply %q blanked a value shorter than %d bytes", got, outbound.MinRedactedLength)
 	}
 }
 

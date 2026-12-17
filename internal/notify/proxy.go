@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 
+	"github.com/ramilS/faultline/internal/outbound"
 	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
@@ -34,7 +35,10 @@ func validateProxy(raw string, network netguard.Policy) error {
 	if err != nil {
 		return err
 	}
-	return refuseInsideHost("proxy", parsed.Hostname(), network)
+	if err := outbound.RefuseInsideHost("proxy", parsed.Hostname(), network); err != nil {
+		return invalid(err.Error())
+	}
+	return nil
 }
 
 func RedactedProxy(raw string) string {

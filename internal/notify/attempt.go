@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
+
+	"github.com/ramilS/faultline/internal/outbound"
 )
 
 const (
@@ -16,10 +15,6 @@ const (
 	// AttemptsKeptPerChannel bounds a channel's delivery log; each new
 	// attempt drops the oldest beyond it.
 	AttemptsKeptPerChannel = 100
-	// minRedactedLength keeps a short value, which a reply could contain by
-	// chance, from being blanked everywhere.
-	minRedactedLength = 4
-	redacted          = "[redacted]"
 )
 
 // AttemptOutcome is what became of one logged send.
@@ -86,36 +81,30 @@ func sendErrorMessage(err error) string {
 	if failure, ok := errors.AsType[*SendError](err); ok {
 		return failure.Message
 	}
-	return truncate(err.Error(), maxErrorRunes)
+	return outbound.Truncate(err.Error(), maxErrorRunes)
 }
 
 // redactReply blanks the destination's secrets before truncating, so a
 // secret cut in half at the limit is not left partly visible.
 func redactReply(body []byte, destination Destination) string {
-	return truncateBytes(blankSecrets(strings.ToValidUTF8(string(body), "�"), destination), MaxAttemptBodyBytes)
+	return outbound.Excerpt(body, destinationSecrets(destination), MaxAttemptBodyBytes)
 }
 
 func blankSecrets(text string, destination Destination) string {
-	for _, secret := range destinationSecrets(destination) {
-		if len(secret) >= minRedactedLength {
-			text = strings.ReplaceAll(text, secret, redacted)
-		}
-	}
-	return text
+	return outbound.BlankSecrets(text, destinationSecrets(destination))
 }
 
 // destinationSecrets lists what a reply must not show: the secret, the
 // target (a chat webhook URL is itself the credential), every header value
 // and the proxy's password. A service can also quote one part of its URL, so
 // for every kind but a webhook the parts that look like a token count too.
-// Longer ones come first, so that blanking one never leaves the rest of another.
 func destinationSecrets(destination Destination) []string {
 	secrets := []string{destination.Secret, destination.Target}
 	if parsed, err := url.Parse(destination.Target); err == nil && (parsed.RawQuery != "" || destination.Kind != KindWebhook) {
 		secrets = append(secrets, parsed.RawQuery, parsed.Path)
 		if destination.Kind != KindWebhook {
 			secrets = append(secrets, parsed.EscapedPath())
-			secrets = append(secrets, urlTokens(parsed)...)
+			secrets = append(secrets, outbound.URLTokens(parsed)...)
 		}
 	}
 	for _, header := range destination.Headers {
@@ -126,43 +115,5 @@ func destinationSecrets(destination Destination) []string {
 			secrets = append(secrets, password)
 		}
 	}
-	slices.SortStableFunc(secrets, func(one, other string) int { return len(other) - len(one) })
 	return secrets
-}
-
-func urlTokens(target *url.URL) []string {
-	parts := strings.Split(target.EscapedPath(), "/")
-	for _, segment := range slices.Clone(parts) {
-		if plain, err := url.PathUnescape(segment); err == nil {
-			parts = append(parts, plain)
-		}
-	}
-	for pair := range strings.SplitSeq(target.RawQuery, "&") {
-		_, value, _ := strings.Cut(pair, "=")
-		parts = append(parts, value)
-	}
-	for _, values := range target.Query() {
-		parts = append(parts, values...)
-	}
-	return slices.DeleteFunc(parts, func(part string) bool { return !looksLikeToken(part) })
-}
-
-const (
-	minTokenLength          = 16
-	minTokenLengthWithDigit = 8
-)
-
-func looksLikeToken(part string) bool {
-	return len(part) >= minTokenLength || len(part) >= minTokenLengthWithDigit && strings.ContainsAny(part, "0123456789")
-}
-
-func truncateBytes(text string, limit int) string {
-	if len(text) <= limit {
-		return text
-	}
-	cut := limit
-	for cut > 0 && !utf8.RuneStart(text[cut]) {
-		cut--
-	}
-	return text[:cut]
 }

@@ -7,16 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/ramilS/faultline/internal/outbound"
 )
-
-const contentTypeJSON = "application/json"
-
-type outgoing struct {
-	url         string
-	body        []byte
-	contentType string
-	headers     http.Header
-}
 
 type messageParts struct {
 	headline    string
@@ -41,7 +34,7 @@ type messageDetail struct {
 func notificationDetails(n Notification) []messageDetail {
 	var details []messageDetail
 	if n.Release != "" {
-		details = append(details, messageDetail{label: "Release", value: oneLine(n.Release)})
+		details = append(details, messageDetail{label: "Release", value: outbound.OneLine(n.Release)})
 	}
 	if frequency := n.Frequency(); frequency != "" {
 		details = append(details, messageDetail{label: "Frequency", value: frequency})
@@ -56,19 +49,15 @@ func newMessageParts(n Notification) messageParts {
 	}
 	return messageParts{
 		headline:    triggerIcon(n.Trigger) + " " + headline(n.Trigger),
-		project:     emoji + " " + oneLine(n.ProjectName),
-		title:       oneLine(truncate(n.ShownTitle(), maxTitleRunes)),
-		culprit:     oneLine(truncate(n.ShownCulprit(), maxCulpritRunes)),
+		project:     emoji + " " + outbound.OneLine(n.ProjectName),
+		title:       outbound.OneLine(outbound.Truncate(n.ShownTitle(), maxTitleRunes)),
+		culprit:     outbound.OneLine(outbound.Truncate(n.ShownCulprit(), maxCulpritRunes)),
 		level:       n.Level,
 		levelIcon:   levelIcon(n.Level),
-		environment: oneLine(n.Environment),
+		environment: outbound.OneLine(n.Environment),
 		details:     notificationDetails(n),
 		url:         n.IssueURL,
 	}
-}
-
-func oneLine(value string) string {
-	return strings.Join(strings.Fields(value), " ")
 }
 
 func (m messageParts) summary() string {
@@ -101,12 +90,12 @@ func PlainText(n Notification) string {
 	return strings.Join(lines, "\n")
 }
 
-func jsonRequest(endpoint string, payload any) (outgoing, error) {
+func jsonRequest(endpoint string, payload any) (outbound.Request, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return outgoing{}, err
+		return outbound.Request{}, err
 	}
-	return outgoing{url: endpoint, body: body, contentType: contentTypeJSON, headers: http.Header{}}, nil
+	return outbound.Request{Method: http.MethodPost, URL: endpoint, Body: body, ContentType: outbound.ContentTypeJSON, Headers: http.Header{}}, nil
 }
 
 type textMessage struct {
@@ -123,7 +112,7 @@ var slackEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // slackRequest escapes &, < and >, Slack's only control characters, so an
 // issue title cannot form a <!channel> mention or a link.
-func slackRequest(destination Destination, n Notification) (outgoing, error) {
+func slackRequest(destination Destination, n Notification) (outbound.Request, error) {
 	m := newMessageParts(n)
 	var text strings.Builder
 	fmt.Fprintf(&text, "*%s* · %s\n>%s", slackEscaper.Replace(m.headline), slackEscaper.Replace(m.project), slackEscaper.Replace(m.title))
@@ -170,7 +159,7 @@ var discordEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `
 
 // discordRequest disables every mention with allowed_mentions, so an issue
 // title containing @everyone pings nobody.
-func discordRequest(destination Destination, n Notification) (outgoing, error) {
+func discordRequest(destination Destination, n Notification) (outbound.Request, error) {
 	m := newMessageParts(n)
 	description := discordEscaper.Replace(m.title)
 	if m.culprit != "" {
@@ -185,7 +174,7 @@ func discordRequest(destination Destination, n Notification) (outgoing, error) {
 		fields = append(fields, discordEmbedField{Name: "Environment", Value: discordEscaper.Replace(m.environment), Inline: true})
 	}
 	embed := discordEmbed{
-		Title:       truncate(m.summary(), 256),
+		Title:       outbound.Truncate(m.summary(), 256),
 		Description: description,
 		URL:         m.url,
 		Color:       levelColor(m.level),
@@ -250,7 +239,7 @@ type teamsMessage struct {
 // teamsRequest posts the message envelope a Teams "Post to a channel when a
 // webhook request is received" workflow expects, carrying an Adaptive Card.
 // Version 1.2 is the one Microsoft's own webhook examples use.
-func teamsRequest(destination Destination, n Notification) (outgoing, error) {
+func teamsRequest(destination Destination, n Notification) (outbound.Request, error) {
 	m := newMessageParts(n)
 	var facts []teamsFact
 	for _, detail := range m.details {
@@ -286,7 +275,7 @@ func teamsRequest(destination Destination, n Notification) (outgoing, error) {
 // escape for them, and in text they form <users/all> mentions and links.
 var googleChatEscaper = strings.NewReplacer("<", "‹", ">", "›")
 
-func googleChatRequest(destination Destination, n Notification) (outgoing, error) {
+func googleChatRequest(destination Destination, n Notification) (outbound.Request, error) {
 	m := newMessageParts(n)
 	var text strings.Builder
 	fmt.Fprintf(&text, "*%s* · %s\n%s", m.headline, googleChatEscaper.Replace(m.project), googleChatEscaper.Replace(m.title))
@@ -357,20 +346,20 @@ func ntfyPriority(level string) int {
 	return 2
 }
 
-func ntfyRequest(destination Destination, n Notification) (outgoing, error) {
+func ntfyRequest(destination Destination, n Notification) (outbound.Request, error) {
 	root, topic, err := ntfyTopic(destination.Target)
 	if err != nil {
-		return outgoing{}, err
+		return outbound.Request{}, err
 	}
 	m := newMessageParts(n)
 	request, err := jsonRequest(root, ntfyMessage{
 		Topic: topic, Title: m.summary(), Message: plainBody(m), Priority: ntfyPriority(m.level), Tags: []string{m.level}, Click: m.url,
 	})
 	if err != nil {
-		return outgoing{}, err
+		return outbound.Request{}, err
 	}
 	if destination.Secret != "" {
-		request.headers.Set("Authorization", "Bearer "+destination.Secret)
+		request.Headers.Set("Authorization", "Bearer "+destination.Secret)
 	}
 	return request, nil
 }
@@ -411,7 +400,7 @@ type gotifyMessage struct {
 	Extras   gotifyExtras `json:"extras"`
 }
 
-func gotifyRequest(destination Destination, n Notification) (outgoing, error) {
+func gotifyRequest(destination Destination, n Notification) (outbound.Request, error) {
 	m := newMessageParts(n)
 	payload := gotifyMessage{
 		Title:    m.summary(),
@@ -425,15 +414,15 @@ func gotifyRequest(destination Destination, n Notification) (outgoing, error) {
 	}
 	request, err := jsonRequest(strings.TrimRight(destination.Target, "/")+"/message", payload)
 	if err != nil {
-		return outgoing{}, err
+		return outbound.Request{}, err
 	}
-	request.headers.Set("X-Gotify-Key", destination.Secret)
+	request.Headers.Set("X-Gotify-Key", destination.Secret)
 	return request, nil
 }
 
 // zulipRequest puts the issue title and location in a code block, where
 // Zulip renders no @**all** wildcard mention.
-func zulipRequest(destination Destination, n Notification) (outgoing, error) {
+func zulipRequest(destination Destination, n Notification) (outbound.Request, error) {
 	m := newMessageParts(n)
 	var content strings.Builder
 	fmt.Fprintf(&content, "**%s** · %s\n", m.headline, m.project)
@@ -455,7 +444,7 @@ func zulipRequest(destination Destination, n Notification) (outgoing, error) {
 	}
 	to, err := json.Marshal(destination.Settings.Stream)
 	if err != nil {
-		return outgoing{}, err
+		return outbound.Request{}, err
 	}
 	form := url.Values{}
 	form.Set("type", "stream")
@@ -465,11 +454,11 @@ func zulipRequest(destination Destination, n Notification) (outgoing, error) {
 	headers := http.Header{}
 	credentials := destination.Settings.BotEmail + ":" + destination.Secret
 	headers.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(credentials)))
-	return outgoing{
-		url:         strings.TrimRight(destination.Target, "/") + "/api/v1/messages",
-		body:        []byte(form.Encode()),
-		contentType: "application/x-www-form-urlencoded",
-		headers:     headers,
+	return outbound.Request{
+		Method: http.MethodPost, URL: strings.TrimRight(destination.Target, "/") + "/api/v1/messages",
+		Body:        []byte(form.Encode()),
+		ContentType: "application/x-www-form-urlencoded",
+		Headers:     headers,
 	}, nil
 }
 
@@ -497,17 +486,17 @@ func describeReply(reply []byte, destination Destination) string {
 	if json.Unmarshal(reply, &parsed) == nil {
 		for _, key := range []string{"msg", "message", "errorDescription", "error_description", "error"} {
 			if text, ok := parsed[key].(string); ok && text != "" {
-				return truncate(oneLine(blankSecrets(text, destination)), maxErrorRunes)
+				return outbound.Truncate(outbound.OneLine(blankSecrets(text, destination)), maxErrorRunes)
 			}
 			if nested, ok := parsed[key].(map[string]any); ok {
 				if text, ok := nested["message"].(string); ok && text != "" {
-					return truncate(oneLine(blankSecrets(text, destination)), maxErrorRunes)
+					return outbound.Truncate(outbound.OneLine(blankSecrets(text, destination)), maxErrorRunes)
 				}
 			}
 		}
 		return ""
 	}
-	text := oneLine(blankSecrets(string(reply), destination))
+	text := outbound.OneLine(blankSecrets(string(reply), destination))
 	if text == "" || len(text) > 200 || strings.ContainsAny(text, "<{") {
 		return ""
 	}
