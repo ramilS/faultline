@@ -38,6 +38,7 @@ import (
 	"github.com/ramilS/faultline/internal/storage"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
 	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 // accessCase, foreignProjectCases and TestEveryMemberRouteHasAForeignProjectCase
@@ -248,6 +249,7 @@ type memberServerOptions struct {
 	oauth              bool
 	notifyAllowPrivate bool
 	settingsServices   bool
+	trackerNetwork     netguard.Policy
 }
 
 func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Server, *memberFixture) {
@@ -284,10 +286,14 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		notificationService = notify.NewService(storagepostgres.NewNotificationChannelRepository(pool),
 			notify.NewSender(notify.SenderOptions{Network: netguard.Policy{AllowPrivate: true}}), notify.ServiceOptions{Network: netguard.Policy{AllowPrivate: true}})
 	}
+	trackerService := tracker.NewService(storagepostgres.NewTrackerIntegrationRepository(pool), storagepostgres.NewTrackerLinkRepository(pool),
+		tracker.NewHTTPProvider(netguard.NewClient(netguard.Transport(options.trackerNetwork), tracker.RequestTimeout)),
+		tracker.Options{PublicURL: settingsPublicURL, Network: options.trackerNetwork})
 	audit := &auditRecorder{}
 	dependencies := Dependencies{
 		OAuthService:         oauthService,
 		NotificationService:  notificationService,
+		TrackerService:       trackerService,
 		Database:             pool,
 		AuthService:          authService,
 		UserAdminService:     auth.NewAdministration(authRepositories.Users, authRepositories.Sessions, auth.ServiceOptions{}),

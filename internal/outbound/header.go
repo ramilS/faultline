@@ -112,3 +112,25 @@ func headerValue(name string, value *string, stored []Header, targetChanged bool
 	}
 	return "", fmt.Errorf("header %s needs a value", name)
 }
+
+// EditHeaders applies a change to the headers stored under names, whose values
+// stay as they are. It returns nil when nothing changes.
+func EditHeaders(names []string, set []Header, remove []string) []HeaderInput {
+	named := func(name string) func(string) bool {
+		return func(other string) bool { return strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(other)) }
+	}
+	headers := make([]HeaderInput, 0, len(names)+len(set))
+	for _, name := range names {
+		replaced := slices.ContainsFunc(set, func(header Header) bool { return named(name)(header.Name) })
+		if !replaced && !slices.ContainsFunc(remove, named(name)) {
+			headers = append(headers, HeaderInput{Name: name})
+		}
+	}
+	if len(headers) == len(names) && len(set) == 0 {
+		return nil
+	}
+	for _, header := range set {
+		headers = append(headers, HeaderInput{Name: header.Name, Value: &header.Value})
+	}
+	return headers
+}

@@ -380,6 +380,35 @@ func notificationRoutes(dependencies Dependencies) []route {
 	}
 }
 
+// trackerRoutes covers tracker integrations and the tasks of issues. A token is
+// a credential, so configuring an integration is the owner's alone, while any
+// member who can read an issue may create its task.
+func trackerRoutes(dependencies Dependencies) []route {
+	if dependencies.TrackerService == nil {
+		return nil
+	}
+	options := api.Options{ReportError: dependencies.ReportError}
+	handler := api.NewTrackerIntegrationHandler(dependencies.TrackerService, dependencies.ProjectService, options)
+	instance := api.NewInstanceTrackerIntegrationHandler(dependencies.TrackerService, options)
+	links := api.NewTrackerLinkHandler(dependencies.TrackerService, dependencies.IssueService, options)
+	return []route{
+		{pattern: "GET /api/v1/projects/{slug}/tracker-integrations", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/projects/{slug}/tracker-integrations", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "PUT /api/v1/projects/{slug}/tracker-integrations/{id}", gate: gateOwner, handler: http.HandlerFunc(handler.Update)},
+		{pattern: "DELETE /api/v1/projects/{slug}/tracker-integrations/{id}", gate: gateOwner, handler: http.HandlerFunc(handler.Delete)},
+		{pattern: "POST /api/v1/projects/{slug}/tracker-integrations/{id}/preview", gate: gateOwner, handler: http.HandlerFunc(handler.Preview)},
+		{pattern: "GET /api/v1/tracker-integrations", gate: gateOwner, handler: http.HandlerFunc(instance.List)},
+		{pattern: "POST /api/v1/tracker-integrations", gate: gateOwner, handler: http.HandlerFunc(instance.Create)},
+		{pattern: "PUT /api/v1/tracker-integrations/{id}", gate: gateOwner, handler: http.HandlerFunc(instance.Update)},
+		{pattern: "DELETE /api/v1/tracker-integrations/{id}", gate: gateOwner, handler: http.HandlerFunc(instance.Delete)},
+		{pattern: "POST /api/v1/tracker-integrations/{id}/preview", gate: gateOwner, handler: http.HandlerFunc(instance.Preview)},
+		{pattern: "GET /api/v1/issues/{id}/tracker-links", gate: gateMember, handler: http.HandlerFunc(links.List)},
+		{pattern: "POST /api/v1/issues/{id}/tracker-links", gate: gateMember, handler: http.HandlerFunc(links.Create)},
+		{pattern: "POST /api/v1/issues/{id}/tracker-links/attach", gate: gateMember, handler: http.HandlerFunc(links.Attach)},
+		{pattern: "DELETE /api/v1/issues/{id}/tracker-links/{link_id}", gate: gateMember, handler: http.HandlerFunc(links.Delete)},
+	}
+}
+
 // telegramRoutes covers the caller's own Telegram link. Every route is
 // gateSession: it acts on the signed-in user, and the projects it accepts are
 // checked against the caller's scope in the handler.

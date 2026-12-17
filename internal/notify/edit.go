@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/ramilS/faultline/internal/listedit"
+	"github.com/ramilS/faultline/internal/outbound"
 )
 
 const (
@@ -121,7 +121,7 @@ func (e ChannelEdit) applyTo(current ChannelInput, headerNames []string) (Channe
 	edited := current
 	edited.Secret = e.Secret
 	edited.Proxy = e.Proxy
-	edited.Headers = e.editHeaders(headerNames)
+	edited.Headers = outbound.EditHeaders(headerNames, e.SetHeaders, e.RemoveHeaders)
 	set(&edited.Name, e.Name)
 	set(&edited.Target, e.Target)
 	set(&edited.BodyTemplate, e.BodyTemplate)
@@ -171,26 +171,6 @@ func (e ChannelEdit) editScope(edited *ChannelInput) error {
 		edited.Projects = []string{}
 	}
 	return nil
-}
-
-func (e ChannelEdit) editHeaders(names []string) []HeaderInput {
-	named := func(name string) func(string) bool {
-		return func(other string) bool { return strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(other)) }
-	}
-	headers := make([]HeaderInput, 0, len(names)+len(e.SetHeaders))
-	for _, name := range names {
-		replaced := slices.ContainsFunc(e.SetHeaders, func(header Header) bool { return named(name)(header.Name) })
-		if !replaced && !slices.ContainsFunc(e.RemoveHeaders, named(name)) {
-			headers = append(headers, HeaderInput{Name: name})
-		}
-	}
-	if len(headers) == len(names) && len(e.SetHeaders) == 0 {
-		return nil
-	}
-	for _, header := range e.SetHeaders {
-		headers = append(headers, HeaderInput{Name: header.Name, Value: &header.Value})
-	}
-	return headers
 }
 
 func editNames(what string, current, add, remove []string) ([]string, error) {

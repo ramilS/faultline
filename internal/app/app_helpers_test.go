@@ -413,6 +413,7 @@ func testDependencies(t *testing.T) Dependencies {
 	dependencies.DataScrubbingService = &appDataScrubbingServiceStub{}
 	dependencies.GlobalDataScrubbingService = &appGlobalDataScrubbingServiceStub{}
 	dependencies.NotificationService = &appNotificationServiceStub{}
+	dependencies.TrackerService = appTrackerServiceStub{}
 	dependencies.GroupService = &appGroupServiceStub{}
 	dependencies.SavedFilterService = appSavedFilterServiceStub{}
 	dependencies.UploadChunks = stubChunkStore{}

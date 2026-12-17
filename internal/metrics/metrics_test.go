@@ -12,6 +12,7 @@ import (
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/spill"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 const testToken = "0123456789abcdef"
@@ -134,6 +135,23 @@ func TestDeliveryObservedCountsByOutcome(t *testing.T) {
 		`faultline_notification_deliveries_total{outcome="retried"} 2`,
 		`faultline_notification_deliveries_total{outcome="abandoned"} 0`,
 		`faultline_notification_deliveries_total{outcome="muted"} 0`,
+	)
+}
+
+func TestTaskCreatedCountsByTrackerAndOutcome(t *testing.T) {
+	registry := New()
+
+	registry.TaskCreated(tracker.KindJira, tracker.OutcomeLinked, 2*time.Second)
+	registry.TaskCreated(tracker.KindJira, tracker.OutcomeFailed, 3*time.Second)
+	registry.TaskCreated(tracker.KindJira, tracker.OutcomeConflict, time.Second)
+
+	requireLines(t, scrapeBody(t, registry),
+		`faultline_tracker_create_total{kind="jira",outcome="linked"} 1`,
+		`faultline_tracker_create_total{kind="jira",outcome="failed"} 1`,
+		`faultline_tracker_create_total{kind="jira",outcome="conflict"} 1`,
+		`faultline_tracker_create_total{kind="youtrack",outcome="failed"} 0`,
+		`faultline_tracker_create_duration_seconds_sum{kind="jira"} 5`,
+		`faultline_tracker_create_duration_seconds_count{kind="jira"} 2`,
 	)
 }
 
