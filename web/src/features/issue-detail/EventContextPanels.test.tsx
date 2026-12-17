@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { siPython } from "simple-icons";
 import { describe, expect, it } from "vitest";
 
 import { EventContextPanels } from "./EventContextPanels";
@@ -56,6 +57,13 @@ describe("EventContextPanels", () => {
     expect(screen.getByRole("heading", { name: "Runtime" })).toBeDefined();
     expect(cards[0].textContent).toContain("Linux");
     expect(cards[0].textContent).toContain("CPython");
+  });
+
+  it("puts the runtime's icon beside its name and not beside its other fields", () => {
+    renderPanels({ contexts: { runtime: { name: "CPython", version: "3.12.1" } } });
+
+    expect(screen.getByText("CPython").querySelector("path")?.getAttribute("d")).toBe(siPython.path);
+    expect(screen.getByText("3.12.1").querySelector("svg")).toBeNull();
   });
 
   it("renders no Contexts card when the event carries no context", () => {

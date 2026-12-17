@@ -1,3 +1,6 @@
+import { BrandIcon } from "@/components/BrandIcon";
+
+import { contextIcon } from "./contextIcon";
 import { DetailSection } from "./DetailSection";
 import { isRequestEmpty } from "./eventSections";
 import type {
@@ -134,21 +137,32 @@ function ContextsPanel({ contexts }: { contexts: readonly EventContext[] }) {
   return (
     <DetailSection id="section-contexts" title="Contexts" contentClassName="space-y-4">
       {contexts.map((context) => (
-        <section key={context.name}>
-          <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            {contextTitle(context.name)}
-          </h3>
-          <dl className="mt-1 divide-y text-sm">
-            {context.fields.map((field) => (
-              <div key={field.label} className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0 py-1.5">
-                <dt className="text-muted-foreground shrink-0">{field.label}</dt>
-                <dd className="min-w-0 font-mono text-xs break-all">{field.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <ContextFields key={context.name} context={context} />
       ))}
     </DetailSection>
+  );
+}
+
+function ContextFields({ context }: { context: EventContext }) {
+  const icon = contextIcon(context);
+
+  return (
+    <section>
+      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{contextTitle(context.name)}</h3>
+      <dl className="mt-1 divide-y text-sm">
+        {context.fields.map((field) => (
+          <div key={field.label} className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0 py-1.5">
+            <dt className="text-muted-foreground shrink-0">{field.label}</dt>
+            <dd className="min-w-0 font-mono text-xs break-all">
+              {icon !== null && icon.fieldLabel === field.label && (
+                <BrandIcon category={icon.category} value={field.value} className="mr-1.5 inline align-text-bottom" />
+              )}
+              {field.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

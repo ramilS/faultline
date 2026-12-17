@@ -1,8 +1,10 @@
 import type { TagKeyFacet } from "@/api";
+import type { BrandCategory } from "@/components/brandMatching";
 
 interface FilterField {
   readonly key: string;
   readonly label: string;
+  readonly iconCategory?: BrandCategory;
 }
 
 export interface FilterFieldGroup {
@@ -15,9 +17,9 @@ const CONTEXT_FIELD_GROUPS: readonly FilterFieldGroup[] = [
   {
     label: "Device",
     fields: [
-      { key: "device", label: "Device" },
-      { key: "device.family", label: "Device family" },
-      { key: "device.manufacturer", label: "Manufacturer" },
+      { key: "device", label: "Device", iconCategory: "device" },
+      { key: "device.family", label: "Device family", iconCategory: "device" },
+      { key: "device.manufacturer", label: "Manufacturer", iconCategory: "device" },
       { key: "device.arch", label: "Architecture" },
       { key: "device.simulator", label: "Simulator" },
       { key: "device.orientation", label: "Orientation" },
@@ -30,8 +32,8 @@ const CONTEXT_FIELD_GROUPS: readonly FilterFieldGroup[] = [
   {
     label: "OS",
     fields: [
-      { key: "os", label: "OS" },
-      { key: "os.name", label: "OS name" },
+      { key: "os", label: "OS", iconCategory: "os" },
+      { key: "os.name", label: "OS name", iconCategory: "os" },
       { key: "os.rooted", label: "Rooted" }
     ]
   },
@@ -48,10 +50,10 @@ const CONTEXT_FIELD_GROUPS: readonly FilterFieldGroup[] = [
   {
     label: "Runtime and browser",
     fields: [
-      { key: "runtime", label: "Runtime" },
-      { key: "runtime.name", label: "Runtime name" },
-      { key: "browser", label: "Browser" },
-      { key: "browser.name", label: "Browser name" }
+      { key: "runtime", label: "Runtime", iconCategory: "runtime" },
+      { key: "runtime.name", label: "Runtime name", iconCategory: "runtime" },
+      { key: "browser", label: "Browser", iconCategory: "browser" },
+      { key: "browser.name", label: "Browser name", iconCategory: "browser" }
     ]
   }
 ];
@@ -60,6 +62,10 @@ const CONTEXT_FIELDS = new Map(CONTEXT_FIELD_GROUPS.flatMap((group) => group.fie
 
 export function filterFieldLabel(key: string): string {
   return CONTEXT_FIELDS.get(key)?.label ?? key;
+}
+
+export function filterFieldIconCategory(key: string): BrandCategory | null {
+  return CONTEXT_FIELDS.get(key)?.iconCategory ?? null;
 }
 
 export function ownTagsFirst<T extends { readonly key: string }>(facets: readonly T[]): readonly T[] {

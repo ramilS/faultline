@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import type { NotificationChannel, NotificationChannelKind, NotificationLevel, NotificationScope } from "@/api";
 import { api } from "@/apiClient";
+import { BrandIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -114,6 +115,7 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
               <SelectContent>
                 {CHANNEL_KIND_ORDER.map((kind) => (
                   <SelectItem key={kind} value={kind}>
+                    <BrandIcon category="channel" value={kind} />
                     {CHANNEL_KINDS[kind].label}
                   </SelectItem>
                 ))}
