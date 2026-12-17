@@ -185,6 +185,17 @@ type CreateError struct {
 	Reply   string
 	// MayExist is set when the tracker may have created the task all the same.
 	MayExist bool
+	// OwnerOnly is set when Reason and Reply can repeat the integration's body
+	// template, whose credentials nothing can tell from its other text.
+	OwnerOnly bool
+}
+
+// ForMember is the failure as a user who may not read the integration sees it.
+func (e *CreateError) ForMember() *CreateError {
+	if !e.OwnerOnly {
+		return e
+	}
+	return &CreateError{Summary: e.Summary, Reason: "an owner can see the tracker's answer", MayExist: e.MayExist}
 }
 
 func (e *CreateError) Error() string {

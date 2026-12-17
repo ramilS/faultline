@@ -33,12 +33,13 @@ type stubLinks struct {
 	LinkRepository
 	reserveErr  error
 	completeErr error
+	template    string
 	released    []int64
 	completed   ExternalRef
 }
 
 func (s *stubLinks) Reserve(context.Context, int64, int64, int64, time.Duration) (Reservation, error) {
-	return Reservation{LinkID: 3, ProjectName: "Shop", Destination: Destination{Kind: KindGitHub}}, s.reserveErr
+	return Reservation{LinkID: 3, ProjectName: "Shop", Destination: Destination{Kind: KindGitHub, BodyTemplate: s.template}}, s.reserveErr
 }
 
 func (s *stubLinks) Complete(_ context.Context, linkID int64, ref ExternalRef) (Link, error) {
@@ -195,5 +196,37 @@ func TestPreviewShowsTheRequestWithoutCredentials(t *testing.T) {
 	}
 	if strings.Contains(preview.Body, testToken) || !strings.Contains(preview.Body, "[Shop] TypeError") || !strings.Contains(preview.Body, `"env":"production"`) {
 		t.Fatalf("body = %s", preview.Body)
+	}
+}
+
+func TestAnAnswerThatCanRepeatTheTemplateIsForOwners(t *testing.T) {
+	failure := &CreateError{Summary: "http: HTTP 400", Reason: "bad routing_key", Reply: `{"routing_key":"key"}`, MayExist: true}
+	_, _, _, err := createWith(t, &stubLinks{template: `{"routing_key":"key"}`}, &stubProvider{err: failure})
+	restricted, ok := errors.AsType[*CreateError](err)
+	if !ok || !restricted.OwnerOnly || restricted.Reply != failure.Reply {
+		t.Fatalf("CreateTask = %+v", err)
+	}
+	shown := restricted.ForMember()
+	if shown.Reply != "" || strings.Contains(shown.Error(), "routing_key") || !shown.MayExist || !strings.HasPrefix(shown.Error(), "http: HTTP 400") {
+		t.Fatalf("member sees %+v", shown)
+	}
+	_, _, _, err = createWith(t, &stubLinks{}, &stubProvider{err: failure})
+	if plain, ok := errors.AsType[*CreateError](err); !ok || plain.ForMember().Reply != failure.Reply {
+		t.Fatalf("without a template CreateTask = %+v", err)
+	}
+}
+
+func TestAnEditCannotSendAStoredTemplateToAnotherAddress(t *testing.T) {
+	integrations := &stubIntegrations{
+		integration: Integration{ID: 1, Name: "Next", Kind: KindHTTP, Target: "https://next.example", BodyTemplate: `{"key":"k"}`, Enabled: true},
+		destination: Destination{Kind: KindHTTP, Target: "https://next.example", BodyTemplate: `{"key":"k"}`},
+	}
+	service := NewService(integrations, nil, nil, Options{})
+	elsewhere, template := "https://elsewhere.example", `{"key":"other"}`
+	if _, _, err := service.EditIntegration(t.Context(), 1, 1, IntegrationEdit{Target: &elsewhere}); !errors.Is(err, ErrInvalidIntegration) {
+		t.Fatalf("EditIntegration = %v, want a refusal", err)
+	}
+	if _, _, err := service.EditIntegration(t.Context(), 1, 1, IntegrationEdit{Target: &elsewhere, BodyTemplate: &template}); err != nil {
+		t.Fatalf("EditIntegration with the template again = %v", err)
 	}
 }

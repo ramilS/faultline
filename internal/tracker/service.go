@@ -239,7 +239,7 @@ func (s *Service) CreateTask(ctx context.Context, detail issue.Detail, event *is
 		if releaseErr := s.links.Release(ctx, reservation.LinkID); releaseErr != nil {
 			s.options.ReportFailure(fmt.Errorf("release tracker link %d: %w", reservation.LinkID, releaseErr))
 		}
-		return Link{}, err
+		return Link{}, ownerOnlyWithTemplate(err, reservation.Destination)
 	}
 	link, err := s.links.Complete(ctx, reservation.LinkID, ref)
 	if err != nil {
@@ -250,6 +250,16 @@ func (s *Service) CreateTask(ctx context.Context, detail issue.Detail, event *is
 		}
 	}
 	return link, nil
+}
+
+func ownerOnlyWithTemplate(err error, destination Destination) error {
+	failure, ok := errors.AsType[*CreateError](err)
+	if !ok || destination.BodyTemplate == "" {
+		return err
+	}
+	restricted := *failure
+	restricted.OwnerOnly = true
+	return &restricted
 }
 
 func outcomeOf(err error) Outcome {

@@ -254,3 +254,16 @@ func TestTaskCreationRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyAnOwnerSeesAnAnswerThatCanRepeatTheTemplate(t *testing.T) {
+	failure := &tracker.CreateError{Summary: "http: HTTP 400", Reason: "bad routing_key", Reply: "routing_key", OwnerOnly: true}
+	for role, sees := range map[auth.Role]bool{auth.RoleOwner: true, auth.RoleMember: false} {
+		request := linkRequest(http.MethodPost, `{"integration_id":4}`)
+		request = request.WithContext(ContextWithUser(request.Context(), auth.User{ID: 2, Role: role}))
+		recorder := httptest.NewRecorder()
+		linkHandler(&stubTrackers{err: failure}, openIssue()).Create(recorder, request)
+		if recorder.Code != http.StatusBadGateway || strings.Contains(recorder.Body.String(), "routing_key") != sees {
+			t.Errorf("%s sees %d %s", role, recorder.Code, recorder.Body)
+		}
+	}
+}

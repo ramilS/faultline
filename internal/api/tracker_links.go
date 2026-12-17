@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/tracker"
 )
@@ -115,7 +116,10 @@ func (h *TrackerLinkHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !h.applyError(w, "load event for task", err) {
 		return
 	}
-	link, err := h.service.CreateTask(r.Context(), detail, event, request.IntegrationID, user)
+	link, err := h.service.CreateTask(r.Context(), detail, event, request.IntegrationID, user.ID)
+	if failure, failed := errors.AsType[*tracker.CreateError](err); failed && user.Role != auth.RoleOwner {
+		err = failure.ForMember()
+	}
 	if !h.applyError(w, "create task", err) {
 		return
 	}
@@ -141,7 +145,7 @@ func (h *TrackerLinkHandler) Attach(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	link, err := h.service.AttachTask(r.Context(), detail.Issue.ID, request.IntegrationID, user, request.URL)
+	link, err := h.service.AttachTask(r.Context(), detail.Issue.ID, request.IntegrationID, user.ID, request.URL)
 	if !h.applyError(w, "attach task", err) {
 		return
 	}
@@ -189,12 +193,12 @@ func (h *TrackerLinkHandler) linkableIssue(w http.ResponseWriter, r *http.Reques
 	return detail, ok
 }
 
-func signedInUser(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func signedInUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {
 	user, ok := UserFromContext(r.Context())
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 	}
-	return user.ID, ok
+	return user, ok
 }
 
 // taskFailureResponse explains a task the tracker did not confirm. may_exist

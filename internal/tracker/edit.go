@@ -44,6 +44,9 @@ func (e IntegrationEdit) NewIntegrationInput() (IntegrationInput, error) {
 }
 
 func (e IntegrationEdit) applyTo(current Integration) (IntegrationInput, error) {
+	if e.Target != nil && *e.Target != current.Target && current.BodyTemplate != "" && e.BodyTemplate == nil {
+		return IntegrationInput{}, invalid("enter the body template again when changing the URL: it can hold a credential")
+	}
 	edited := inputOf(current)
 	if e.Kind != "" {
 		edited.Kind = e.Kind
