@@ -238,7 +238,7 @@ func (stubNativeDebugRepository) Find(context.Context, int64, string) (nativedeb
 }
 func (stubNativeDebugRepository) MarkUsed(context.Context, int64, string) error { return nil }
 
-type appDataScrubbingServiceStub struct{}
+type appDataScrubbingServiceStub struct{ api.DataScrubbingService }
 
 func (*appDataScrubbingServiceStub) Get(context.Context, int64) (scrub.Config, error) {
 	return scrub.DefaultConfig(), nil
@@ -256,7 +256,7 @@ func (*appDataScrubbingServiceStub) Update(_ context.Context, _ int64, config sc
 	return config, nil
 }
 
-type appGlobalDataScrubbingServiceStub struct{}
+type appGlobalDataScrubbingServiceStub struct{ api.GlobalDataScrubbingService }
 
 func (*appGlobalDataScrubbingServiceStub) GetGlobal(context.Context) ([]scrub.Rule, error) {
 	return nil, nil
@@ -270,7 +270,7 @@ func (*appGlobalDataScrubbingServiceStub) UpdateGlobal(_ context.Context, rules 
 	return rules, nil
 }
 
-type appGroupingRuleServiceStub struct{}
+type appGroupingRuleServiceStub struct{ api.GroupingRuleService }
 
 func (*appGroupingRuleServiceStub) ListRules(context.Context, string) ([]grouping.Rule, error) {
 	return nil, nil
@@ -281,8 +281,8 @@ func (*appGroupingRuleServiceStub) CreateRule(context.Context, int64, string, st
 func (*appGroupingRuleServiceStub) UpdateRule(context.Context, int64, int64, string, string) (grouping.Rule, error) {
 	return grouping.Rule{}, nil
 }
-func (*appGroupingRuleServiceStub) MoveRule(context.Context, int64, int64, grouping.MoveDirection) (grouping.Rule, error) {
-	return grouping.Rule{}, nil
+func (*appGroupingRuleServiceStub) MoveRule(context.Context, int64, int64, grouping.MoveDirection) (before, after grouping.Rule, err error) {
+	return grouping.Rule{}, grouping.Rule{}, nil
 }
 func (*appGroupingRuleServiceStub) DeleteRule(context.Context, int64, int64) error { return nil }
 

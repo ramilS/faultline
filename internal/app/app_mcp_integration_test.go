@@ -145,11 +145,11 @@ func TestMCPToolsRunUnderTheTokenOwnersScope(t *testing.T) {
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
 		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
-		if readOnly == (tool.Name == "update_issue") {
+		if writes := tool.Name == "update_issue" || tool.Name == "merge_issues"; readOnly == writes {
 			t.Errorf("tool %s read-only hint = %v", tool.Name, readOnly)
 		}
 	}
-	if strings.Join(names, ",") != "get_event,get_issue,get_issue_stats,list_issue_events,list_projects,search_issues,update_issue" {
+	if strings.Join(names, ",") != "get_event,get_issue,get_issue_stats,list_issue_events,list_issue_feedback,list_projects,list_tag_values,merge_issues,search_issues,update_issue" {
 		t.Fatalf("tools = %v", names)
 	}
 
@@ -239,8 +239,8 @@ func TestMCPUpdateIssueNeedsAWriteToken(t *testing.T) {
 	if listed := fixture.getJSON(t, server, "/api/v1/auth/tokens"); !strings.Contains(listed, `"scope":"read"`) || !strings.Contains(listed, `"scope":"read_write"`) {
 		t.Fatalf("GET /api/v1/auth/tokens = %s, want both scopes", listed)
 	}
-	if response := postAPIToken(t, server, fixture.cookie, `{"name":"ci","scope":"admin"}`); response.StatusCode != http.StatusBadRequest {
-		t.Fatalf("POST with scope admin = %d, want 400: %s", response.StatusCode, response.body)
+	if response := postAPIToken(t, server, fixture.cookie, `{"name":"ci","scope":"root"}`); response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("POST with scope root = %d, want 400: %s", response.StatusCode, response.body)
 	}
 	session := connectMCP(t, server, writer.raw)
 

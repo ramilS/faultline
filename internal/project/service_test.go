@@ -87,6 +87,15 @@ func (r *fakeProjects) UpdateEventRateLimit(_ context.Context, slug string, perM
 	return Project{ID: 1, Slug: slug, EventRateLimitPerMinute: perMinute}, nil
 }
 
+func (r *fakeProjects) Edit(_ context.Context, _ string, edit func(Project) (Project, error)) (before, after Project, err error) {
+	before = r.project
+	if after, err = edit(before); err != nil {
+		return Project{}, Project{}, err
+	}
+	r.project = after
+	return before, after, nil
+}
+
 type fakeKeys struct {
 	created   []CreateKey
 	key       Key

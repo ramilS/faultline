@@ -443,6 +443,102 @@ func TestRulesRunBeforeTheBuiltInScrubbers(t *testing.T) {
 	}
 }
 
+func TestARuleAfterTheBuiltInsCannotHideASecretFromThem(t *testing.T) {
+	cases := map[string]struct {
+		rule       Rule
+		text, want string
+	}{
+		"pair": {Rule{Name: "pairs", Pattern: `=`, Replacement: ": "}, "password=hunter2", "password: [Filtered]"},
+		"card": {Rule{Name: "digits", Pattern: `(\d{4})`, Replacement: "${1}_"}, "card 4111111111111111 order 1234", "card [Filtered] order 1234_"},
+	}
+	for name, tc := range cases {
+		tc.rule.AfterBuiltIns = true
+		project := DefaultConfig()
+		project.Rules = []Rule{tc.rule}
+		for scope, scrubber := range map[string]*Scrubber{
+			"project": mustNew(t, project), "global": mustNewWithGlobal(t, DefaultConfig(), []Rule{tc.rule}),
+		} {
+			t.Run(name+" "+scope, func(t *testing.T) {
+				if got := scrubber.String(tc.text); got != tc.want {
+					t.Fatalf("String = %q, want %q", got, tc.want)
+				}
+			})
+		}
+	}
+}
+
+func TestRulesAfterTheBuiltInsSeeTheResultOfTheEarlierRules(t *testing.T) {
+	step := func(from, to string, after bool) Rule {
+		return Rule{Name: from, Pattern: from, Replacement: to, AfterBuiltIns: after}
+	}
+	config := DefaultConfig()
+	config.Rules = []Rule{step("c", "d", true), step("a", "b", false)}
+	global := []Rule{step("b", "c", true)}
+
+	if got := mustNewWithGlobal(t, config, global).String("a c"); got != "c d" {
+		t.Fatalf("String = %q, want each later rule applied once to the earlier rule's result", got)
+	}
+	config.Enabled = false
+	if got := mustNewWithGlobal(t, config, global).String("a b c"); got != "a c c" {
+		t.Fatalf("String with project scrubbing off = %q, want only the global rule applied", got)
+	}
+}
+
+func TestAnAddedRuleNeverUncoversWhatAnotherOneRedacts(t *testing.T) {
+	order := Rule{Name: "order", Pattern: `ord-\d+`, AfterBuiltIns: true}
+	for name, added := range map[string]Rule{
+		"shorter match": {Name: "prefix", Pattern: `ord-`, Replacement: "order "},
+		"longer match":  {Name: "keep", Pattern: `(id ord-\d+)`, Replacement: "${1}"},
+		"same match":    {Name: "same", Pattern: `(ord-\d+)`, Replacement: "${1}"},
+	} {
+		added.AfterBuiltIns = true
+		for scope, rules := range map[string][2]Rule{"global added": {added, order}, "project added": {order, added}} {
+			t.Run(name+" "+scope, func(t *testing.T) {
+				config := DefaultConfig()
+				config.Rules = []Rule{rules[1]}
+				got := mustNewWithGlobal(t, config, []Rule{rules[0]}).String("id ord-123 paid")
+				if strings.Contains(got, "123") || !strings.HasSuffix(got, Filtered+" paid") {
+					t.Fatalf("String = %q, want the order number redacted", got)
+				}
+			})
+		}
+	}
+}
+
+func TestRulesAfterTheBuiltInsShareTheMatchLimit(t *testing.T) {
+	config := DefaultConfig()
+	config.Rules = []Rule{{Name: "a", Pattern: `a`, Replacement: "x", AfterBuiltIns: true}, {Name: "b", Pattern: `b`, Replacement: "y", AfterBuiltIns: true}}
+	each := maxRuleMatchInts / 4
+
+	if got := mustNew(t, config).String(strings.Repeat("ab", each)); got != strings.Repeat("xy", each) {
+		t.Fatalf("a text at the limit was not rewritten: %d bytes", len(got))
+	}
+	if got := mustNew(t, config).String(strings.Repeat("ab", each+1)); got != Filtered {
+		t.Fatalf("a text past the limit = %d bytes, want %q", len(got), Filtered)
+	}
+}
+
+func TestRulesAfterTheBuiltInsShareTheGrowthLimit(t *testing.T) {
+	config := DefaultConfig()
+	config.Rules = []Rule{
+		{Name: "five", Pattern: `a`, Replacement: strings.Repeat("b", 5)},
+		{Name: "nine", Pattern: `bbbbb`, Replacement: strings.Repeat("c", 9), AfterBuiltIns: true},
+	}
+	if got := mustNew(t, config).String(strings.Repeat("a", 1000)); got != Filtered {
+		t.Fatalf("String = %d bytes, want exactly %q", len(got), Filtered)
+	}
+
+	amplifying := amplifyingConfig()
+	for index := range amplifying.Rules {
+		amplifying.Rules[index].AfterBuiltIns = true
+	}
+	payload := manyTinyStrings(1000)
+	out, err := mustNew(t, amplifying).Payload(payload, false)
+	if limit := 2*len(payload) + payloadGrowthAllowance + 1000*len(Filtered); err != nil || len(out) > limit {
+		t.Fatalf("payload grew to %d bytes, %v; want at most %d", len(out), err, limit)
+	}
+}
+
 func TestApplyRulesNeverReplacesAnEmptyMatch(t *testing.T) {
 	rules := []compiledRule{newCompiledRule(regexp.MustCompile(`\b`), Filtered, 0)}
 	got, changed, overflow := applyRules("hello world", rules, 1<<20)

@@ -17,6 +17,7 @@ import (
 )
 
 type stubNotificationService struct {
+	NotificationService
 	channels  []notify.Channel
 	err       error
 	created   *notify.ChannelInput
@@ -304,6 +305,41 @@ func TestSendTestNotificationReturnsTheDestinationsRefusalAs502(t *testing.T) {
 	}
 	if reported.last != nil {
 		t.Fatalf("a destination's refusal was reported as a server error: %v", reported.last)
+	}
+}
+
+type unloggedTestChannels struct {
+	notify.ChannelRepository
+	logErr error
+}
+
+func (unloggedTestChannels) Get(context.Context, int64, int64) (notify.Channel, notify.Destination, error) {
+	return notify.Channel{}, notify.Destination{}, nil
+}
+
+func (u unloggedTestChannels) RecordAttempt(context.Context, notify.Attempt) error { return u.logErr }
+
+type refusingTransport struct{ err error }
+
+func (r refusingTransport) Send(context.Context, notify.Destination, notify.Notification, int64) (notify.Reply, error) {
+	return notify.Reply{}, r.err
+}
+
+func TestSendTestNotificationReportsThatItsRefusalWasNotLogged(t *testing.T) {
+	logErr := errors.New("connection reset")
+	refusal := &notify.SendError{Message: "slack: HTTP 404: no_service", Permanent: true}
+	service := notify.NewService(unloggedTestChannels{logErr: logErr}, refusingTransport{err: refusal}, notify.ServiceOptions{})
+	recorder := httptest.NewRecorder()
+	var reported []error
+
+	NewInstanceNotificationHandler(service, Options{ReportError: func(err error) { reported = append(reported, err) }}).
+		SendTest(recorder, notificationRequest(http.MethodPost, "/", ""))
+
+	if recorder.Code != http.StatusBadGateway || strings.TrimSpace(recorder.Body.String()) != `{"error":"slack: HTTP 404: no_service"}` {
+		t.Fatalf("response = %d %s, want the destination's reason", recorder.Code, recorder.Body.String())
+	}
+	if len(reported) != 1 || !errors.Is(reported[0], logErr) {
+		t.Fatalf("reported = %v, want the log failure", reported)
 	}
 }
 

@@ -16,6 +16,7 @@ const inboundFiltersBodyLimit = 64 << 10
 type InboundFilterService interface {
 	Get(ctx context.Context, projectID int64) (inboundfilter.Overview, error)
 	Update(ctx context.Context, projectID int64, config inboundfilter.Config) (inboundfilter.Overview, error)
+	Edit(ctx context.Context, projectID int64, edit inboundfilter.Edit) (before, after inboundfilter.Config, err error)
 }
 
 type InboundFilterHandler struct {

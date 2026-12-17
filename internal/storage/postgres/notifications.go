@@ -66,12 +66,16 @@ func (repository *notificationChannelRepository) List(ctx context.Context, proje
 }
 
 func (repository *notificationChannelRepository) Get(ctx context.Context, projectID, channelID int64) (notify.Channel, notify.Destination, error) {
+	return channelWithDestination(ctx, repository.pool, projectID, channelID)
+}
+
+func channelWithDestination(ctx context.Context, queries rowQuerier, projectID, channelID int64) (notify.Channel, notify.Destination, error) {
 	var (
 		channel notify.Channel
 		secret  string
 	)
 	var headers []notify.Header
-	row := repository.pool.QueryRow(ctx, `SELECT `+notificationChannelColumns+`, secret, headers FROM notification_channels WHERE `+channelInScope+` AND id = $2`, projectID, channelID)
+	row := queries.QueryRow(ctx, `SELECT `+notificationChannelColumns+`, secret, headers FROM notification_channels WHERE `+channelInScope+` AND id = $2`, projectID, channelID)
 	err := row.Scan(append(notificationChannelTargets(&channel), &secret, &headers)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return notify.Channel{}, notify.Destination{}, notify.ErrChannelNotFound
@@ -196,18 +200,57 @@ func channelByID(ctx context.Context, tx pgx.Tx, channelID int64) (notify.Channe
 	return redactChannel(channel), nil
 }
 
-// Update also clears the channel's last error: it described the previous
-// configuration, and leaving it up would read as a verdict on the new one.
 func (repository *notificationChannelRepository) Update(ctx context.Context, projectID, channelID int64, input notify.ChannelInput) (notify.Channel, error) {
+	var updated notify.Channel
+	err := pgx.BeginFunc(ctx, repository.pool, func(tx pgx.Tx) error {
+		var err error
+		updated, err = updateChannel(ctx, tx, projectID, channelID, input)
+		return err
+	})
+	if err != nil {
+		return notify.Channel{}, err
+	}
+	return updated, nil
+}
+
+// Edit locks the channel in a statement of its own: a statement that waits for
+// the lock would read the channel's project list as it was before the wait.
+func (repository *notificationChannelRepository) Edit(ctx context.Context, projectID, channelID int64, edit func(notify.Channel, notify.Destination) (*notify.ChannelInput, error)) (before, after notify.Channel, err error) {
+	err = pgx.BeginFunc(ctx, repository.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM notification_channels WHERE `+channelInScope+` AND id = $2 FOR NO KEY UPDATE`, projectID, channelID); err != nil {
+			return fmt.Errorf("lock notification channel: %w", err)
+		}
+		var destination notify.Destination
+		var err error
+		before, destination, err = channelWithDestination(ctx, tx, projectID, channelID)
+		if err != nil {
+			return err
+		}
+		input, err := edit(before, destination)
+		if err != nil {
+			return err
+		}
+		if input == nil {
+			after = before
+			return nil
+		}
+		after, err = updateChannel(ctx, tx, projectID, channelID, *input)
+		return err
+	})
+	if err != nil {
+		return notify.Channel{}, notify.Channel{}, err
+	}
+	return before, after, nil
+}
+
+// updateChannel also clears the channel's last error: it described the
+// previous configuration, and leaving it up would read as a verdict on the new
+// one.
+func updateChannel(ctx context.Context, tx pgx.Tx, projectID, channelID int64, input notify.ChannelInput) (notify.Channel, error) {
 	headers, err := encodeHeaders(input.Headers)
 	if err != nil {
 		return notify.Channel{}, err
 	}
-	tx, err := repository.pool.Begin(ctx)
-	if err != nil {
-		return notify.Channel{}, fmt.Errorf("begin update notification channel: %w", err)
-	}
-	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
 		UPDATE notification_channels SET
 			name = $3, target = $4, secret = COALESCE($5, secret), proxy_url = COALESCE($6, proxy_url), enabled = $7,
@@ -232,14 +275,7 @@ func (repository *notificationChannelRepository) Update(ctx context.Context, pro
 	if err := linkChannelProjects(ctx, tx, channelID, input.Projects); err != nil {
 		return notify.Channel{}, err
 	}
-	channel, err := channelByID(ctx, tx, channelID)
-	if err != nil {
-		return notify.Channel{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return notify.Channel{}, fmt.Errorf("commit notification channel update: %w", err)
-	}
-	return channel, nil
+	return channelByID(ctx, tx, channelID)
 }
 
 func (repository *notificationChannelRepository) Delete(ctx context.Context, projectID, channelID int64) error {
@@ -336,9 +372,13 @@ func (repository *notificationChannelRepository) Attempts(ctx context.Context, p
 		return nil, notify.ErrChannelNotFound
 	}
 	rows, err := repository.pool.Query(ctx, `
-		SELECT id, channel_id, COALESCE(issue_id, 0), trigger, attempt, attempted_at, COALESCE(status_code, 0), response_body, error, outcome
-		FROM notification_delivery_attempts WHERE channel_id = $1
-		ORDER BY id DESC LIMIT $2
+		SELECT a.id, a.channel_id, COALESCE(a.issue_id, 0), a.trigger, a.attempt, a.attempted_at, COALESCE(a.status_code, 0), a.response_body, a.error, a.outcome,
+		       COALESCE(p.slug, '')
+		FROM notification_delivery_attempts a
+		LEFT JOIN issues i ON i.id = a.issue_id
+		LEFT JOIN projects p ON p.id = i.project_id
+		WHERE a.channel_id = $1
+		ORDER BY a.id DESC LIMIT $2
 	`, channelID, notify.AttemptsKeptPerChannel)
 	if err != nil {
 		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
@@ -346,7 +386,7 @@ func (repository *notificationChannelRepository) Attempts(ctx context.Context, p
 	attempts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (notify.Attempt, error) {
 		var attempt notify.Attempt
 		err := row.Scan(&attempt.ID, &attempt.ChannelID, &attempt.IssueID, &attempt.Trigger, &attempt.Number, &attempt.At,
-			&attempt.StatusCode, &attempt.ResponseBody, &attempt.Error, &attempt.Outcome)
+			&attempt.StatusCode, &attempt.ResponseBody, &attempt.Error, &attempt.Outcome, &attempt.ProjectSlug)
 		return attempt, err
 	})
 	if err != nil {
@@ -363,8 +403,12 @@ func tagFiltersOrEmpty(filters []notify.TagFilter) []notify.TagFilter {
 }
 
 func (repository *notificationChannelRepository) ProjectMuteRules(ctx context.Context, projectID int64) ([]notify.MuteRule, error) {
+	return projectMuteRules(ctx, repository.pool, projectID)
+}
+
+func projectMuteRules(ctx context.Context, queries rowQuerier, projectID int64) ([]notify.MuteRule, error) {
 	rules := []notify.MuteRule{}
-	err := repository.pool.QueryRow(ctx, `
+	err := queries.QueryRow(ctx, `
 		SELECT COALESCE(r.rules, '[]'::jsonb) FROM projects p
 		LEFT JOIN notification_project_mute_rules r ON r.project_id = p.id
 		WHERE p.id = $1
@@ -379,7 +423,46 @@ func (repository *notificationChannelRepository) ProjectMuteRules(ctx context.Co
 }
 
 func (repository *notificationChannelRepository) SetProjectMuteRules(ctx context.Context, projectID int64, rules []notify.MuteRule) error {
-	tag, err := repository.pool.Exec(ctx, `
+	return pgx.BeginFunc(ctx, repository.pool, func(tx pgx.Tx) error {
+		return setProjectMuteRules(ctx, tx, projectID, rules)
+	})
+}
+
+// EditProjectMuteRules locks the project, because the rules have no row until
+// the first is saved, and reads them in the next statement: one that waits for
+// the lock would read them as they were before the wait.
+func (repository *notificationChannelRepository) EditProjectMuteRules(ctx context.Context, projectID int64, edit func([]notify.MuteRule) ([]notify.MuteRule, error)) (before, after []notify.MuteRule, err error) {
+	err = pgx.BeginFunc(ctx, repository.pool, func(tx pgx.Tx) error {
+		if err := lockProjectMuteRules(ctx, tx, projectID); err != nil {
+			return err
+		}
+		var err error
+		if before, err = projectMuteRules(ctx, tx, projectID); err != nil {
+			return err
+		}
+		if after, err = edit(before); err != nil {
+			return err
+		}
+		return setProjectMuteRules(ctx, tx, projectID, after)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return before, after, nil
+}
+
+func lockProjectMuteRules(ctx context.Context, tx pgx.Tx, projectID int64) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id = $1 FOR NO KEY UPDATE`, projectID); err != nil {
+		return fmt.Errorf("lock project for mute rules: %w", err)
+	}
+	return nil
+}
+
+func setProjectMuteRules(ctx context.Context, tx pgx.Tx, projectID int64, rules []notify.MuteRule) error {
+	if err := lockProjectMuteRules(ctx, tx, projectID); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
 		INSERT INTO notification_project_mute_rules (project_id, rules)
 		SELECT id, $2 FROM projects WHERE id = $1
 		ON CONFLICT (project_id) DO UPDATE SET rules = EXCLUDED.rules

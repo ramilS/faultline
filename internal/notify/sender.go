@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -134,14 +136,14 @@ func (s *Sender) sendPreset(ctx context.Context, destination Destination, n Noti
 	}
 	status, header, body, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
-		return Reply{}, transportError(prefix, err)
+		return Reply{}, transportError(prefix, destination, err)
 	}
 	reply := Reply{Status: status, Body: body}
 	if status >= 200 && status < 300 {
 		return reply, nil
 	}
 	message := fmt.Sprintf("%s: HTTP %d", prefix, status)
-	if reason := describeReply(body); reason != "" {
+	if reason := describeReply(body, destination); reason != "" {
 		message += ": " + reason
 	}
 	return reply, &SendError{Message: message, Permanent: !retryableStatus(status), RetryAfter: retryAfterHeader(header)}
@@ -188,7 +190,7 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 	endpoint := s.telegramAPI + "/bot" + destination.Secret + "/sendMessage"
 	status, header, answer, err := s.post(ctx, client, outgoing{url: endpoint, body: body, contentType: contentTypeJSON})
 	if err != nil {
-		return Reply{}, transportError("telegram", err)
+		return Reply{}, transportError("telegram", destination, err)
 	}
 	reply := Reply{Status: status, Body: answer}
 	var parsed telegramResponse
@@ -198,7 +200,7 @@ func (s *Sender) sendTelegram(ctx context.Context, destination Destination, n No
 	}
 	message := fmt.Sprintf("telegram: HTTP %d", status)
 	if parsed.Description != "" {
-		message += ": " + truncate(parsed.Description, maxErrorRunes)
+		message += ": " + truncate(blankSecrets(parsed.Description, destination), maxErrorRunes)
 	}
 	retryAfter := time.Duration(parsed.Parameters.RetryAfter) * time.Second
 	if retryAfter == 0 {
@@ -237,6 +239,7 @@ func (s *Sender) telegramClientFor(proxy string) (*http.Client, error) {
 
 func proxiedTelegramClient(transport *http.Transport, proxyURL *url.URL, timeout time.Duration) *http.Client {
 	transport.Proxy = http.ProxyURL(proxyURL)
+	transport.OnProxyConnectResponse = refuseProxyStatus
 	transport.DisableKeepAlives = true
 	return netguard.NewClient(transport, timeout)
 }
@@ -290,7 +293,7 @@ func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Not
 	}
 	status, header, body, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {
-		return Reply{}, transportError("webhook", err)
+		return Reply{}, transportError("webhook", destination, err)
 	}
 	reply := Reply{Status: status, Body: body}
 	if status >= 200 && status < 300 {
@@ -336,14 +339,62 @@ func (s *Sender) post(ctx context.Context, client *http.Client, out outgoing) (i
 // transportError strips the *url.Error wrapper, whose message repeats the
 // full request URL — the Telegram bot token included. A refused destination
 // is permanent: the address will not become allowed by retrying.
-func transportError(prefix string, err error) *SendError {
+func transportError(prefix string, destination Destination, err error) *SendError {
 	if urlError, ok := errors.AsType[*url.Error](err); ok {
 		err = urlError.Err
 	}
+	_, refused := errors.AsType[*netguard.RefusedDestinationError](err)
+	return &SendError{Message: prefix + ": " + truncate(blankSecrets(transportReason(err), destination), maxErrorRunes), Permanent: refused}
+}
+
+// transportReason returns the text only of errors that cannot quote what the
+// destination sent: net/http puts a reply it cannot parse into its message, and
+// that reply can echo the request.
+func transportReason(err error) string {
 	if refused, ok := errors.AsType[*netguard.RefusedDestinationError](err); ok {
-		return &SendError{Message: prefix + ": " + refused.Error(), Permanent: true}
+		return refused.Error()
 	}
-	return &SendError{Message: prefix + ": " + truncate(err.Error(), maxErrorRunes)}
+	if refused, ok := errors.AsType[*proxyRefusedError](err); ok {
+		return refused.Error()
+	}
+	if network, ok := errors.AsType[*net.OpError](err); ok {
+		return network.Error()
+	}
+	if lookup, ok := errors.AsType[*net.DNSError](err); ok {
+		return lookup.Error()
+	}
+	if certificate, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return certificate.Error()
+	}
+	if record, ok := errors.AsType[tls.RecordHeaderError](err); ok {
+		return record.Error()
+	}
+	if timeout, ok := errors.AsType[net.Error](err); ok && timeout.Timeout() {
+		return "timed out waiting for the destination"
+	}
+	switch {
+	case errors.Is(err, http.ErrSchemeMismatch):
+		return http.ErrSchemeMismatch.Error()
+	case errors.Is(err, context.Canceled):
+		return context.Canceled.Error()
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "the destination closed the connection before it finished its answer"
+	default:
+		return "the destination did not answer with valid HTTP"
+	}
+}
+
+type proxyRefusedError struct{ status int }
+
+func (e *proxyRefusedError) Error() string {
+	return fmt.Sprintf("the proxy answered HTTP %d", e.status)
+}
+
+func refuseProxyStatus(_ context.Context, _ *url.URL, _ *http.Request, response *http.Response) error {
+	if response.StatusCode != http.StatusOK {
+		return &proxyRefusedError{status: response.StatusCode}
+	}
+	return nil
 }
 
 func retryableStatus(status int) bool {

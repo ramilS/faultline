@@ -71,6 +71,27 @@ func (m *memoryChannels) SetProjectMuteRules(_ context.Context, _ int64, rules [
 	return nil
 }
 
+func (m *memoryChannels) Edit(ctx context.Context, projectID, channelID int64, edit func(Channel, Destination) (*ChannelInput, error)) (before, after Channel, err error) {
+	before, destination, err := m.Get(ctx, projectID, channelID)
+	if err != nil {
+		return Channel{}, Channel{}, err
+	}
+	m.lastUpdate, err = edit(before, destination)
+	if err != nil {
+		return Channel{}, Channel{}, err
+	}
+	return before, before, nil
+}
+
+func (m *memoryChannels) EditProjectMuteRules(_ context.Context, _ int64, edit func([]MuteRule) ([]MuteRule, error)) (before, after []MuteRule, err error) {
+	before = m.projectMute
+	if after, err = edit(before); err != nil {
+		return nil, nil, err
+	}
+	m.projectMute = after
+	return before, after, nil
+}
+
 func validTelegram() ChannelInput {
 	return ChannelInput{
 		Name: "Ops chat", Kind: KindTelegram, Target: "-1001234567890", Secret: new("123456789:AAEhBP0av28fsJz-2kqEs_a1b2c3d4e5f6g"),

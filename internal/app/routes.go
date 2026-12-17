@@ -206,7 +206,16 @@ func mcpRoutes(dependencies Dependencies) []route {
 		Issues:   dependencies.IssueService,
 		Projects: dependencies.ProjectService,
 		Users:    dependencies.UserAdminService,
-	}, api.Options{ReportError: dependencies.ReportError})
+		Feedback: dependencies.Feedback,
+
+		InboundFilters:      dependencies.InboundFilterService,
+		SpikeProtection:     dependencies.SpikeProtectionService,
+		GroupingRules:       dependencies.GroupingRuleService,
+		DataScrubbing:       dependencies.DataScrubbingService,
+		GlobalDataScrubbing: dependencies.GlobalDataScrubbingService,
+		Notifications:       dependencies.NotificationService,
+		PublicURL:           dependencies.PublicURL,
+	}, api.Options{ReportError: dependencies.ReportError, Audit: dependencies.Audit})
 	return []route{
 		{pattern: "/mcp", gate: gatePublic, handler: handler},
 	}

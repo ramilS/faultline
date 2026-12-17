@@ -13,6 +13,7 @@ import (
 )
 
 type stubGlobalScrubbingService struct {
+	GlobalDataScrubbingService
 	rules []scrub.Rule
 	err   error
 	puts  int
@@ -59,6 +60,7 @@ func TestUpdateGlobalDataScrubbingRefusesABodyWithoutRules(t *testing.T) {
 // preview while counting what would have reached storage. A nil latestEvent
 // means the project has no stored events.
 type recordingScrubbingRepository struct {
+	scrub.Repository
 	writes       int
 	globalRules  []scrub.Rule
 	storesUserIP bool

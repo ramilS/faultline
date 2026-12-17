@@ -82,6 +82,53 @@ func (store *ProjectSettingsStore) Update(ctx context.Context, projectID int64, 
 	return nil
 }
 
+func (store *ProjectSettingsStore) Edit(ctx context.Context, projectID int64, edit func(scrub.Config) (scrub.Config, error)) (before, after scrub.Config, err error) {
+	err = pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx,
+			`SELECT scrub_data, scrub_extra_fields, scrub_safe_fields, scrub_rules FROM projects WHERE id = $1 FOR NO KEY UPDATE`, projectID,
+		).Scan(&before.Enabled, &before.ExtraFields, &before.SafeFields, &before.Rules)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return project.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock data scrubbing: %w", err)
+		}
+		if after, err = edit(before); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE projects SET scrub_data = $2, scrub_extra_fields = $3, scrub_safe_fields = $4, scrub_rules = $5 WHERE id = $1`,
+			projectID, after.Enabled, after.ExtraFields, after.SafeFields, after.Rules); err != nil {
+			return fmt.Errorf("edit data scrubbing: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return scrub.Config{}, scrub.Config{}, err
+	}
+	return before, after, nil
+}
+
+func (store *ProjectSettingsStore) EditGlobalRules(ctx context.Context, edit func([]scrub.Rule) ([]scrub.Rule, error)) (before, after []scrub.Rule, err error) {
+	err = pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT rules FROM instance_scrubbing FOR NO KEY UPDATE`).Scan(&before); err != nil {
+			return fmt.Errorf("lock global scrubbing rules: %w", err)
+		}
+		var err error
+		if after, err = edit(before); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE instance_scrubbing SET rules = $1`, after); err != nil {
+			return fmt.Errorf("edit global scrubbing rules: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return before, after, nil
+}
+
 func (store *ProjectSettingsStore) GlobalRules(ctx context.Context) ([]scrub.Rule, error) {
 	var rules []scrub.Rule
 	if err := store.pool.QueryRow(ctx, `SELECT rules FROM instance_scrubbing`).Scan(&rules); err != nil {

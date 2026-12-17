@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ type stubOAuthService struct {
 	registerErr  error
 	authUser     auth.User
 	authErr      error
-	decision     oauth.Decision
+	decision     *oauth.Decision
 	noDocuments  bool
 }
 
@@ -38,7 +39,12 @@ func (s *stubOAuthService) Describe(context.Context, int64, string) (oauth.Conse
 	return oauth.Consent{}, nil, nil
 }
 func (s *stubOAuthService) Decide(_ context.Context, _ int64, _ string, decision oauth.Decision) (string, *oauth.Refusal, error) {
-	s.decision = decision
+	if decision.Approve {
+		if _, err := oauth.GrantScope(decision.Access); err != nil {
+			return "", nil, err
+		}
+	}
+	s.decision = &decision
 	return "", nil, nil
 }
 func (s *stubOAuthService) ExchangeCode(_ context.Context, exchange oauth.CodeExchange) (oauth.TokenPair, error) {
@@ -73,7 +79,7 @@ func TestAuthorizationServerMetadataDocument(t *testing.T) {
 
 	want := `{"issuer":"https://faultline.example","authorization_endpoint":"https://faultline.example/oauth/authorize",` +
 		`"token_endpoint":"https://faultline.example/oauth/token","registration_endpoint":"https://faultline.example/oauth/register",` +
-		`"scopes_supported":["mcp:read","mcp:write"],"response_types_supported":["code"],"grant_types_supported":["authorization_code","refresh_token"],` +
+		`"scopes_supported":["mcp:read","mcp:write","mcp:admin"],"response_types_supported":["code"],"grant_types_supported":["authorization_code","refresh_token"],` +
 		`"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"],` +
 		`"client_id_metadata_document_supported":true,"authorization_response_iss_parameter_supported":true}`
 	if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != want {
@@ -103,6 +109,9 @@ func TestProtectedResourceMetadataNamesTheMCPResource(t *testing.T) {
 		t.Fatalf("body %s: %v", recorder.Body, err)
 	}
 	servers, _ := body["authorization_servers"].([]any)
+	if scopes, _ := json.Marshal(body["scopes_supported"]); string(scopes) != `["mcp:read","mcp:write","mcp:admin"]` {
+		t.Fatalf("protected resource scopes = %s", scopes)
+	}
 	if body["resource"] != "https://faultline.example/mcp" || len(servers) != 1 || servers[0] != "https://faultline.example" {
 		t.Fatalf("protected resource metadata = %s", recorder.Body)
 	}
@@ -160,7 +169,7 @@ func TestRegisterAlwaysRegistersAPublicClient(t *testing.T) {
 	api.NewOAuthHandler(service, api.Options{}).Register(recorder, request)
 
 	want := `{"client_id":"abc","client_id_issued_at":1700000000,"client_name":"Cursor","redirect_uris":["http://localhost:4000/cb"],` +
-		`"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"scope":"mcp:read mcp:write"}`
+		`"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"scope":"mcp:read mcp:write mcp:admin"}`
 	if recorder.Code != http.StatusCreated || strings.TrimSpace(recorder.Body.String()) != want {
 		t.Fatalf("register = %d %s", recorder.Code, recorder.Body)
 	}
@@ -235,14 +244,20 @@ func TestMCPChallengePointsAtTheResourceMetadataWhenOAuthIsOn(t *testing.T) {
 	}
 }
 
-func TestDecisionGrantsWriteOnlyWithAnApproval(t *testing.T) {
+func TestDecisionGrantsTheChosenAccess(t *testing.T) {
 	cases := map[string]struct {
-		body string
-		want oauth.Decision
+		role       auth.Role
+		body       string
+		wantStatus int
+		want       *oauth.Decision
 	}{
-		"approve with write":    {`{"approve":true,"write":true}`, oauth.Decision{Approve: true, Write: true}},
-		"approve without write": {`{"approve":true}`, oauth.Decision{Approve: true}},
-		"deny with write":       {`{"approve":false,"write":true}`, oauth.Decision{}},
+		"read":                      {auth.RoleMember, `{"approve":true,"access":"read"}`, http.StatusOK, &oauth.Decision{Approve: true, Access: oauth.AccessRead}},
+		"read and write":            {auth.RoleMember, `{"approve":true,"access":"read_write"}`, http.StatusOK, &oauth.Decision{Approve: true, Access: oauth.AccessReadWrite}},
+		"admin by an owner":         {auth.RoleOwner, `{"approve":true,"access":"admin"}`, http.StatusOK, &oauth.Decision{Approve: true, Access: oauth.AccessAdmin}},
+		"admin by a member":         {auth.RoleMember, `{"approve":true,"access":"admin"}`, http.StatusForbidden, nil},
+		"unknown access":            {auth.RoleOwner, `{"approve":true,"access":"root"}`, http.StatusBadRequest, nil},
+		"approval without a choice": {auth.RoleOwner, `{"approve":true}`, http.StatusBadRequest, nil},
+		"denial":                    {auth.RoleMember, `{"approve":false}`, http.StatusOK, &oauth.Decision{}},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -251,11 +266,11 @@ func TestDecisionGrantsWriteOnlyWithAnApproval(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/oauth/requests/rid/decision", strings.NewReader(testCase.body))
 			request.Header.Set("Content-Type", "application/json")
 			request.SetPathValue("rid", "rid")
-			request = request.WithContext(api.ContextWithUser(request.Context(), auth.User{ID: 3}))
+			request = request.WithContext(api.ContextWithUser(request.Context(), auth.User{ID: 3, Role: testCase.role}))
 			recorder := httptest.NewRecorder()
 			handler.Decide(recorder, request)
-			if recorder.Code != http.StatusOK || service.decision != testCase.want {
-				t.Fatalf("Decide(%s) = %d, decision %+v; want %+v", testCase.body, recorder.Code, service.decision, testCase.want)
+			if recorder.Code != testCase.wantStatus || !reflect.DeepEqual(service.decision, testCase.want) {
+				t.Fatalf("Decide(%s) = %d, decision %+v; want %d, %+v", testCase.body, recorder.Code, service.decision, testCase.wantStatus, testCase.want)
 			}
 		})
 	}

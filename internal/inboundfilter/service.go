@@ -10,6 +10,10 @@ type Repository interface {
 	// Update stores config and forgets the drop totals of filters it no
 	// longer holds.
 	Update(ctx context.Context, projectID int64, config Config) error
+	// Edit stores what edit makes of the configuration while holding the
+	// project's row, with the same cleanup as Update. An error from edit
+	// stores nothing and is returned as is.
+	Edit(ctx context.Context, projectID int64, edit func(Config) (Config, error)) (before, after Config, err error)
 	Drops(ctx context.Context, projectID int64) (map[string]DropStat, error)
 }
 

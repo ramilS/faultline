@@ -404,6 +404,7 @@ export interface ScrubRule {
   description?: string;
   pattern: string;
   replacement: string;
+  after_built_ins?: boolean;
 }
 
 export interface DataScrubbing {
@@ -786,7 +787,7 @@ export interface TelegramPreferences {
   projects: string[];
 }
 
-export type ApiTokenScope = "read" | "read_write";
+export type AccessLevel = "read" | "read_write" | "admin";
 
 // The server returns the raw token only once, in CreatedApiToken.
 export interface SavedFilter {
@@ -814,7 +815,7 @@ export interface ApiToken {
   id: number;
   name: string;
   token_prefix: string;
-  scope: ApiTokenScope;
+  scope: AccessLevel;
   created_at: string;
   last_used_at: string | null;
   expires_at: string | null;
@@ -1129,10 +1130,10 @@ export interface FaultlineApi {
   createSavedFilter(slug: string | null, input: SavedFilterInput): Promise<SavedFilter>;
   deleteSavedFilter(id: number): Promise<void>;
   listApiTokens(): Promise<ApiToken[]>;
-  createApiToken(name: string, expiresInDays: number | null, scope: ApiTokenScope): Promise<CreatedApiToken>;
+  createApiToken(name: string, expiresInDays: number | null, scope: AccessLevel): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
   describeOAuthRequest(rid: string): Promise<OAuthRequestState>;
-  decideOAuthRequest(rid: string, approve: boolean, write: boolean): Promise<OAuthRequestState>;
+  decideOAuthRequest(rid: string, approve: boolean, access: AccessLevel): Promise<OAuthRequestState>;
   listConnectedApps(): Promise<ConnectedApp[]>;
   revokeConnectedApp(id: number): Promise<void>;
   listGroups(): Promise<Group[]>;
@@ -1541,10 +1542,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     describeOAuthRequest: async (rid) =>
       request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}`, { method: "GET" }),
-    decideOAuthRequest: async (rid, approve, write) =>
+    decideOAuthRequest: async (rid, approve, access) =>
       request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}/decision`, {
         method: "POST",
-        json: { approve, write }
+        json: { approve, access }
       }),
     listConnectedApps: async () => {
       const body = await request<{ grants: ConnectedApp[] }>(fetchImpl, connectedAppsPath, { method: "GET" });

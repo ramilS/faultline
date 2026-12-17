@@ -104,8 +104,8 @@ type Scrubber struct {
 	enabled   bool
 	sensitive []string
 	safe      []string
-	global    []compiledRule
-	project   []compiledRule
+	before    []compiledRule
+	after     []compiledRule
 }
 
 // New builds a Scrubber from config alone.
@@ -116,7 +116,7 @@ func New(config Config) (*Scrubber, error) {
 // NewDefault builds the Scrubber for DefaultConfig. It has no rules to
 // compile, so unlike New it cannot fail.
 func NewDefault() *Scrubber {
-	return newScrubber(DefaultConfig(), nil, nil)
+	return newScrubber(DefaultConfig(), ruleStages{})
 }
 
 // NewWithGlobal builds a Scrubber that also applies the instance-wide rules.
@@ -131,10 +131,14 @@ func NewWithGlobal(config Config, global []Rule) (*Scrubber, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: project %w", ErrInvalidConfig, err)
 	}
-	return newScrubber(config, compiledGlobal, compiledProject), nil
+	stages := compiledGlobal
+	if config.Enabled {
+		stages = compiledGlobal.then(compiledProject)
+	}
+	return newScrubber(config, stages), nil
 }
 
-func newScrubber(config Config, global, project []compiledRule) *Scrubber {
+func newScrubber(config Config, rules ruleStages) *Scrubber {
 	sensitive := make([]string, 0, len(defaultSensitiveNames)+len(config.ExtraFields))
 	sensitive = append(sensitive, defaultSensitiveNames...)
 	for _, field := range config.ExtraFields {
@@ -144,19 +148,32 @@ func newScrubber(config Config, global, project []compiledRule) *Scrubber {
 	for index, field := range config.SafeFields {
 		safe[index] = strings.ToLower(field)
 	}
-	return &Scrubber{filtered: Filtered, enabled: config.Enabled, sensitive: sensitive, safe: safe, global: global, project: project}
+	return &Scrubber{filtered: Filtered, enabled: config.Enabled, sensitive: sensitive, safe: safe, before: rules.before, after: rules.after}
 }
 
-func compileRules(rules []Rule) ([]compiledRule, error) {
-	compiled := make([]compiledRule, 0, len(rules))
+type ruleStages struct {
+	before []compiledRule
+	after  []compiledRule
+}
+
+func (r ruleStages) then(next ruleStages) ruleStages {
+	return ruleStages{before: slices.Concat(r.before, next.before), after: slices.Concat(r.after, next.after)}
+}
+
+func compileRules(rules []Rule) (ruleStages, error) {
+	var stages ruleStages
 	for index, rule := range rules {
 		c, err := rule.compile()
 		if err != nil {
-			return nil, fmt.Errorf("rule %d: %w", index+1, err)
+			return ruleStages{}, fmt.Errorf("rule %d: %w", index+1, err)
 		}
-		compiled = append(compiled, c)
+		if rule.AfterBuiltIns {
+			stages.after = append(stages.after, c)
+		} else {
+			stages.before = append(stages.before, c)
+		}
 	}
-	return compiled, nil
+	return stages, nil
 }
 
 // minGrowthAllowance is the least a string may grow while rules rewrite it.
@@ -207,12 +224,12 @@ func (b *growthBudget) limitFor(text string) int {
 	return min(growthLimit(text), len(text)+b.remaining)
 }
 
-func (b *growthBudget) spend(before, after string) {
-	b.remaining = max(0, b.remaining-max(0, len(after)-len(before)))
+func (b *growthBudget) spend(growth int) {
+	b.remaining = max(0, b.remaining-max(0, growth))
 }
 
 func (b *growthBudget) failClosed(text, filtered string) (string, bool) {
-	b.spend(text, filtered)
+	b.spend(len(filtered) - len(text))
 	return filtered, true
 }
 
@@ -264,9 +281,75 @@ func (r compiledRule) replaceAll(text string, limit int) (string, bool) {
 	return string(append(out, text[last:]...)), true
 }
 
+type ruleMatch struct {
+	rule    compiledRule
+	indexes []int
+}
+
+// applyRulesTogether matches every rule against the same text, so no rule can
+// rewrite what another one redacts. Overlapping matches become one filtered
+// span. All rules share maxRuleMatchInts, because their matches are held at once.
+func applyRulesTogether(text string, rules []compiledRule, filtered string, limit int) (result string, changed, overflow bool) {
+	matches, ok := collectMatches(text, rules)
+	if !ok {
+		return text, false, true
+	}
+	if len(matches) == 0 {
+		return text, false, false
+	}
+	var out []byte
+	last := 0
+	for first := 0; first < len(matches); {
+		start, end := matches[first].indexes[0], matches[first].indexes[1]
+		next := first + 1
+		for next < len(matches) && matches[next].indexes[0] < end {
+			end = max(end, matches[next].indexes[1])
+			next++
+		}
+		rule, alone := matches[first].rule, next == first+1
+		bound := len(filtered)
+		if alone {
+			bound = len(rule.replacement) + rule.refs*(end-start)
+		}
+		if len(out)+start-last+bound+len(text)-end > limit {
+			return text, false, true
+		}
+		out = append(out, text[last:start]...)
+		if alone {
+			out = rule.pattern.ExpandString(out, rule.replacement, text, matches[first].indexes)
+		} else {
+			out = append(out, filtered...)
+		}
+		last, first = end, next
+	}
+	result = string(append(out, text[last:]...))
+	return result, result != text, false
+}
+
+func collectMatches(text string, rules []compiledRule) ([]ruleMatch, bool) {
+	var matches []ruleMatch
+	remaining := maxRuleMatchInts
+	for _, rule := range rules {
+		intsPerMatch := 2 * (rule.pattern.NumSubexp() + 1)
+		limit := remaining / intsPerMatch
+		found := rule.pattern.FindAllStringSubmatchIndex(text, limit+1)
+		if len(found) > limit {
+			return nil, false
+		}
+		remaining -= len(found) * intsPerMatch
+		for _, indexes := range found {
+			if indexes[0] < indexes[1] {
+				matches = append(matches, ruleMatch{rule: rule, indexes: indexes})
+			}
+		}
+	}
+	slices.SortStableFunc(matches, func(one, other ruleMatch) int { return one.indexes[0] - other.indexes[0] })
+	return matches, true
+}
+
 // active reports whether the scrubber can change anything: global rules apply
 // even when the project has scrubbing off.
-func (s *Scrubber) active() bool { return s.enabled || len(s.global) > 0 }
+func (s *Scrubber) active() bool { return s.enabled || len(s.before)+len(s.after) > 0 }
 
 func (s *Scrubber) isSensitiveKey(key string) bool {
 	lowered := strings.ToLower(key)
@@ -394,26 +477,32 @@ func headerPair(items []any) (string, string, bool) {
 
 // scrubText fails the whole string closed to Filtered when a rule matches it
 // more than its matchLimit times, or when the rules would grow it past its own
-// limit or past what is left of budget.
+// limit or past what is left of budget. Growth from the built-in scrubbing does
+// not count against either.
 func (s *Scrubber) scrubText(text string, budget *growthBudget) (string, bool) {
 	limit := budget.limitFor(text)
-	scrubbed, globalChanged, overflow := applyRules(text, s.global, limit)
+	ruled, changed, overflow := applyRules(text, s.before, limit)
 	if overflow {
 		return budget.failClosed(text, s.filtered)
 	}
+	growth := len(ruled) - len(text)
+	builtIn, builtInChanged := s.applyBuiltIns(ruled)
+	scrubbed, changedAfter, overflow := applyRulesTogether(builtIn, s.after, s.filtered, limit-len(ruled)+len(builtIn))
+	if overflow {
+		return budget.failClosed(text, s.filtered)
+	}
+	budget.spend(growth + len(scrubbed) - len(builtIn))
+	return scrubbed, changed || builtInChanged || changedAfter
+}
+
+func (s *Scrubber) applyBuiltIns(text string) (string, bool) {
 	if !s.enabled {
-		budget.spend(text, scrubbed)
-		return scrubbed, globalChanged
+		return text, false
 	}
-	scrubbed, projectChanged, overflow := applyRules(scrubbed, s.project, limit)
-	if overflow {
-		return budget.failClosed(text, s.filtered)
-	}
-	budget.spend(text, scrubbed)
-	scrubbed, cardsChanged := scrubCards(scrubbed, s.filtered)
+	scrubbed, cardsChanged := scrubCards(text, s.filtered)
 	scrubbed, bearerChanged := scrubBearerTokens(scrubbed, s.filtered)
 	scrubbed, pairsChanged := s.scrubSecretPairs(scrubbed)
-	return scrubbed, globalChanged || projectChanged || cardsChanged || bearerChanged || pairsChanged
+	return scrubbed, cardsChanged || bearerChanged || pairsChanged
 }
 
 // bearerPattern finds "Bearer <token>". The token must be at least 16 token

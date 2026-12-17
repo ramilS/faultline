@@ -2,14 +2,14 @@ import { AlertCircle, Loader2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
-import { ApiError, startOAuthRequest, type OAuthConsent, type OAuthRequestState } from "@/api";
+import { ApiError, startOAuthRequest, type AccessLevel, type OAuthConsent, type OAuthRequestState } from "@/api";
 import { api } from "@/apiClient";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
+import { AccessSelect } from "@/features/account/AccessSelect";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -55,6 +55,7 @@ export function ConsentPage() {
   const rid = searchParams.get("rid");
   const [view, setView] = useState<View>({ kind: "loading" });
   const [pending, setPending] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const started = useRef(false);
 
   const show = useCallback((state: OAuthRequestState) => {
@@ -109,15 +110,20 @@ export function ConsentPage() {
     return <Navigate to={`/login?next=${encodeURIComponent(consentPath(rid))}`} replace />;
   }
 
-  const decide = async (approve: boolean, write: boolean) => {
+  const decide = async (approve: boolean, access: AccessLevel) => {
     if (rid === null) {
       return;
     }
     setPending(true);
+    setRefused(null);
     try {
-      show(await api.decideOAuthRequest(rid, approve, write));
+      show(await api.decideOAuthRequest(rid, approve, access));
     } catch (caught) {
-      setView(failureView(caught));
+      if (caught instanceof ApiError && caught.status === 403) {
+        setRefused(messageFor(caught));
+      } else {
+        setView(failureView(caught));
+      }
     } finally {
       setPending(false);
     }
@@ -133,8 +139,10 @@ export function ConsentPage() {
       <ConsentDetails
         consent={view.consent}
         email={session.user.email}
+        isOwner={session.user.role === "owner"}
         pending={pending}
-        onDecide={(approve, write) => void decide(approve, write)}
+        refused={refused}
+        onDecide={(approve, access) => void decide(approve, access)}
       />
     );
   } else {
@@ -169,37 +177,54 @@ function Problem({ title, message }: { title: string; message: string }) {
 interface ConsentDetailsProps {
   consent: OAuthConsent;
   email: string;
+  isOwner: boolean;
   pending: boolean;
-  onDecide: (approve: boolean, write: boolean) => void;
+  refused: string | null;
+  onDecide: (approve: boolean, access: AccessLevel) => void;
 }
 
-function ConsentDetails({ consent, email, pending, onDecide }: ConsentDetailsProps) {
-  const [write, setWrite] = useState(consent.requested_write);
+function accessHint(access: AccessLevel, requestedWrite: boolean): string {
+  if (access === "admin") {
+    return "Choose Read only or Read and write instead if the app needs to work with issues.";
+  }
+  return requestedWrite
+    ? "The app asks to resolve, ignore, reopen and assign issues. Choose Read only to keep it from changing them."
+    : "The app did not ask to change issues. Give it more access only if you need it to.";
+}
+
+function ConsentDetails({ consent, email, isOwner, pending, refused, onDecide }: ConsentDetailsProps) {
+  const [access, setAccess] = useState<AccessLevel>(consent.requested_write ? "read_write" : "read");
+  const user = <span className="font-medium">{email}</span>;
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight break-words">Connect {consent.client_name} to Faultline?</h1>
         <p className="text-muted-foreground mt-2 text-sm">
-          It will read the issues and events of every project you can read, as <span className="font-medium">{email}</span>.
-          {write ? " It can also resolve, ignore, reopen and assign their issues." : " It cannot change anything."}
+          {access === "admin" ? (
+            <>It will have admin access to every project, as {user}. It cannot read issues or events.</>
+          ) : (
+            <>
+              It will read the issues and events of every project you can read, as {user}.
+              {access === "read_write"
+                ? " It can also resolve, ignore, reopen and assign their issues."
+                : " It cannot change anything."}
+            </>
+          )}
         </p>
       </div>
 
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id="oauth-consent-write"
-          checked={write}
-          onCheckedChange={(checked) => setWrite(checked === true)}
-          aria-describedby="oauth-consent-write-hint"
+      <div className="space-y-2">
+        <Label htmlFor="oauth-consent-access">Access</Label>
+        <AccessSelect
+          id="oauth-consent-access"
+          value={access}
+          isOwner={isOwner}
+          describedBy="oauth-consent-access-hint"
+          onChange={setAccess}
         />
-        <div className="space-y-1">
-          <Label htmlFor="oauth-consent-write">Allow changes to issues</Label>
-          <p id="oauth-consent-write-hint" className="text-muted-foreground text-xs">
-            {consent.requested_write
-              ? "The app asks to resolve, ignore, reopen and assign issues. Clear this to give it read access only."
-              : "Lets the app resolve, ignore, reopen and assign issues. It asked for read access only."}
-          </p>
-        </div>
+        <p id="oauth-consent-access-hint" className="text-muted-foreground text-xs">
+          {accessHint(access, consent.requested_write)}
+        </p>
       </div>
 
       <dl className="space-y-2 text-sm">
@@ -238,11 +263,13 @@ function ConsentDetails({ consent, email, pending, onDecide }: ConsentDetailsPro
         </Warning>
       )}
 
+      {refused !== null && <Problem title="Access not granted" message={refused} />}
+
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" disabled={pending} onClick={() => onDecide(false, false)}>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => onDecide(false, access)}>
           Deny
         </Button>
-        <Button type="button" disabled={pending} onClick={() => onDecide(true, write)}>
+        <Button type="button" disabled={pending} onClick={() => onDecide(true, access)}>
           Approve
         </Button>
       </div>

@@ -73,12 +73,16 @@ func invalidSourceLinks(field, reason string) error {
 	return &SourceLinksError{Field: field, Reason: reason}
 }
 
-func (s *Service) UpdateSourceLinks(ctx context.Context, slug string, links SourceLinks) (Project, error) {
-	links = SourceLinks{
+func normalizeSourceLinks(links SourceLinks) SourceLinks {
+	return SourceLinks{
 		Template:   strings.TrimSpace(links.Template),
 		StackRoot:  strings.TrimSpace(links.StackRoot),
 		SourceRoot: strings.TrimSpace(links.SourceRoot),
 	}
+}
+
+func (s *Service) UpdateSourceLinks(ctx context.Context, slug string, links SourceLinks) (Project, error) {
+	links = normalizeSourceLinks(links)
 	if err := ValidateSourceLinks(links); err != nil {
 		return Project{}, err
 	}

@@ -92,7 +92,9 @@ into the binary; there is no separate service, queue, or worker to run.
   shows on the issue of the error it names (see [User feedback](#user-feedback)).
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user,
-  and resolve, ignore or assign them when you give the connection write access
+  and resolve, ignore, assign, rename or merge them when you give the connection
+  write access; over a separate admin connection, an owner's assistant creates
+  projects and sets up filters, scrubbing and alerts
   (see [MCP](#mcp)). Copyable prompts set up the SDK and fix an issue with a
   coding assistant (see [AI assistant prompts](#ai-assistant-prompts)).
 - **Single sign-on** — any OpenID Connect provider, with Google Workspace and
@@ -272,6 +274,14 @@ in a URL, an account number in a message), from a preset gallery or as a custom
 pattern, previewed through the server's own scrubber: per project under *Data
 scrubbing*, or for every project under *Scrubbing (all projects)*. Instance-wide
 rules still apply to a project that turns scrubbing off.
+
+Rules added in the dashboard run before the built-in scrubbing, so they see the
+original text. A rule an assistant adds over an [admin MCP connection](#admin-connection)
+runs after both, on the same text as other rules added that way, so it cannot uncover a
+card number, a `password=` pair or anything another rule redacts; where two such rules
+overlap, the whole span becomes `[Filtered]`. The dashboard says so on the rule. In the
+API such a rule has `"after_built_ins": true`: send the field back when you save the
+rules, or the rule moves before the built-in scrubbing.
 
 Events stored earlier are not rewritten, and with durable ingestion the raw
 envelope stays in the spill log until it is persisted. A stored rule that no
@@ -813,36 +823,112 @@ sent nowhere.
 ## MCP
 
 Faultline serves the [Model Context Protocol](https://modelcontextprotocol.io) at
-`/mcp` (Streamable HTTP, stateless), so an AI assistant can look up the errors it
-is asked to fix. These tools read:
+`/mcp` (Streamable HTTP, stateless). A connection is one of two kinds, fixed when
+you create it: an *issue connection*, with which an AI assistant looks up the errors
+it is asked to fix, or an *admin connection*, with which an owner's assistant sets up
+projects and alerts.
+
+### Issue connection
+
+These tools read:
 
 - `list_projects` — the projects you can read;
 - `search_issues` — the issue stream, with the dashboard's filters (status, level,
   environment, release, assignee, tags, file name, period) and cursor paging;
+- `list_tag_values` — the tag keys a project's events carry, context fields such as
+  `app.version` and `device.family` included, or the values of one key, for the tag
+  filter of `search_issues`;
 - `get_issue` — one issue as the Markdown digest the dashboard copies for an AI
   assistant: trend, regression, tag breakdown and one event (the latest by default)
   with its stack trace, tags, contexts and breadcrumbs;
 - `get_issue_stats` — the issue's event counts over 24 hours, 14 or 90 days;
 - `list_issue_events` — the issue's events, by environment and period, with cursor paging;
+- `list_issue_feedback` — the latest 20 [user feedback](#user-feedback) messages about
+  the issue, with the contact details their senders left;
 - `get_event` — one event by id, with its full payload.
 
-One tool writes, and only over a connection with write access:
+Two tools write, and only over a connection with write access:
 
 - `update_issue` — resolve, reopen (`unresolved`) or ignore an issue, with the
   dashboard's ignore conditions (for 1 hour, 24 hours, 7 or 30 days, or until 10,
-  100 or 1,000 more events or affected users), and assign it to yourself (`me`), to
-  a user by email, or to nobody (`none`). It runs the dashboard's own triage: the
+  100 or 1,000 more events or affected users), assign it to yourself (`me`), to
+  a user by email, or to nobody (`none`), and rename it (an empty title returns to the
+  computed one). It runs the dashboard's own triage: the
   same project access (an issue in a project you cannot read is "not found"), the
   same assignee check (the user must be active and able to read the project), and
-  the same side effects, such as the assignee's personal Telegram message.
+  the same side effects, such as the assignee's personal Telegram message;
+- `merge_issues` — merge one issue into another of the same project, as *Merge* in the
+  dashboard does. It cannot be undone.
 
-Access is chosen per connection. A personal API token is created *Read only* (the
-default) or *Read and write*; an OAuth client gets `mcp:read`, plus `mcp:write` when
-you tick *Allow changes to issues* on the consent page (ticked in advance when the
-client asks for `mcp:write`). Tokens and connected apps list their access under
-*Account → AI assistants*. Tokens and apps connected before write access existed stay
-read-only; a read-only connection still lists `update_issue`, and calling it
-returns an error that says how to get write access.
+Deleting issues stays in the dashboard.
+
+### Admin connection
+
+`list_projects` covers every project. These tools read:
+
+- `get_project_settings` — every setting of a project in one answer, led by what needs
+  attention: a failing channel, a spike being dropped, no active key;
+- `get_instance_settings` — the notification channels and data scrubbing rules of the
+  whole instance;
+- `preview_data_scrubbing` — what scrubbing leaves of a sample you pass in, with draft
+  rules added to the saved ones;
+- `list_notification_deliveries` — a channel's latest deliveries with their HTTP status
+  and outcome.
+
+These change settings:
+
+- `create_project` — a project with its first DSN key; answers with the DSN;
+- `update_project` — name, platform, allowed domains, rate limit, source links;
+- `manage_dsn_key` — create or revoke a key;
+- `set_inbound_filters` — built-in filters and the project's own rules;
+- `set_spike_protection` — on or off, multiplier, floor, or back to the defaults;
+- `manage_grouping_rule` — create, update, move or delete a rule;
+- `set_data_scrubbing` — add rules, for a project or the whole instance, and a
+  project's extra sensitive fields;
+- `manage_notification_channel` — create, update, delete or test a channel of a project
+  or of the instance;
+- `set_notification_mute_rules` — add or remove a project's mute rules.
+
+Each answers with what changed and, when `FAULTLINE_PUBLIC_URL` is set, a link to the
+settings page that shows it. A field you leave out stays as it is, and lists are edited
+by adding and removing items. Webhook URLs, tokens and header values are never
+returned: a URL is shown as its host and last four characters.
+
+These stay in the dashboard: users, groups, invites, single sign-on and two-factor
+authentication, API tokens, connected apps and artifact tokens, linking Telegram
+accounts, deleting a project, removing a scrubbing rule, turning scrubbing off or
+exempting a field from it, and the text a destination replied to a delivery.
+
+### Why the two are separate
+
+Event messages, tags and feedback are written by whoever reports errors, and a DSN in a
+web page is public. Text planted in an event could steer an assistant that reads it. If
+the same connection could add a webhook, that text could send every later error to
+someone else's server. So an admin connection has no tool that reads issues, events or
+feedback, and an issue connection has none that changes filters, scrubbing or alerts.
+
+The separation holds only while one assistant does not have both at once. Connect the
+admin one for setup work, in a session without the issue connection, and disconnect it
+afterwards.
+
+### Choosing access
+
+Access is chosen per connection, under *Access* when you create a personal API token
+and on the consent page of an OAuth client:
+
+- *Read only* (the default; `mcp:read`) — an issue connection with the reading tools.
+  It still lists `update_issue` and `merge_issues`, and calling them returns an error
+  that says how to get write access.
+- *Read and write* (`mcp:read mcp:write`) — also `update_issue` and `merge_issues`. The
+  consent page preselects it when the client asks for `mcp:write`.
+- *Admin* (`mcp:admin`) — an admin connection. Only an owner can grant it, and the
+  consent page never preselects it. The owner role is checked on every request: after a
+  demotion the connection lists only the projects that user can read. Each tool
+  call writes a `faultline: audit:` line to the server log with the user, the token
+  or grant id, the tool name and the project's slug, without the other arguments.
+
+Tokens and connected apps list their access under *Account → AI assistants*. Tokens
+and apps connected before write access existed stay read-only.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
@@ -866,10 +952,9 @@ the browser; you sign in as usual (password or single sign-on) and approve it on
 consent page that names the app, the host it returns to, and whether it identified
 itself with a metadata document or registered itself. Nothing is issued without
 your click, and the page is shown on every authorization. The client gets an
-access token for one hour, read-only (`mcp:read`) unless you allowed changes to
-issues (`mcp:read mcp:write`), and a refresh token it rotates on every use, which
-keeps the access you approved; a grant left unused for 30 days expires. Tokens act as you, like a
-personal token, and stop working when you revoke the app under *Account → AI
+access token for one hour, with the access you chose, and a refresh token it
+rotates on every use, which keeps that access; a grant left unused for 30 days
+expires. Tokens act as you, like a personal token, and stop working when you revoke the app under *Account → AI
 assistants → Connected apps* or your account is deactivated.
 
 <picture>
@@ -892,8 +977,8 @@ startup, and clients connect with a personal API token.
 
 A client can also authenticate with a personal API token. Create one under *Account →
 AI assistants*, valid for 30 days, 90 days (the default), a year, or without expiry,
-read-only (the default) or read and write; it is shown once. The token acts as you:
-it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
+read-only (the default), read and write, or admin for an owner; it is shown once.
+The token acts as you: it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
 deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
 the same tab shows the settings below for your instance. For Claude Code:
 
@@ -920,10 +1005,28 @@ Other clients take the same URL and `Authorization` header in their MCP
 configuration.
 
 Event messages, stack frames and tags are written by the applications that report
-them. An assistant reads them as data; review what it proposes before acting on it.
+them, and feedback by the people who use those applications. An assistant reads them as
+data; review what it proposes before acting on it.
 Text planted in an event can try to steer an assistant, so give write access only
-to a client that asks before calling `update_issue`, and keep read-only tokens for
-unattended use.
+to a client that asks before calling `update_issue` or `merge_issues`, and keep
+read-only tokens for unattended use.
+
+### Skill for admin connections
+
+[`skills/faultline-admin`](skills/faultline-admin/SKILL.md) is an
+[agent skill](https://agentskills.io) that walks an assistant through three jobs over an
+admin connection: connecting a service end to end, setting up Slack alerts, and silencing
+a noisy source. For Claude Code, install it for all your projects:
+
+```bash
+mkdir -p ~/.claude/skills/faultline-admin
+curl -fsSL https://raw.githubusercontent.com/ramilS/faultline/main/skills/faultline-admin/SKILL.md \
+  -o ~/.claude/skills/faultline-admin/SKILL.md
+```
+
+Use `.claude/skills/faultline-admin` in a repository instead to share it with a team.
+Claude Code then picks it up on its own, or when you type `/faultline-admin`. For another
+assistant that supports skills, copy the folder to where it looks for them.
 
 ## Inviting users by link
 
@@ -1238,6 +1341,7 @@ address cannot be bound, the process stops instead of running without it.
 - `internal` — backend module boundaries and infrastructure
 - `web` — the embedded React dashboard
 - `migrations` — PostgreSQL and TimescaleDB migrations
+- `skills` — agent skills for assistants connected over [MCP](#mcp)
 - `e2e` — real Sentry SDKs run against a disposable Faultline; see
   [e2e/README.md](e2e/README.md) for why unit tests cannot replace it
 

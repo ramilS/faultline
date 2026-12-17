@@ -1,0 +1,75 @@
+package api_test
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ramilS/faultline/internal/apitoken"
+)
+
+func listedTools(t *testing.T, session *mcp.ClientSession) []*mcp.Tool {
+	t.Helper()
+	listed, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("list tools: %v", err)
+	}
+	return listed.Tools
+}
+
+func readRepositoryFile(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile("../../" + path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return string(content)
+}
+
+func TestReadmeDescribesEveryMCPTool(t *testing.T) {
+	readme := readRepositoryFile(t, "README.md")
+	_, section, _ := strings.Cut(readme, "\n### Issue connection\n")
+	issueSection, rest, _ := strings.Cut(section, "\n### Admin connection\n")
+	adminSection, _, _ := strings.Cut(rest, "\n### ")
+	for name, connection := range map[string]struct {
+		section string
+		session *mcp.ClientSession
+	}{
+		"issue": {issueSection, newTriageWorld().connect(t, apitoken.ScopeReadWrite)},
+		"admin": {adminSection, newAdminWorld().connect(t)},
+	} {
+		for _, tool := range listedTools(t, connection.session) {
+			if !strings.Contains(connection.section, "`"+tool.Name+"` — ") && (name != "admin" || tool.Name != "list_projects") {
+				t.Errorf("README's %s connection does not describe %s", name, tool.Name)
+			}
+		}
+	}
+}
+
+func TestAdminSkillNamesOnlyWhatTheAdminConnectionHas(t *testing.T) {
+	skill := readRepositoryFile(t, "skills/faultline-admin/SKILL.md")
+	if !strings.HasPrefix(skill, "---\nname: faultline-admin\ndescription: ") {
+		t.Fatalf("skill starts with %.80q, want its frontmatter", skill)
+	}
+	schemas, err := json.Marshal(listedTools(t, newAdminWorld().connect(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{"search_issues": true}
+	for _, word := range regexp.MustCompile(`[a-z]+(?:_[a-z]+)+`).FindAllString(string(schemas), -1) {
+		known[word] = true
+	}
+	named := regexp.MustCompile("`([a-z]+(?:_[a-z]+)+)`").FindAllStringSubmatch(skill, -1)
+	if len(named) == 0 {
+		t.Fatal("the skill names no tool")
+	}
+	for _, match := range named {
+		if !known[match[1]] {
+			t.Errorf("the skill names %s, which no admin tool has", match[1])
+		}
+	}
+}

@@ -12,7 +12,7 @@ import (
 	"github.com/ramilS/faultline/internal/notify"
 )
 
-type appNotificationServiceStub struct{}
+type appNotificationServiceStub struct{ api.NotificationService }
 
 func (*appNotificationServiceStub) List(context.Context, int64) ([]notify.Channel, error) {
 	return nil, nil

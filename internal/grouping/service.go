@@ -62,15 +62,32 @@ func (s *RuleService) UpdateRule(ctx context.Context, projectID, ruleID int64, m
 	return updated, nil
 }
 
-// MoveRule swaps ruleID's position with its adjacent sibling. A move past
+func (s *RuleService) EditRule(ctx context.Context, projectID, ruleID int64, matcher, template *string) (before, after Rule, err error) {
+	before, after, err = s.repository.Edit(ctx, projectID, ruleID, func(current Rule) (Rule, error) {
+		edited := current
+		if matcher != nil {
+			edited.Matcher = *matcher
+		}
+		if template != nil {
+			edited.Template = *template
+		}
+		return edited, validateRule(edited.Matcher, edited.Template)
+	})
+	if err != nil {
+		return Rule{}, Rule{}, fmt.Errorf("edit grouping rule: %w", err)
+	}
+	return before, after, nil
+}
+
+// MoveRule swaps ruleID's position with the nearest rule in that direction. A move past
 // either end of the list is the repository's no-op to report (see
 // RuleRepository.Move); the service applies no additional boundary logic.
-func (s *RuleService) MoveRule(ctx context.Context, projectID, ruleID int64, direction MoveDirection) (Rule, error) {
-	moved, err := s.repository.Move(ctx, projectID, ruleID, direction)
+func (s *RuleService) MoveRule(ctx context.Context, projectID, ruleID int64, direction MoveDirection) (before, after Rule, err error) {
+	before, after, err = s.repository.Move(ctx, projectID, ruleID, direction)
 	if err != nil {
-		return Rule{}, fmt.Errorf("move grouping rule: %w", err)
+		return Rule{}, Rule{}, fmt.Errorf("move grouping rule: %w", err)
 	}
-	return moved, nil
+	return before, after, nil
 }
 
 func (s *RuleService) DeleteRule(ctx context.Context, projectID, ruleID int64) error {

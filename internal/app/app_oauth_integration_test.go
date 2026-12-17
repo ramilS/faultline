@@ -109,7 +109,7 @@ func approveOAuthRequest(t *testing.T, server *httptest.Server, fixture *memberF
 	if described != `{"consent":{"client_name":"Claude Code","client_host":null,"verified":false,"redirect_host":"127.0.0.1","redirect_host_differs":false,"loopback_redirect":true,"requested_write":false}}` {
 		t.Fatalf("consent = %s", described)
 	}
-	response, body := oauthDo(t, server, oauthRequest(t, server, http.MethodPost, "/api/v1/oauth/requests/"+rid+"/decision", "application/json", `{"approve":true}`, fixture.cookie))
+	response, body := oauthDo(t, server, oauthRequest(t, server, http.MethodPost, "/api/v1/oauth/requests/"+rid+"/decision", "application/json", `{"approve":true,"access":"read"}`, fixture.cookie))
 	var decided struct {
 		Redirect string `json:"redirect"`
 	}
@@ -235,7 +235,7 @@ func TestOAuthGrantWithWriteAccessCanUpdateIssues(t *testing.T) {
 	if described := fixture.getJSON(t, server, "/api/v1/oauth/requests/"+rid); !strings.Contains(described, `"requested_write":true`) {
 		t.Fatalf("consent = %s, want requested_write", described)
 	}
-	response, body := oauthDo(t, server, oauthRequest(t, server, http.MethodPost, "/api/v1/oauth/requests/"+rid+"/decision", "application/json", `{"approve":true,"write":true}`, fixture.cookie))
+	response, body := oauthDo(t, server, oauthRequest(t, server, http.MethodPost, "/api/v1/oauth/requests/"+rid+"/decision", "application/json", `{"approve":true,"access":"read_write"}`, fixture.cookie))
 	var decided struct {
 		Redirect string `json:"redirect"`
 	}

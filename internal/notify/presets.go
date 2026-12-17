@@ -490,23 +490,24 @@ func codeFence(text string) string {
 
 // describeReply pulls a short reason out of a refusing service's reply: the
 // message field of a JSON error, or a short plain-text body such as Slack's
-// "invalid_token".
-func describeReply(reply []byte) string {
+// "invalid_token". A reply can echo the request, so the destination's secrets
+// are blanked.
+func describeReply(reply []byte, destination Destination) string {
 	var parsed map[string]any
 	if json.Unmarshal(reply, &parsed) == nil {
 		for _, key := range []string{"msg", "message", "errorDescription", "error_description", "error"} {
 			if text, ok := parsed[key].(string); ok && text != "" {
-				return truncate(oneLine(text), maxErrorRunes)
+				return truncate(oneLine(blankSecrets(text, destination)), maxErrorRunes)
 			}
 			if nested, ok := parsed[key].(map[string]any); ok {
 				if text, ok := nested["message"].(string); ok && text != "" {
-					return truncate(oneLine(text), maxErrorRunes)
+					return truncate(oneLine(blankSecrets(text, destination)), maxErrorRunes)
 				}
 			}
 		}
 		return ""
 	}
-	text := oneLine(string(reply))
+	text := oneLine(blankSecrets(string(reply), destination))
 	if text == "" || len(text) > 200 || strings.ContainsAny(text, "<{") {
 		return ""
 	}

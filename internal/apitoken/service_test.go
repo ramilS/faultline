@@ -84,7 +84,7 @@ func TestAuthenticateReturnsTheTokenOwnerAndRecordsUse(t *testing.T) {
 	repo, service, raw := issueToken(t, 0xff)
 
 	access, err := service.Authenticate(t.Context(), raw)
-	if err != nil || access.User.ID != 7 || access.User.Email != "alice@example.com" || access.Scope != ScopeRead {
+	if err != nil || access.TokenID != 1 || access.User.ID != 7 || access.User.Email != "alice@example.com" || access.Scope != ScopeRead {
 		t.Fatalf("Authenticate = %+v, %v", access, err)
 	}
 	if repo.findPrefix != repo.stored.TokenPrefix || repo.touchedID != repo.stored.ID {
@@ -104,10 +104,24 @@ func TestTokenScopeIsStoredAndReturnedOnAuthentication(t *testing.T) {
 	if err != nil || !access.Scope.AllowsWrite() {
 		t.Fatalf("Authenticate = %+v, %v; want write access", access, err)
 	}
-	for _, invalid := range []Scope{"", "write", "admin"} {
+	for _, invalid := range []Scope{"", "write", "root"} {
 		if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "x", Scope: invalid}); !errors.Is(err, ErrInvalidScope) {
 			t.Errorf("Create(scope %q) err = %v, want ErrInvalidScope", invalid, err)
 		}
+	}
+}
+
+func TestAdminTokenKeepsItsScopeAndCannotWriteIssues(t *testing.T) {
+	repo := &fakeRepository{user: auth.User{ID: 7, Role: auth.RoleOwner}}
+	service := NewService(repo, Options{})
+	created, raw, err := service.Create(t.Context(), 7, NewToken{Name: "setup", Scope: ScopeAdmin})
+	if err != nil || repo.created.Scope != "admin" {
+		t.Fatalf("Create = %+v, %v; persisted scope %q", created, err, repo.created.Scope)
+	}
+	repo.stored = created
+	access, err := service.Authenticate(t.Context(), raw)
+	if err != nil || access.Scope != ScopeAdmin || access.Scope.AllowsWrite() {
+		t.Fatalf("Authenticate = %+v, %v; want admin without issue writes", access, err)
 	}
 }
 

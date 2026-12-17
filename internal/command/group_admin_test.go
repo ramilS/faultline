@@ -488,6 +488,7 @@ func (r *fakeGroupRepository) ReplaceProjects(_ context.Context, _ int64, projec
 }
 
 type fakeProjectRepository struct {
+	project.ProjectRepository
 	projectsBySlug map[string]project.Project
 	findErr        error
 }

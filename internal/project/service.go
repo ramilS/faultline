@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/ramilS/faultline/internal/access"
@@ -25,7 +27,7 @@ func NewService(projects ProjectRepository, keys KeyRepository) *Service {
 
 func ValidateCreateProject(input CreateProject) error {
 	if !validSlug(input.Slug) {
-		return fmt.Errorf("invalid project slug")
+		return fmt.Errorf("%w: slug must be 1-%d lowercase letters, digits or inner hyphens and not one of %s", ErrInvalidProject, maxProjectSlugLength, strings.Join(slices.Sorted(maps.Keys(reservedSlugs)), ", "))
 	}
 	if err := validateNameAndPlatform(input.Name, input.Platform); err != nil {
 		return err
@@ -50,17 +52,12 @@ func ValidateUpdateProject(input UpdateProject) error {
 func validateNameAndPlatform(name, platform string) error {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > maxProjectNameLength {
-		return fmt.Errorf("invalid project name")
+		return fmt.Errorf("%w: name must be 1-%d bytes", ErrInvalidProject, maxProjectNameLength)
 	}
-	switch platform {
-	case PlatformJavaScript, PlatformJVMSpring, PlatformJVMKtor, PlatformKotlinMultiplatform, PlatformScala,
-		PlatformNestJS, PlatformPython, PlatformPythonDjango, PlatformPythonFastAPI, PlatformPythonFlask, PlatformGo,
-		PlatformRuby, PlatformRubyRails, PlatformPHP, PlatformPHPLaravel, PlatformPHPSymfony, PlatformRust,
-		PlatformAndroid, PlatformIOS, PlatformOther:
-		return nil
-	default:
-		return fmt.Errorf("invalid project platform")
+	if !slices.Contains(platforms, platform) {
+		return fmt.Errorf("%w: platform must be one of %s", ErrInvalidProject, strings.Join(platforms, ", "))
 	}
+	return nil
 }
 
 func ValidateCreateKey(input CreateKey) error {
@@ -82,7 +79,7 @@ func validSlug(slug string) bool {
 	if reservedSlugs[slug] {
 		return false
 	}
-	if slug == "" || len(slug) > 64 || slug[0] == '-' || slug[len(slug)-1] == '-' {
+	if slug == "" || len(slug) > maxProjectSlugLength || slug[0] == '-' || slug[len(slug)-1] == '-' {
 		return false
 	}
 	for _, char := range slug {

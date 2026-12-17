@@ -58,7 +58,7 @@ func (s *Service) Create(ctx context.Context, userID int64, input NewToken) (Tok
 		return Token{}, "", fmt.Errorf("%w: must be 1-%d characters", ErrInvalidName, maximumNameLength)
 	}
 	if !input.Scope.Valid() {
-		return Token{}, "", fmt.Errorf("%w: must be %s or %s", ErrInvalidScope, ScopeRead, ScopeReadWrite)
+		return Token{}, "", fmt.Errorf("%w: must be %s, %s or %s", ErrInvalidScope, ScopeRead, ScopeReadWrite, ScopeAdmin)
 	}
 	var expiresAt *time.Time
 	if lifetime := input.Lifetime; lifetime != nil {
@@ -136,7 +136,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Access, error) 
 		}
 		return Access{}, fmt.Errorf("touch api token: %w", err)
 	}
-	return Access{User: user, Scope: token.Scope}, nil
+	return Access{TokenID: token.ID, User: user, Scope: token.Scope}, nil
 }
 
 func parseToken(raw string) (string, bool) {

@@ -62,8 +62,8 @@ func indentedPayload(s *Scrubber, payload json.RawMessage, redactIP bool) (strin
 func (s *Scrubber) marking() *Scrubber {
 	marked := *s
 	marked.filtered = markOpen + s.filtered + markClose
-	marked.global = markRules(s.global)
-	marked.project = markRules(s.project)
+	marked.before = markRules(s.before)
+	marked.after = markRules(s.after)
 	return &marked
 }
 

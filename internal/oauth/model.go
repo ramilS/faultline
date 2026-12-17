@@ -14,32 +14,53 @@ import (
 const (
 	ScopeRead  = "mcp:read"
 	ScopeWrite = "mcp:write"
+	ScopeAdmin = "mcp:admin"
 )
 
-func GrantScope(write bool) string {
-	if write {
-		return ScopeRead + " " + ScopeWrite
-	}
-	return ScopeRead
+func SupportedScopes() []string {
+	return []string{ScopeRead, ScopeWrite, ScopeAdmin}
 }
 
-func AllowsWrite(scope string) bool {
-	return slices.Contains(strings.Fields(scope), ScopeWrite)
+type AccessLevel string
+
+const (
+	AccessRead      AccessLevel = "read"
+	AccessReadWrite AccessLevel = "read_write"
+	AccessAdmin     AccessLevel = "admin"
+)
+
+func GrantScope(level AccessLevel) (string, error) {
+	switch level {
+	case AccessRead:
+		return ScopeRead, nil
+	case AccessReadWrite:
+		return ScopeRead + " " + ScopeWrite, nil
+	case AccessAdmin:
+		return ScopeAdmin, nil
+	default:
+		return "", ErrInvalidAccess
+	}
 }
 
 type Access struct {
-	User  auth.User
-	Scope string
+	GrantID int64
+	User    auth.User
+	Scope   string
+}
+
+func (a Access) IsAdmin() bool {
+	return slices.Contains(strings.Fields(a.Scope), ScopeAdmin)
 }
 
 func (a Access) CanWrite() bool {
-	return AllowsWrite(a.Scope)
+	return !a.IsAdmin() && slices.Contains(strings.Fields(a.Scope), ScopeWrite)
 }
 
 var (
 	ErrNotFound                = errors.New("not found")
 	ErrUnauthorized            = errors.New("unauthorized")
 	ErrRequestNotFound         = errors.New("authorization request not found")
+	ErrInvalidAccess           = errors.New("invalid access level")
 	ErrInvalidRequest          = errors.New("invalid_request")
 	ErrInvalidGrant            = errors.New("invalid_grant")
 	ErrInvalidRedirectURI      = errors.New("invalid_redirect_uri")

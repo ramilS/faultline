@@ -60,6 +60,17 @@ describe("GlobalDataScrubbingPage", () => {
     expect(await screen.findByText("Saved.")).toBeDefined();
   });
 
+  it("saves a rule that runs after the built-ins as one", async () => {
+    const later = { name: "Order", pattern: "ord", replacement: "", after_built_ins: true };
+    getGlobal.mockResolvedValue({ rules: [later], default_fields: defaultFields });
+    updateGlobal.mockImplementation(async (input) => input);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(updateGlobal).toHaveBeenCalledWith({ rules: [later] }));
+  });
+
   it("clears Saved. once a rule is edited", async () => {
     getGlobal.mockResolvedValue({ rules: [{ name: "n", pattern: "p", replacement: "" }], default_fields: defaultFields });
     updateGlobal.mockImplementation(async (input) => input);

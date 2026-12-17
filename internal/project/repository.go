@@ -15,6 +15,10 @@ type ProjectRepository interface {
 	UpdateSourceLinks(context.Context, string, SourceLinks) (Project, error)
 	UpdateAllowedDomains(context.Context, string, []string) (Project, error)
 	UpdateEventRateLimit(context.Context, string, *int) (Project, error)
+	// Edit stores what edit makes of the project's settings while holding its
+	// row, so concurrent edits are applied one after another. An error from
+	// edit stores nothing and is returned as is.
+	Edit(ctx context.Context, slug string, edit func(Project) (Project, error)) (before, after Project, err error)
 }
 
 // KeyRepository persists public ingest-key credentials and their settings.

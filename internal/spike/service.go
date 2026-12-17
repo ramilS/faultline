@@ -24,6 +24,10 @@ func (r Record) Active(now time.Time) bool {
 type Repository interface {
 	Override(ctx context.Context, projectID int64) (Override, error)
 	UpdateOverride(ctx context.Context, projectID int64, override Override) error
+	// EditOverride stores what edit makes of the override while holding the
+	// project's row, and returns the override it replaced. An error from edit
+	// stores nothing and is returned as is.
+	EditOverride(ctx context.Context, projectID int64, edit func(Override) (Override, error)) (before Override, err error)
 	Spikes(ctx context.Context, projectID int64) ([]Record, error)
 	Window(ctx context.Context, projectIDs []int64, since time.Time) (map[int64]int64, error)
 	History(ctx context.Context, projectIDs []int64, from, to time.Time) (map[int64]History, error)

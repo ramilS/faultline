@@ -16,6 +16,7 @@ const spikeProtectionBodyLimit = 4 << 10
 type SpikeProtectionService interface {
 	Get(ctx context.Context, projectID int64) (spike.Status, error)
 	Update(ctx context.Context, projectID int64, override spike.Override) (spike.Status, error)
+	Edit(ctx context.Context, projectID int64, edit spike.Edit) (spike.Change, error)
 }
 
 type SpikeProtectionHandler struct {

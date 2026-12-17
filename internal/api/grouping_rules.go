@@ -20,7 +20,8 @@ type GroupingRuleService interface {
 	ListRules(ctx context.Context, projectSlug string) ([]grouping.Rule, error)
 	CreateRule(ctx context.Context, projectID int64, matcher, template string) (grouping.Rule, error)
 	UpdateRule(ctx context.Context, projectID, ruleID int64, matcher, template string) (grouping.Rule, error)
-	MoveRule(ctx context.Context, projectID, ruleID int64, direction grouping.MoveDirection) (grouping.Rule, error)
+	EditRule(ctx context.Context, projectID, ruleID int64, matcher, template *string) (before, after grouping.Rule, err error)
+	MoveRule(ctx context.Context, projectID, ruleID int64, direction grouping.MoveDirection) (before, after grouping.Rule, err error)
 	DeleteRule(ctx context.Context, projectID, ruleID int64) error
 }
 
@@ -151,7 +152,7 @@ func (h *GroupingRuleHandler) MoveRule(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	moved, err := h.service.MoveRule(r.Context(), resolved.ID, ruleID, direction)
+	_, moved, err := h.service.MoveRule(r.Context(), resolved.ID, ruleID, direction)
 	if !h.applyRuleError(w, "move grouping rule", err) {
 		return
 	}

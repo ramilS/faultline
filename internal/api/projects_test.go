@@ -17,6 +17,7 @@ import (
 )
 
 type projectServiceStub struct {
+	ProjectService
 	projects     []project.Project
 	listErr      error
 	created      project.Project

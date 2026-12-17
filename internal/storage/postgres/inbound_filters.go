@@ -27,11 +27,15 @@ func NewInboundFilterStore(pool *pgxpool.Pool) *InboundFilterStore {
 }
 
 func (store *InboundFilterStore) Get(ctx context.Context, projectID int64) (inboundfilter.Config, error) {
+	return scanInboundFilters(store.pool.QueryRow(ctx, selectInboundFilters, projectID))
+}
+
+const selectInboundFilters = `SELECT inbound_filter_presets, inbound_filter_rules FROM projects WHERE id = $1`
+
+func scanInboundFilters(row pgx.Row) (inboundfilter.Config, error) {
 	var presets []string
 	var config inboundfilter.Config
-	err := store.pool.QueryRow(ctx,
-		`SELECT inbound_filter_presets, inbound_filter_rules FROM projects WHERE id = $1`, projectID,
-	).Scan(&presets, &config.Rules)
+	err := row.Scan(&presets, &config.Rules)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return inboundfilter.Config{}, project.ErrNotFound
 	}
@@ -43,12 +47,29 @@ func (store *InboundFilterStore) Get(ctx context.Context, projectID int64) (inbo
 }
 
 func (store *InboundFilterStore) Update(ctx context.Context, projectID int64, config inboundfilter.Config) error {
-	tx, err := store.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin update inbound filters: %w", err)
-	}
-	defer tx.Rollback(ctx)
+	return pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
+		return updateInboundFilters(ctx, tx, projectID, config)
+	})
+}
 
+func (store *InboundFilterStore) Edit(ctx context.Context, projectID int64, edit func(inboundfilter.Config) (inboundfilter.Config, error)) (before, after inboundfilter.Config, err error) {
+	err = pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
+		before, err = scanInboundFilters(tx.QueryRow(ctx, selectInboundFilters+` FOR NO KEY UPDATE`, projectID))
+		if err != nil {
+			return err
+		}
+		if after, err = edit(before); err != nil {
+			return err
+		}
+		return updateInboundFilters(ctx, tx, projectID, after)
+	})
+	if err != nil {
+		return inboundfilter.Config{}, inboundfilter.Config{}, err
+	}
+	return before, after, nil
+}
+
+func updateInboundFilters(ctx context.Context, tx pgx.Tx, projectID int64, config inboundfilter.Config) error {
 	tag, err := tx.Exec(ctx,
 		`UPDATE projects SET inbound_filter_presets = $2, inbound_filter_rules = $3 WHERE id = $1`,
 		projectID, presetStrings(config.Presets), config.Rules)
@@ -62,9 +83,6 @@ func (store *InboundFilterStore) Update(ctx context.Context, projectID int64, co
 		`DELETE FROM inbound_filter_drops WHERE project_id = $1 AND NOT (filter_key = ANY($2::text[]))`,
 		projectID, config.Keys()); err != nil {
 		return fmt.Errorf("forget removed inbound filter drops: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit inbound filters: %w", err)
 	}
 	return nil
 }

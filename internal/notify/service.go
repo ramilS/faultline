@@ -46,6 +46,10 @@ type ChannelRepository interface {
 	// Update replaces every field but Kind; a nil Secret keeps the stored
 	// one.
 	Update(ctx context.Context, projectID, channelID int64, input ChannelInput) (Channel, error)
+	// Edit stores what edit makes of the channel while holding its row; a nil
+	// input leaves it untouched. An error from edit stores nothing and is
+	// returned as is.
+	Edit(ctx context.Context, projectID, channelID int64, edit func(Channel, Destination) (*ChannelInput, error)) (before, after Channel, err error)
 	Delete(ctx context.Context, projectID, channelID int64) error
 	AttemptLog
 	// Attempts returns the channel's logged attempts, newest first, or
@@ -55,6 +59,9 @@ type ChannelRepository interface {
 	// project, or project.ErrNotFound.
 	ProjectMuteRules(ctx context.Context, projectID int64) ([]MuteRule, error)
 	SetProjectMuteRules(ctx context.Context, projectID int64, rules []MuteRule) error
+	// EditProjectMuteRules stores what edit makes of the rules, one edit of a
+	// project at a time. An error from edit stores nothing and is returned as is.
+	EditProjectMuteRules(ctx context.Context, projectID int64, edit func([]MuteRule) ([]MuteRule, error)) (before, after []MuteRule, err error)
 }
 
 // ProjectRef names the project a test message is sent for.
@@ -163,13 +170,22 @@ func (s *Service) Delete(ctx context.Context, projectID, channelID int64) error 
 	return nil
 }
 
-// Attempts is the channel's delivery log, newest first.
+// Attempts is the channel's delivery log, newest first. An error logged by an
+// older version can hold a secret of the channel, so it is blanked here.
 func (s *Service) Attempts(ctx context.Context, projectID, channelID int64) ([]Attempt, error) {
 	attempts, err := s.repository.Attempts(ctx, projectID, channelID)
 	if err != nil {
 		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
 	}
-	return attempts, nil
+	_, destination, err := s.repository.Get(ctx, projectID, channelID)
+	if err != nil {
+		return nil, fmt.Errorf("list notification delivery attempts: %w", err)
+	}
+	redactedAttempts := slices.Clone(attempts)
+	for index := range redactedAttempts {
+		redactedAttempts[index].Error = blankSecrets(redactedAttempts[index].Error, destination)
+	}
+	return redactedAttempts, nil
 }
 
 // SendTest sends a sample message to the channel right away, bypassing the
@@ -196,7 +212,7 @@ func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, proj
 	}
 	attempt := newAttempt(channelID, destination, notification, reply, sendErr, outcome, 1, s.now())
 	if err := s.repository.RecordAttempt(ctx, attempt); err != nil {
-		return errors.Join(sendErr, fmt.Errorf("log test notification: %w", err))
+		return errors.Join(sendErr, &AttemptLogError{err: err})
 	}
 	return sendErr
 }
