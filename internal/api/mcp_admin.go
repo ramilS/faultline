@@ -26,6 +26,7 @@ const mcpListLimit = 20
 const (
 	toolCreateProject             = "create_project"
 	toolManageNotificationChannel = "manage_notification_channel"
+	toolManageTrackerIntegration  = "manage_tracker_integration"
 )
 
 const (
@@ -35,6 +36,8 @@ const (
 	actionMove   = "move"
 	actionRevoke = "revoke"
 	actionTest   = "test"
+
+	actionPreview = "preview"
 )
 
 func addAdminTools(server *mcp.Server, tools mcpTools) {
@@ -55,6 +58,10 @@ func addAdminTools(server *mcp.Server, tools mcpTools) {
 	if dependencies.Notifications != nil {
 		addNotificationTools(server, tools)
 	}
+	if dependencies.Trackers != nil {
+		addTrackerIntegrationTool(server, tools)
+	}
+	server.AddReceivingMiddleware(hideRefusedCredentials)
 	if dependencies.GlobalDataScrubbing != nil && dependencies.Notifications != nil {
 		addInstanceSettingsTool(server, tools)
 		if dependencies.InboundFilters != nil && dependencies.SpikeProtection != nil && dependencies.GroupingRules != nil && dependencies.DataScrubbing != nil {
@@ -113,6 +120,19 @@ func (t mcpTools) findProject(ctx context.Context, slug string) (project.Project
 	return found, nil
 }
 
+// settingsOwner returns the zero Project for the instance: its id equals
+// notify.InstanceScope and tracker.InstanceScope.
+func (t mcpTools) settingsOwner(ctx context.Context, slug string) (project.Project, string, error) {
+	if slug == "" {
+		return project.Project{}, "the instance", nil
+	}
+	current, err := t.findProject(ctx, slug)
+	if err != nil {
+		return project.Project{}, "", err
+	}
+	return current, projectLabel(current), nil
+}
+
 func (t mcpTools) settingsError(operation string, err error) error {
 	switch {
 	case errors.Is(err, project.ErrNotFound):
@@ -163,6 +183,7 @@ const (
 	pageDataScrubbing  = "data-scrubbing"
 	pageInboundFilters = "inbound-filters"
 	pageNotifications  = "notifications"
+	pageTrackers       = "trackers"
 )
 
 func (t mcpTools) links() dashboardLinks {

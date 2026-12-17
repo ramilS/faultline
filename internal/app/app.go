@@ -54,6 +54,7 @@ type Dependencies struct {
 	SpikeProtectionService     api.SpikeProtectionService
 	SavedFilterService         api.SavedFilterService
 	NotificationService        api.NotificationService
+	TrackerService             api.TrackerService
 	TelegramLinkService        api.TelegramLinkService
 	GroupService               api.GroupService
 	EnvelopeHandler            http.Handler
@@ -140,6 +141,7 @@ func routeTable(dependencies Dependencies, authHandler *api.AuthHandler) []route
 	routes = append(routes, inboundFilterRoutes(dependencies)...)
 	routes = append(routes, spikeProtectionRoutes(dependencies)...)
 	routes = append(routes, notificationRoutes(dependencies)...)
+	routes = append(routes, trackerRoutes(dependencies)...)
 	routes = append(routes, telegramRoutes(dependencies)...)
 	routes = append(routes, issueRoutes(dependencies)...)
 	routes = append(routes, savedFilterRoutes(dependencies)...)

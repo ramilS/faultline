@@ -779,6 +779,9 @@ func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.
 	if _, err := tx.Exec(ctx, `UPDATE user_feedback SET issue_id = $2 WHERE issue_id = $1`, sourceID, targetID); err != nil {
 		return issue.Detail{}, fmt.Errorf("merge issue: reassign user feedback: %w", err)
 	}
+	if err := moveTrackerLinks(ctx, tx, sourceID, targetID); err != nil {
+		return issue.Detail{}, fmt.Errorf("merge issue: %w", err)
+	}
 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO issue_tag_values (project_id, issue_id, key, value, times_seen, first_seen, last_seen)

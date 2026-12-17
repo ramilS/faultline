@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -145,11 +146,11 @@ func TestMCPToolsRunUnderTheTokenOwnersScope(t *testing.T) {
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
 		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
-		if writes := tool.Name == "update_issue" || tool.Name == "merge_issues"; readOnly == writes {
+		if writes := slices.Contains([]string{"create_issue_task", "merge_issues", "update_issue"}, tool.Name); readOnly == writes {
 			t.Errorf("tool %s read-only hint = %v", tool.Name, readOnly)
 		}
 	}
-	if strings.Join(names, ",") != "get_event,get_issue,get_issue_stats,list_issue_events,list_issue_feedback,list_projects,list_tag_values,merge_issues,search_issues,update_issue" {
+	if strings.Join(names, ",") != "create_issue_task,get_event,get_issue,get_issue_stats,list_issue_events,list_issue_feedback,list_issue_tasks,list_projects,list_tag_values,merge_issues,search_issues,update_issue" {
 		t.Fatalf("tools = %v", names)
 	}
 

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ramilS/faultline/internal/outbound"
 )
 
 const (
@@ -99,7 +101,7 @@ func TelegramText(n Notification) string {
 		emoji = "📁"
 	}
 	fmt.Fprintf(&text, "<b>%s %s</b>\n<b>%s %s</b>\n\n", triggerIcon(n.Trigger), headline(n.Trigger), html.EscapeString(emoji), html.EscapeString(n.ProjectName))
-	fmt.Fprintf(&text, "<blockquote>%s</blockquote>\n", html.EscapeString(truncate(n.ShownTitle(), maxTitleRunes)))
+	fmt.Fprintf(&text, "<blockquote>%s</blockquote>\n", html.EscapeString(outbound.Truncate(n.ShownTitle(), maxTitleRunes)))
 	if n.Release != "" {
 		fmt.Fprintf(&text, "\n<b>Release:</b> <code>%s</code>", html.EscapeString(n.Release))
 	}
@@ -110,7 +112,7 @@ func TelegramText(n Notification) string {
 		fmt.Fprintf(&text, "\n<b>%s:</b> %s", detail.label, detail.value)
 	}
 	if culprit := n.ShownCulprit(); culprit != "" {
-		fmt.Fprintf(&text, "\n<b>Location:</b> <code>%s</code>", html.EscapeString(truncate(culprit, maxCulpritRunes)))
+		fmt.Fprintf(&text, "\n<b>Location:</b> <code>%s</code>", html.EscapeString(outbound.Truncate(culprit, maxCulpritRunes)))
 	}
 	fmt.Fprintf(&text, "\n<b>Level:</b> %s <code>%s</code>", levelIcon(n.Level), html.EscapeString(n.Level))
 	if n.Environment != "" {
@@ -217,14 +219,6 @@ func (n Notification) ShownTitle() string {
 
 func (n Notification) ShownCulprit() string {
 	return cmp.Or(n.DisplayCulprit, n.Culprit)
-}
-
-func truncate(value string, limit int) string {
-	runes := []rune(value)
-	if len(runes) <= limit {
-		return value
-	}
-	return string(runes[:limit-1]) + "…"
 }
 
 func triggerIcon(trigger Trigger) string {

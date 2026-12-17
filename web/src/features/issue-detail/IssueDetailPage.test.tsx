@@ -6,7 +6,7 @@ const pending = () => new Promise<never>(() => undefined);
 
 vi.mock("@/apiClient", () => ({
   api: new Proxy(
-    { getIssue: vi.fn(), recordIssueView: vi.fn() },
+    { getIssue: vi.fn(), recordIssueView: vi.fn(), getIssueTasks: vi.fn() },
     { get: (target, key: string) => (key in target ? target[key as keyof typeof target] : vi.fn(pending)) }
   )
 }));
@@ -26,6 +26,7 @@ import { IssueDetailPage } from "./IssueDetailPage";
 
 const getIssue = vi.mocked(api.getIssue);
 const recordIssueView = vi.mocked(api.recordIssueView);
+const getIssueTasks = vi.mocked(api.getIssueTasks);
 
 function buildDetail(): IssueDetail {
   return {
@@ -69,6 +70,8 @@ describe("IssueDetailPage", () => {
     getIssue.mockReset();
     recordIssueView.mockReset();
     recordIssueView.mockResolvedValue(undefined);
+    getIssueTasks.mockReset();
+    getIssueTasks.mockResolvedValue({ links: [], integrations: [] });
   });
 
   it("records a view once the issue has loaded", async () => {
@@ -88,5 +91,18 @@ describe("IssueDetailPage", () => {
 
     await screen.findByText(/merged/i);
     expect(recordIssueView).not.toHaveBeenCalled();
+  });
+
+  it("loads the tasks of an open issue, and none for a merged one", async () => {
+    getIssue.mockResolvedValueOnce({ merged_into_id: 7 });
+    const { unmount } = renderPage();
+    await screen.findByText(/merged/i);
+    expect(getIssueTasks).not.toHaveBeenCalled();
+    unmount();
+
+    getIssue.mockResolvedValueOnce(buildDetail());
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Attach task" })).toBeDefined();
+    expect(getIssueTasks).toHaveBeenCalledWith(42);
   });
 });

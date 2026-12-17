@@ -81,17 +81,37 @@ func TestEditChannelReplacesOneHeaderAndKeepsTheOther(t *testing.T) {
 func TestEditChannelDoesNotCarryCredentialsToANewURL(t *testing.T) {
 	repository := newMemoryChannels(Channel{ID: 3, Name: "Push", Kind: KindNtfy, Target: "https://ntfy.sh/alerts", HasSecret: true, NotifyNew: true, MinLevel: "error"})
 	repository.secrets[3] = "tk_stored"
-	elsewhere := "https://evil.example/alerts"
+	elsewhere, template := "https://evil.example/alerts", "{}"
 
 	_, _, secretErr := NewService(repository, nil, ServiceOptions{}).EditChannel(t.Context(), 1, 3, ChannelEdit{Target: &elsewhere})
 	headers := webhookRepository()
-	_, _, headerErr := NewService(headers, nil, ServiceOptions{}).EditChannel(t.Context(), 1, 3, ChannelEdit{Target: &elsewhere})
+	_, _, headerErr := NewService(headers, nil, ServiceOptions{}).EditChannel(t.Context(), 1, 3, ChannelEdit{Target: &elsewhere, BodyTemplate: &template})
 
 	if !errors.Is(secretErr, ErrInvalidChannel) || repository.lastUpdate != nil {
 		t.Fatalf("new URL with the stored token = %v, want it refused", secretErr)
 	}
 	if !errors.Is(headerErr, ErrInvalidChannel) || headers.lastUpdate != nil {
 		t.Fatalf("new URL with the stored headers = %v, want it refused", headerErr)
+	}
+}
+
+func TestEditChannelDoesNotCarryTheBodyTemplateToANewURL(t *testing.T) {
+	stored := storedWebhook()
+	stored.HeaderNames = nil
+	repository := newMemoryChannels(stored)
+	service := NewService(repository, nil, ServiceOptions{})
+	elsewhere, secret, template := "https://elsewhere.example/a", "new-key", `{"text":"other"}`
+
+	_, _, err := service.EditChannel(t.Context(), 1, 3, ChannelEdit{Target: &elsewhere, Secret: &secret})
+	if !errors.Is(err, ErrInvalidChannel) || repository.lastUpdate != nil {
+		t.Fatalf("EditChannel = %v, stored %+v; want a refusal and no write", err, repository.lastUpdate)
+	}
+
+	if _, _, err := service.EditChannel(t.Context(), 1, 3, ChannelEdit{Target: &elsewhere, Secret: &secret, BodyTemplate: &template}); err != nil {
+		t.Fatalf("EditChannel with the template again = %v", err)
+	}
+	if repository.lastUpdate.Target != elsewhere || repository.lastUpdate.BodyTemplate != template {
+		t.Fatalf("stored = %+v", *repository.lastUpdate)
 	}
 }
 

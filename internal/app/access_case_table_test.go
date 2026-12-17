@@ -23,6 +23,10 @@ var foreignProjectCases = []accessCase{
 	{pattern: "GET /api/v1/projects/{slug}/tags", method: "GET", target: "/api/v1/projects/secret/tags"},
 	{pattern: "GET /api/v1/projects/{slug}/tags/{key}/values", method: "GET", target: "/api/v1/projects/secret/tags/browser/values"},
 	{pattern: "GET /api/v1/issues/{id}", method: "GET", target: "/api/v1/issues/{foreignIssue}"},
+	{pattern: "GET /api/v1/issues/{id}/tracker-links", method: "GET", target: "/api/v1/issues/{foreignIssue}/tracker-links"},
+	{pattern: "POST /api/v1/issues/{id}/tracker-links", method: "POST", target: "/api/v1/issues/{foreignIssue}/tracker-links", body: `{"integration_id":1}`},
+	{pattern: "POST /api/v1/issues/{id}/tracker-links/attach", method: "POST", target: "/api/v1/issues/{foreignIssue}/tracker-links/attach", body: `{"url":"https://tracker.example/1"}`},
+	{pattern: "DELETE /api/v1/issues/{id}/tracker-links/{link_id}", method: "DELETE", target: "/api/v1/issues/{foreignIssue}/tracker-links/1"},
 	{pattern: "PATCH /api/v1/issues/{id}", method: "PATCH", target: "/api/v1/issues/{foreignIssue}", body: `{"status":"resolved"}`},
 	// Both source and target are foreign here on purpose: a foreign source
 	// paired with a local target would 404 via the cross-project rule in

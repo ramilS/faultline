@@ -49,7 +49,7 @@ function count(text: string, character: string): number {
   return text.split(character).length - 1;
 }
 
-function webUrl(candidate: string): string | null {
+export function webUrl(candidate: string): string | null {
   try {
     const url = new URL(candidate);
     return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;

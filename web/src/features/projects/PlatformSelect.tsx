@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/BrandIcon";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { platformGroups, type Platform } from "@/features/projects/platforms";
 
@@ -20,6 +21,7 @@ export function PlatformSelect({ id, value, onChange, disabled = false }: Platfo
             <SelectLabel>{entry.group}</SelectLabel>
             {entry.platforms.map((option) => (
               <SelectItem key={option.value} value={option.value}>
+                <BrandIcon category="platform" value={option.value} />
                 {option.label}
               </SelectItem>
             ))}

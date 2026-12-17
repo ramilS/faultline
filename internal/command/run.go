@@ -34,6 +34,7 @@ import (
 	"github.com/ramilS/faultline/internal/platform/httpserver"
 	"github.com/ramilS/faultline/internal/platform/memlimit"
 	migrate "github.com/ramilS/faultline/internal/platform/migrate"
+	"github.com/ramilS/faultline/internal/platform/netguard"
 	"github.com/ramilS/faultline/internal/proguard"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/savedfilter"
@@ -42,6 +43,7 @@ import (
 	"github.com/ramilS/faultline/internal/spike"
 	"github.com/ramilS/faultline/internal/spill"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 // persistenceShutdownTimeout bounds the final pipeline drain during shutdown.
@@ -278,10 +280,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	var registry *metrics.Registry
 	var ingestObserver ingest.Observer
 	var observeDelivery func(notify.DeliveryOutcome)
+	var observeTask func(tracker.Kind, tracker.Outcome, time.Duration)
 	if configuration.Metrics.Enabled() {
 		registry = metricsRegistry(database)
 		ingestObserver = registry
 		observeDelivery = registry.DeliveryObserved
+		observeTask = registry.TaskCreated
 	}
 
 	// Started before the persistence pipeline so its deferred stop runs after
@@ -445,6 +449,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			Network:   configuration.NotifyNetwork,
 		})
 	}
+	var trackerService api.TrackerService
+	if database.TrackerIntegrations != nil && database.TrackerLinks != nil {
+		client := netguard.NewClient(netguard.Transport(configuration.NotifyNetwork), tracker.RequestTimeout)
+		trackerService = tracker.NewService(database.TrackerIntegrations, database.TrackerLinks, tracker.NewHTTPProvider(client), tracker.Options{
+			PublicURL: configuration.PublicURL,
+			Network:   configuration.NotifyNetwork,
+			ReportFailure: func(err error) {
+				fmt.Fprintf(stderr, "faultline: trackers: %v\n", err)
+			},
+			Observe: observeTask,
+		})
+	}
 	if database.NotificationQueue != nil {
 		defer startWorker(notify.NewWorker(database.NotificationQueue, notificationSender, notify.WorkerOptions{
 			PublicURL: configuration.PublicURL,
@@ -514,6 +530,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		SpikeProtectionService:     spikeProtectionService,
 		SavedFilterService:         savedfilter.NewService(database.SavedFilters),
 		NotificationService:        notificationService,
+		TrackerService:             trackerService,
 		TelegramLinkService:        telegram.linker,
 		GroupService:               groupService,
 		EnvelopeHandler:            http.HandlerFunc(envelopeHandler.ServeSentry),

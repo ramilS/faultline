@@ -1,7 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 
 import type { NotificationChannel, NotificationChannelKind, NotificationLevel, NotificationScope } from "@/api";
 import { api } from "@/apiClient";
+import { BrandIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { messageFor } from "@/errors";
 import { CheckboxField } from "@/features/settings/CheckboxField";
+import { describedBy, Field } from "@/features/settings/Field";
+import { HeaderRows } from "@/features/settings/HeaderRows";
 import { MuteRuleRows } from "@/features/settings/MuteRuleRows";
 import { ProjectScopeField } from "@/features/settings/ProjectScopeField";
 import { TagFilterRows } from "@/features/settings/TagFilterRows";
@@ -24,8 +27,7 @@ import {
   NOTIFICATION_LEVELS,
   TEMPLATE_VARIABLES,
   toChannelInput,
-  type ChannelFormValues,
-  type HeaderRow
+  type ChannelFormValues
 } from "@/features/settings/notificationChannelFormModel";
 
 interface NotificationChannelFormProps {
@@ -114,6 +116,7 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
               <SelectContent>
                 {CHANNEL_KIND_ORDER.map((kind) => (
                   <SelectItem key={kind} value={kind}>
+                    <BrandIcon category="channel" value={kind} />
                     {CHANNEL_KINDS[kind].label}
                   </SelectItem>
                 ))}
@@ -431,90 +434,6 @@ function ZulipFields({ values, error, onChange }: ZulipFieldsProps) {
       </div>
       {error !== null && (
         <p role="alert" className="text-destructive text-xs">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-interface HeaderRowsProps {
-  rows: HeaderRow[];
-  error: string | null;
-  onChange: (rows: HeaderRow[]) => void;
-}
-
-function HeaderRows({ rows, error, onChange }: HeaderRowsProps) {
-  const change = (index: number, changes: Partial<HeaderRow>) =>
-    onChange(rows.map((row, at) => (at === index ? { ...row, ...changes } : row)));
-  return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Headers (optional)</legend>
-      <p className="text-muted-foreground text-xs">
-        Sent with every request, for example Authorization. Values are stored like the secret and never shown again; leave a
-        saved one blank to keep it.
-      </p>
-      {rows.map((row, index) => (
-        <div key={index} className="flex gap-2">
-          <Input
-            aria-label={`Header ${index + 1} name`}
-            value={row.name}
-            onChange={(event) => change(index, { name: event.target.value, stored: false })}
-            placeholder="Authorization"
-            className="font-mono"
-            spellCheck={false}
-          />
-          <Input
-            aria-label={`Header ${index + 1} value`}
-            type="password"
-            autoComplete="off"
-            value={row.value}
-            onChange={(event) => change(index, { value: event.target.value })}
-            placeholder={row.stored ? "••••••••" : "Bearer …"}
-            className="font-mono"
-          />
-          <Button type="button" variant="outline" onClick={() => onChange(rows.filter((_, at) => at !== index))}>
-            Remove
-          </Button>
-        </div>
-      ))}
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { name: "", value: "", stored: false }])}>
-        Add header
-      </Button>
-      {error !== null && (
-        <p role="alert" className="text-destructive text-xs">
-          {error}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-function describedBy(id: string, error: string | null, hasHint: boolean): string | undefined {
-  const ids = [error === null ? null : `${id}-error`, hasHint ? `${id}-hint` : null].filter((value) => value !== null);
-  return ids.length === 0 ? undefined : ids.join(" ");
-}
-
-interface FieldProps {
-  id: string;
-  label: string;
-  error: string | null;
-  hint?: string;
-  children: ReactNode;
-}
-
-function Field({ id, label, error, hint, children }: FieldProps) {
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {hint !== undefined && (
-        <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-          {hint}
-        </p>
-      )}
-      {error !== null && (
-        <p id={`${id}-error`} role="alert" className="text-destructive text-xs">
           {error}
         </p>
       )}

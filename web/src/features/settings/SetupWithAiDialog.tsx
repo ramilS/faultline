@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 
+import { BrandIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -63,6 +64,7 @@ function SetupPromptBody({ slug, projectPlatform, dsn }: SetupWithAiDialogProps)
           <SelectContent>
             {SETUP_PLATFORMS.map((option) => (
               <SelectItem key={option.value} value={option.value}>
+                <BrandIcon category="platform" value={option.value} />
                 {option.label}
               </SelectItem>
             ))}

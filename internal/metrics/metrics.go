@@ -5,17 +5,22 @@
 package metrics
 
 import (
+	"time"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 
 	"github.com/ramilS/faultline/internal/ingest"
 	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 const (
-	namespace       = "faultline"
-	ingestSubsystem = "ingest"
-	outcomeLabel    = "outcome"
+	namespace        = "faultline"
+	ingestSubsystem  = "ingest"
+	trackerSubsystem = "tracker"
+	outcomeLabel     = "outcome"
+	kindLabel        = "kind"
 )
 
 const (
@@ -54,6 +59,8 @@ type Registry struct {
 	envelopeItems     *prometheus.CounterVec
 	ingestDuration    *prometheus.HistogramVec
 	deliveries        *prometheus.CounterVec
+	trackerTasks      *prometheus.CounterVec
+	trackerDuration   *prometheus.HistogramVec
 }
 
 func New() *Registry {
@@ -84,12 +91,26 @@ func New() *Registry {
 			Namespace: namespace, Subsystem: "notification", Name: "deliveries_total",
 			Help: "Notification send attempts, by outcome.",
 		}, []string{outcomeLabel}),
+		trackerTasks: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: namespace, Subsystem: trackerSubsystem, Name: "create_total",
+			Help: "Tasks requested from external issue trackers, by tracker kind and outcome.",
+		}, []string{kindLabel, outcomeLabel}),
+		trackerDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: namespace, Subsystem: trackerSubsystem, Name: "create_duration_seconds",
+			Help:    "Time spent creating a task in an external issue tracker, by tracker kind.",
+			Buckets: latencyBuckets,
+		}, []string{kindLabel}),
 	}
 	for _, rejection := range rejections {
 		registry.envelopesRejected.WithLabelValues(string(rejection))
 	}
 	for _, outcome := range deliveryOutcomes {
 		registry.deliveries.WithLabelValues(string(outcome))
+	}
+	for _, kind := range tracker.Kinds {
+		for _, outcome := range tracker.Outcomes {
+			registry.trackerTasks.WithLabelValues(string(kind), string(outcome))
+		}
 	}
 	registry.registry.MustRegister(
 		collectors.NewGoCollector(),
@@ -100,6 +121,8 @@ func New() *Registry {
 		registry.envelopeItems,
 		registry.ingestDuration,
 		registry.deliveries,
+		registry.trackerTasks,
+		registry.trackerDuration,
 	)
 	return registry
 }
@@ -122,6 +145,14 @@ func (r *Registry) EnvelopeServed(outcome ingest.EnvelopeOutcome) {
 // DeliveryObserved is a notify.WorkerOptions.ObserveDelivery.
 func (r *Registry) DeliveryObserved(outcome notify.DeliveryOutcome) {
 	r.deliveries.WithLabelValues(string(outcome)).Inc()
+}
+
+// TaskCreated is a tracker.Options.Observe.
+func (r *Registry) TaskCreated(kind tracker.Kind, outcome tracker.Outcome, elapsed time.Duration) {
+	r.trackerTasks.WithLabelValues(string(kind), string(outcome)).Inc()
+	if outcome != tracker.OutcomeConflict {
+		r.trackerDuration.WithLabelValues(string(kind)).Observe(elapsed.Seconds())
+	}
 }
 
 func (r *Registry) Register(additional ...prometheus.Collector) {

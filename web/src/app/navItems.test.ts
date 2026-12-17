@@ -17,7 +17,7 @@ test("administration is owner-only", () => {
   assert.deepEqual(administrationNavItems("member"), []);
   assert.deepEqual(
     administrationNavItems("owner").map((item) => item.to),
-    ["/settings/users", "/settings/groups", "/settings/data-scrubbing", "/settings/notifications", "/settings/sso"]
+    ["/settings/users", "/settings/groups", "/settings/data-scrubbing", "/settings/notifications", "/settings/trackers", "/settings/sso"]
   );
 });
 
@@ -28,15 +28,16 @@ test("a project offers its issues and one settings entry", () => {
   );
 });
 
-// Inbound filters and notification channels are owner-only on the server,
-// listing included: a webhook URL can itself be a credential.
-test("the project inbound filters and notifications entries are owner-only and sit before General", () => {
+// Inbound filters, notification channels and issue trackers are owner-only on the
+// server, listing included: a webhook URL can itself be a credential.
+test("the project inbound filters, notifications and issue trackers entries are owner-only and sit before General", () => {
   const memberLinks = projectSettingsNavItems("shop", "member").map((item) => item.to);
   assert.equal(memberLinks.includes("/shop/settings/notifications"), false);
   assert.equal(memberLinks.includes("/shop/settings/inbound-filters"), false);
+  assert.equal(memberLinks.includes("/shop/settings/trackers"), false);
   assert.deepEqual(
-    projectSettingsNavItems("shop", "owner").slice(-3).map((item) => item.to),
-    ["/shop/settings/inbound-filters", "/shop/settings/notifications", "/shop/settings/general"]
+    projectSettingsNavItems("shop", "owner").slice(-4).map((item) => item.to),
+    ["/shop/settings/inbound-filters", "/shop/settings/notifications", "/shop/settings/trackers", "/shop/settings/general"]
   );
 });
 

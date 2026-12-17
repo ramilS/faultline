@@ -21,6 +21,7 @@ import { GroupingInfoPanel } from "./GroupingInfoPanel";
 import { IssueActions } from "./IssueActions";
 import { IssueHeader } from "./IssueHeader";
 import { IssueStatsChart } from "./IssueStatsChart";
+import { IssueTasks } from "./IssueTasks";
 import { issueIdFromParam } from "./issueIdParam";
 import { MergedIssueNotice } from "./MergedIssueNotice";
 import { NotAnIssue } from "./NotAnIssue";
@@ -122,14 +123,17 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
         latestMessage={selectedEvent?.message ?? null}
         regression={result.regression}
         actions={
-          <IssueActions
-            issue={result.issue}
-            slug={slug}
-            selectedEventId={selectedEvent?.event_id ?? null}
-            onChanged={issue.replace}
-            onMerged={(targetId) => navigate(`/${slug}/issues/${targetId}`, { replace: true })}
-            onDeleted={() => navigate(`/${slug}/issues`, { replace: true })}
-          />
+          <div className="space-y-2">
+            <IssueActions
+              issue={result.issue}
+              slug={slug}
+              selectedEventId={selectedEvent?.event_id ?? null}
+              onChanged={issue.replace}
+              onMerged={(targetId) => navigate(`/${slug}/issues/${targetId}`, { replace: true })}
+              onDeleted={() => navigate(`/${slug}/issues`, { replace: true })}
+            />
+            <IssueTasks issueId={issueId} slug={slug} />
+          </div>
         }
       />
 

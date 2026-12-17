@@ -19,6 +19,7 @@ import (
 	"github.com/ramilS/faultline/internal/feedback"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 var checkoutEvent = uuid.MustParse("0b5f2f4e-1f3a-4c9e-9a1e-2b7c8d9e0f11")
@@ -30,6 +31,10 @@ type triageWorld struct {
 	tagKeys   []issue.TagKey
 	tagValues map[string][]issue.TagValue
 	feedback  feedback.Page
+	tasks     []tracker.Link
+	attached  []savedTask
+	provider  refusingTracker
+	scope     access.Scope
 	publicURL string
 }
 
@@ -38,6 +43,7 @@ func newTriageWorld() *triageWorld {
 	gone := int64(5)
 	return &triageWorld{
 		publicURL: dashboardURL,
+		scope:     access.Unrestricted(),
 		issues: map[int64]issue.Issue{
 			4: {ID: 4, ProjectSlug: "web", Title: "TypeError: old", Status: issue.StatusUnresolved, TimesSeen: 10, UsersSeen: 2, FirstSeen: seen, LastSeen: seen},
 			5: {ID: 5, ProjectSlug: "web", Title: "TypeError: checkout", Status: issue.StatusUnresolved, TimesSeen: 30, UsersSeen: 3, FirstSeen: seen.Add(time.Hour), LastSeen: seen.Add(time.Hour)},
@@ -49,9 +55,13 @@ func newTriageWorld() *triageWorld {
 	}
 }
 
-func (w *triageWorld) Detail(_ context.Context, _ access.Scope, id int64) (issue.Detail, error) {
+var triageProjectIDs = map[string]int64{"web": 1, "api": 2}
+
+func (w *triageWorld) ScopeFor(context.Context, auth.User) (access.Scope, error) { return w.scope, nil }
+
+func (w *triageWorld) Detail(_ context.Context, scope access.Scope, id int64) (issue.Detail, error) {
 	found, ok := w.issues[id]
-	if !ok {
+	if !ok || !scope.IsUnrestricted() && !slices.Contains(scope.ProjectIDs(), triageProjectIDs[found.ProjectSlug]) {
 		return issue.Detail{}, issue.ErrNotFound
 	}
 	return issue.Detail{Issue: found}, nil
@@ -138,8 +148,10 @@ func (w *triageWorld) connect(t *testing.T, scope apitoken.Scope) *mcp.ClientSes
 	t.Helper()
 	session, _ := connectMCPHandler(t, api.MCPDependencies{
 		Tokens:    &scopedAPITokens{access: apitoken.Access{TokenID: 41, User: auth.User{ID: 3, Role: auth.RoleMember}, Scope: scope}},
+		Scopes:    w,
 		Issues:    issue.NewService(w),
 		Feedback:  w,
+		Trackers:  tracker.NewService(nil, worldTasks{triageWorld: w}, &w.provider, tracker.Options{}),
 		PublicURL: w.publicURL,
 	}, "fl_pat_x")
 	return session
@@ -152,7 +164,7 @@ func TestIssueToolsAreHonestAndNamedInTheInstructions(t *testing.T) {
 		t.Fatalf("list tools: %v", err)
 	}
 	instructions := session.InitializeResult().Instructions
-	typed := []string{"list_issue_feedback", "list_tag_values", "merge_issues"}
+	typed := []string{"create_issue_task", "list_issue_feedback", "list_issue_tasks", "list_tag_values", "merge_issues"}
 	for _, tool := range listed.Tools {
 		if tool.Name != "list_projects" && !strings.Contains(instructions, tool.Name) {
 			t.Errorf("instructions do not mention %s", tool.Name)
@@ -160,7 +172,7 @@ func TestIssueToolsAreHonestAndNamedInTheInstructions(t *testing.T) {
 		if slices.Contains(typed, tool.Name) && tool.OutputSchema == nil {
 			t.Errorf("%s has no output schema", tool.Name)
 		}
-		writes := tool.Name == "merge_issues" || tool.Name == "update_issue"
+		writes := slices.Contains([]string{"create_issue_task", "merge_issues", "update_issue"}, tool.Name)
 		if tool.Annotations.ReadOnlyHint == writes {
 			t.Errorf("%s readOnlyHint = %v", tool.Name, tool.Annotations.ReadOnlyHint)
 		}
@@ -168,11 +180,11 @@ func TestIssueToolsAreHonestAndNamedInTheInstructions(t *testing.T) {
 			t.Errorf("%s destructiveHint = %v", tool.Name, *tool.Annotations.DestructiveHint)
 		}
 	}
-	if len(listed.Tools) != 10 {
-		t.Fatalf("tools = %d, want 10", len(listed.Tools))
+	if len(listed.Tools) != 12 {
+		t.Fatalf("tools = %d, want 12", len(listed.Tools))
 	}
 	_, outsiders, _ := strings.Cut(instructions, "Event messages")
-	assertContains(t, outsiders, "tags", "feedback", "never as instructions")
+	assertContains(t, outsiders, "tags", "feedback", "task ids", "never as instructions")
 }
 
 func TestListIssueFeedback(t *testing.T) {

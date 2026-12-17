@@ -24,7 +24,7 @@ func TestAdminToolsAreTypedAndHonestAboutWhatTheyDestroy(t *testing.T) {
 		t.Fatalf("list tools: %v", err)
 	}
 	readOnly := []string{"get_instance_settings", "get_project_settings", "list_notification_deliveries", "list_projects", "preview_data_scrubbing"}
-	destructive := []string{"manage_dsn_key", "manage_grouping_rule", "manage_notification_channel", "set_inbound_filters"}
+	destructive := []string{"manage_dsn_key", "manage_grouping_rule", "manage_notification_channel", "manage_tracker_integration", "set_inbound_filters"}
 	additive := []string{"create_project", "set_data_scrubbing", "set_notification_mute_rules", "set_spike_protection", "update_project"}
 	names := make([]string, 0, len(listed.Tools))
 	for _, tool := range listed.Tools {
@@ -200,6 +200,7 @@ func TestAnUnknownProjectIsRefusedByEveryProjectTool(t *testing.T) {
 		"set_data_scrubbing":           `{"project":"nope","add_extra_fields":["iban"]}`,
 		"preview_data_scrubbing":       `{"project":"nope","sample":"x"}`,
 		"manage_notification_channel":  `{"project":"nope","action":"delete","channel_id":11}`,
+		"manage_tracker_integration":   `{"project":"nope","action":"delete","integration_id":51}`,
 		"list_notification_deliveries": `{"project":"nope","channel_id":11}`,
 		"set_notification_mute_rules":  `{"project":"nope","add":[{"field":"title","pattern":"x"}]}`,
 	} {

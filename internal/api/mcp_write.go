@@ -81,7 +81,7 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 	}
 	var assigneeID *int64
 	if input.Assignee != nil {
-		assigneeID, err = t.resolveAssignee(ctx, current, *input.Assignee)
+		assigneeID, err = t.resolveAssignee(ctx, current.Issue, *input.Assignee)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -133,15 +133,15 @@ func (input updateIssueInput) ignoreCondition(status issue.Status) (*issue.Ignor
 	return &condition, nil
 }
 
-func (t mcpTools) writableIssue(ctx context.Context, id int64) (issue.Issue, error) {
+func (t mcpTools) writableIssue(ctx context.Context, id int64) (issue.Detail, error) {
 	detail, err := t.handler.dependencies.Issues.IssueDetail(ctx, t.caller.scope, id)
 	if err != nil {
-		return issue.Issue{}, t.triageError("load issue", err)
+		return issue.Detail{}, t.triageError("load issue", err)
 	}
 	if detail.Issue.MergedIntoID != nil {
-		return issue.Issue{}, fmt.Errorf("issue %d was merged into issue %d; update that one", id, *detail.Issue.MergedIntoID)
+		return issue.Detail{}, fmt.Errorf("issue %d was merged into issue %d; update that one", id, *detail.Issue.MergedIntoID)
 	}
-	return detail.Issue, nil
+	return detail, nil
 }
 
 func (t mcpTools) resolveAssignee(ctx context.Context, target issue.Issue, assignee string) (*int64, error) {

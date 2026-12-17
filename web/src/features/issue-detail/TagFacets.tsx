@@ -2,9 +2,10 @@ import { Filter, Tags } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import type { IssueDetail, TagFacet } from "@/api";
+import { BrandIcon } from "@/components/BrandIcon";
 import { EmptyState } from "@/components/EmptyState";
 import { RelativeTime } from "@/components/RelativeTime";
-import { ownTagsFirst } from "@/features/issues/filterFields";
+import { filterFieldIconCategory, ownTagsFirst } from "@/features/issues/filterFields";
 
 import { DetailSection } from "./DetailSection";
 import { streamPathForEnvironment, streamPathForRelease, streamPathForTag } from "./facetLinks";
@@ -85,6 +86,7 @@ function ValueList({
 
 function FacetRow({ slug, facet }: { slug: string; facet: TagFacet }) {
   const total = facet.values.reduce((sum, value) => sum + value.times_seen, 0);
+  const iconCategory = filterFieldIconCategory(facet.key);
 
   return (
     <section>
@@ -100,6 +102,7 @@ function FacetRow({ slug, facet }: { slug: string; facet: TagFacet }) {
               >
                 <span className="inline-flex items-center gap-1 font-mono text-xs break-all">
                   <Filter className="text-muted-foreground size-3 shrink-0" aria-hidden="true" />
+                  {iconCategory !== null && <BrandIcon category={iconCategory} value={value.value} className="size-3.5" />}
                   {value.value}
                 </span>
                 <span className="text-muted-foreground text-xs tabular-nums">

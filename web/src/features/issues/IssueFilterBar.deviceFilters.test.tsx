@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { siGoogle } from "simple-icons";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/apiClient";
@@ -50,6 +51,15 @@ describe("IssueFilterBar device and OS filters", () => {
       { key: "os", value: "Android 14" },
       { key: "device", value: "Pixel 7" }
     ]);
+  });
+
+  it("shows the maker's icon beside a device model", async () => {
+    render(<IssueFilterBar slug="mobile" controls={controlsFor({})} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Device" }));
+    const option = await screen.findByRole("option", { name: /Pixel 7/ });
+
+    expect([...option.querySelectorAll("path")].map((path) => path.getAttribute("d"))).toContain(siGoogle.path);
   });
 
   it("hides the OS filter while the project has no os values", async () => {

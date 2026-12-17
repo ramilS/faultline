@@ -83,6 +83,9 @@ into the binary; there is no separate service, queue, or worker to run.
   [Notifications](#notifications)), with Resolve and Ignore buttons in Telegram
   and personal Telegram messages when an issue is assigned to you (see
   [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
+- **Issue trackers** — create a task from an issue in Linear, GitHub, GitLab, Jira,
+  YouTrack or any tracker with an HTTP API, or attach one that exists (see
+  [Issue trackers](#issue-trackers)).
 - **Issue detail** — occurrence charts, tag facets, event paging, request timelines,
   http(s) links in event messages and exception values opening in a new tab,
   browser stack traces symbolicated from uploaded source maps, and Android stack
@@ -807,6 +810,67 @@ name that later re-resolves inside is caught too; a refused delivery is not
 retried, and the reason is shown on the channel. These requests ignore
 `HTTPS_PROXY`, since through a proxy only the proxy's address could be checked.
 
+## Issue trackers
+
+*Create task* on an issue opens a task in your tracker and links the two. Owners
+connect trackers per project under *Issue trackers* in the project's settings, or
+once for several or all projects in the instance settings, which suits a single
+shared board. Anyone who can read an issue can create its task, attach a task that
+already exists by its URL, or remove the link; removing a link leaves the task in
+the tracker alone.
+
+Each tracker needs only what its API asks for:
+
+- **Linear**: an API key and the team's key, such as `ENG`. Labels are label ids,
+  since Linear's API takes no names.
+- **GitHub**: a token allowed to write issues and the repository as `owner/name`.
+  GitHub drops labels without an error when the token has no push access. For
+  GitHub Enterprise Server set its API URL.
+- **GitLab**: a token with the `api` scope and the project's path or id; set the URL
+  of a self-managed instance.
+- **Jira Cloud**: the site URL, the Atlassian account's email, an API token, the
+  project key and the issue type (`Task` by default). Jira Data Center has another
+  API: connect it as a custom tracker.
+- **YouTrack**: the server URL (with `/youtrack` at the end if yours is served from
+  that path), a permanent token and the project key.
+- **Custom**: any tracker that creates a task from one HTTP request. Set the URL,
+  `POST` or `PUT`, a token sent as `Authorization: Bearer`, headers, a JSON body
+  template, and where the answer holds the task's id and URL.
+
+A task carries the issue's title, location, level, environment, release, counts,
+the latest event's stack trace and, with `FAULTLINE_PUBLIC_URL` set, a link back.
+What the application reported is put inside code, so it cannot mention people or
+add markup.
+
+A custom tracker's body is a Go [text/template](https://pkg.go.dev/text/template)
+with `.Title`, `.Body` (Markdown), `.IssueID`, `.IssueTitle`, `.IssueURL`,
+`.ProjectName`, `.ProjectSlug`, `.Level`, `.Culprit`, `.Environment`, `.Release`,
+`.TimesSeen`, `.UsersSeen`, `.FirstSeen`, `.LastSeen` and `.StackTrace`. `json` and
+`truncate` work as in a [webhook body](#notifications):
+
+```
+{"summary": {{json .Title}}, "description": {{json .Body}}, "board": 3}
+```
+
+The task's id and URL are read from the answer by
+[JSON Pointers](https://www.rfc-editor.org/rfc/rfc6901), `/id` and `/url` unless you
+set others, such as `/data/task/key`. When the answer has no page URL, build it from
+the id: `https://tracker.example.com/issue/{{.ID}}`. *Preview* shows the request for
+a sample issue without sending it.
+
+Faultline asks the tracker once and never retries in the background, so one click
+makes at most one task. An issue has one task per integration; a second click, or a
+colleague's, gets the first task's link. When the tracker's answer is lost or
+unreadable, the task may exist all the same: the issue says so and offers to attach
+it. Merging issues moves their tasks to the remaining issue.
+
+Tokens and header values are stored in the database in plain text, like those of
+notification channels, and are never returned by the API; changing an integration's
+URL needs them entered again. Requests follow the network rules of notification
+channels, so a self-hosted tracker on a private address needs
+`FAULTLINE_NOTIFY_ALLOW_PRIVATE` or `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` (see
+[Notifications](#notifications)).
+
 ## AI assistant prompts
 
 **Set up with AI.** The project's *Ingest keys* screen has a *Set up with AI*
@@ -845,9 +909,11 @@ These tools read:
 - `list_issue_events` — the issue's events, by environment and period, with cursor paging;
 - `list_issue_feedback` — the latest 20 [user feedback](#user-feedback) messages about
   the issue, with the contact details their senders left;
+- `list_issue_tasks` — the tasks the issue has in your issue trackers, and the tracker
+  integrations a new one can be created with;
 - `get_event` — one event by id, with its full payload.
 
-Two tools write, and only over a connection with write access:
+Three tools write, and only over a connection with write access:
 
 - `update_issue` — resolve, reopen (`unresolved`) or ignore an issue, with the
   dashboard's ignore conditions (for 1 hour, 24 hours, 7 or 30 days, or until 10,
@@ -858,9 +924,14 @@ Two tools write, and only over a connection with write access:
   same assignee check (the user must be active and able to read the project), and
   the same side effects, such as the assignee's personal Telegram message;
 - `merge_issues` — merge one issue into another of the same project, as *Merge* in the
-  dashboard does. It cannot be undone.
+  dashboard does. It cannot be undone;
+- `create_issue_task` — create a task in an issue tracker with one of the issue's
+  integrations, or attach an existing task by its URL without calling the tracker. An
+  issue that already has the task answers with it instead of creating a second one. When
+  the tracker refuses, the answer has the HTTP status but not the tracker's own text,
+  which can quote an event.
 
-Deleting issues stays in the dashboard.
+Removing a task's link and deleting issues stay in the dashboard.
 
 ### Admin connection
 
@@ -868,8 +939,8 @@ Deleting issues stays in the dashboard.
 
 - `get_project_settings` — every setting of a project in one answer, led by what needs
   attention: a failing channel, a spike being dropped, no active key;
-- `get_instance_settings` — the notification channels and data scrubbing rules of the
-  whole instance;
+- `get_instance_settings` — the notification channels, issue tracker integrations and data
+  scrubbing rules of the whole instance;
 - `preview_data_scrubbing` — what scrubbing leaves of a sample you pass in, with draft
   rules added to the saved ones;
 - `list_notification_deliveries` — a channel's latest deliveries with their HTTP status
@@ -887,17 +958,22 @@ These change settings:
   project's extra sensitive fields;
 - `manage_notification_channel` — create, update, delete or test a channel of a project
   or of the instance;
-- `set_notification_mute_rules` — add or remove a project's mute rules.
+- `set_notification_mute_rules` — add or remove a project's mute rules;
+- `manage_tracker_integration` — create, update, delete or preview an integration with
+  Linear, GitHub, GitLab, Jira, YouTrack or a custom tracker, of a project or of the
+  instance. A preview shows the request for a sample issue and sends nothing.
 
 Each answers with what changed and, when `FAULTLINE_PUBLIC_URL` is set, a link to the
 settings page that shows it. A field you leave out stays as it is, and lists are edited
 by adding and removing items. Webhook URLs, tokens and header values are never
-returned: a URL is shown as its host and last four characters.
+returned: the URL of a webhook or a custom tracker is shown as its host and last four
+characters, and a body template only as set or not.
 
 These stay in the dashboard: users, groups, invites, single sign-on and two-factor
 authentication, API tokens, connected apps and artifact tokens, linking Telegram
 accounts, deleting a project, removing a scrubbing rule, turning scrubbing off or
-exempting a field from it, and the text a destination replied to a delivery.
+exempting a field from it, the icon of a custom tracker, and the text a destination
+replied to a delivery.
 
 ### Why the two are separate
 
@@ -905,7 +981,8 @@ Event messages, tags and feedback are written by whoever reports errors, and a D
 web page is public. Text planted in an event could steer an assistant that reads it. If
 the same connection could add a webhook, that text could send every later error to
 someone else's server. So an admin connection has no tool that reads issues, events or
-feedback, and an issue connection has none that changes filters, scrubbing or alerts.
+feedback, and an issue connection has none that changes filters, scrubbing, alerts or
+tracker integrations: it creates a task only in a tracker an owner has set up.
 
 The separation holds only while one assistant does not have both at once. Connect the
 admin one for setup work, in a session without the issue connection, and disconnect it
@@ -917,10 +994,10 @@ Access is chosen per connection, under *Access* when you create a personal API t
 and on the consent page of an OAuth client:
 
 - *Read only* (the default; `mcp:read`) — an issue connection with the reading tools.
-  It still lists `update_issue` and `merge_issues`, and calling them returns an error
-  that says how to get write access.
-- *Read and write* (`mcp:read mcp:write`) — also `update_issue` and `merge_issues`. The
-  consent page preselects it when the client asks for `mcp:write`.
+  It still lists `update_issue`, `merge_issues` and `create_issue_task`, and calling them
+  returns an error that says how to get write access.
+- *Read and write* (`mcp:read mcp:write`) — also `update_issue`, `merge_issues` and
+  `create_issue_task`. The consent page preselects it when the client asks for `mcp:write`.
 - *Admin* (`mcp:admin`) — an admin connection. Only an owner can grant it, and the
   consent page never preselects it. The owner role is checked on every request: after a
   demotion the connection lists only the projects that user can read. Each tool
@@ -1327,6 +1404,10 @@ published and the number of series is fixed:
   `sent`, `retried`, `abandoned`, or `muted` by a mute rule and dropped unsent,
   and `faultline_notification_deliveries_pending`
   — the outbox size, read from the database on each scrape.
+- `faultline_tracker_create_total{kind,outcome}` — tasks asked of issue trackers:
+  `linked`, `failed`, or `conflict` when the issue already had one, and
+  `faultline_tracker_create_duration_seconds{kind}` — a histogram of the time the
+  tracker took.
 - `faultline_db_pool_*` — the connection pool: connections in use, idle and in
   total against the limit, and how often and how long acquires waited.
 - The standard `go_*` and `process_*` collectors.

@@ -3,11 +3,13 @@ import { ChevronDown, X } from "lucide-react";
 
 import type { TagValue } from "@/api";
 import { api } from "@/apiClient";
+import { BrandIcon } from "@/components/BrandIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { filterFieldIconCategory } from "@/features/issues/filterFields";
 import { useDebounce } from "@/hooks/useDebounce";
 import { escapeFilterValue } from "@/lib/issueFilters";
 
@@ -79,6 +81,7 @@ export function FacetSelect({ slug, tagKey, label, selectedValues, onChange }: F
     onChange(next);
   }
 
+  const iconCategory = filterFieldIconCategory(tagKey);
   const triggerLabel = selectedValues.length === 0 ? label : `${label} (${selectedValues.length})`;
 
   return (
@@ -137,6 +140,7 @@ export function FacetSelect({ slug, tagKey, label, selectedValues, onChange }: F
                     className="gap-2"
                   >
                     <Checkbox checked={isSelected} aria-hidden="true" tabIndex={-1} />
+                    {iconCategory !== null && <BrandIcon category={iconCategory} value={item.value} />}
                     <span className="flex-1 truncate">{item.value}</span>
                     <span className="text-muted-foreground text-xs">{item.times_seen}</span>
                   </CommandItem>

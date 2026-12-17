@@ -14,13 +14,14 @@ import (
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 func addProjectSettingsTool(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "get_project_settings",
 		Description: "Read every setting of one project, led by what needs attention: DSN keys, allowed domains, rate limit, inbound filters, " +
-			"spike protection, grouping rules, data scrubbing, notification channels and mute rules, with the ids the other tools take.",
+			"spike protection, grouping rules, data scrubbing, notification channels, mute rules and issue tracker integrations, with the ids the other tools take.",
 		Annotations: readOnlyTool(),
 	}, tools.getProjectSettings)
 }
@@ -28,7 +29,7 @@ func addProjectSettingsTool(server *mcp.Server, tools mcpTools) {
 func addInstanceSettingsTool(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_instance_settings",
-		Description: "Read the instance-wide settings: notification channels that serve several projects and the data scrubbing rules that apply to every project.",
+		Description: "Read the instance-wide settings: notification channels and issue tracker integrations that serve several projects, and the data scrubbing rules that apply to every project.",
 		Annotations: readOnlyTool(),
 	}, tools.getInstanceSettings)
 }
@@ -106,6 +107,7 @@ type projectSettingsOutput struct {
 	Grouping                mcpGroupingRules   `json:"grouping"`
 	DataScrubbing           mcpDataScrubbing   `json:"data_scrubbing"`
 	Notifications           mcpNotifications   `json:"notifications"`
+	Trackers                *mcpTrackers       `json:"trackers,omitempty"`
 	URL                     string             `json:"url,omitempty"`
 	KeysURL                 string             `json:"keys_url,omitempty"`
 }
@@ -173,6 +175,14 @@ func (t mcpTools) projectSettings(ctx context.Context, current project.Project) 
 		return projectSettingsOutput{}, err
 	}
 	output.Notifications = channels
+
+	if dependencies.Trackers != nil {
+		trackers, err := t.projectTrackers(ctx, current)
+		if err != nil {
+			return projectSettingsOutput{}, err
+		}
+		output.Trackers = &trackers
+	}
 	output.NeedsAttention = output.attention()
 	return output, nil
 }
@@ -338,6 +348,9 @@ func (o projectSettingsOutput) text() string {
 		settingsSection("Data scrubbing", o.DataScrubbing.URL, o.DataScrubbing.lines()...),
 		settingsSection("Notifications", o.Notifications.URL, notifications...),
 	}
+	if o.Trackers != nil {
+		sections = append(sections, settingsSection("Issue trackers", o.Trackers.URL, o.Trackers.lines()...))
+	}
 	return strings.Join(sections, "\n")
 }
 
@@ -380,11 +393,13 @@ func scrubRuleLines(rules mcpItems[scrub.Rule]) []string {
 type instanceSettingsInput struct{}
 
 type instanceSettingsOutput struct {
-	NeedsAttention   []string             `json:"needs_attention"`
-	Channels         mcpItems[mcpChannel] `json:"channels"`
-	ChannelsURL      string               `json:"channels_url,omitempty"`
-	ScrubbingRules   mcpItems[scrub.Rule] `json:"scrubbing_rules"`
-	DataScrubbingURL string               `json:"data_scrubbing_url,omitempty"`
+	NeedsAttention   []string              `json:"needs_attention"`
+	Channels         mcpItems[mcpChannel]  `json:"channels"`
+	ChannelsURL      string                `json:"channels_url,omitempty"`
+	ScrubbingRules   mcpItems[scrub.Rule]  `json:"scrubbing_rules"`
+	DataScrubbingURL string                `json:"data_scrubbing_url,omitempty"`
+	Trackers         *mcpItems[mcpTracker] `json:"trackers,omitempty"`
+	TrackersURL      string                `json:"trackers_url,omitempty"`
 }
 
 func (t mcpTools) getInstanceSettings(ctx context.Context, _ *mcp.CallToolRequest, _ instanceSettingsInput) (*mcp.CallToolResult, instanceSettingsOutput, error) {
@@ -403,10 +418,19 @@ func (t mcpTools) getInstanceSettings(ctx context.Context, _ *mcp.CallToolReques
 		Channels:       wholeList(channels), ChannelsURL: links.settings("", pageNotifications),
 		ScrubbingRules: wholeList(rules), DataScrubbingURL: links.settings("", pageDataScrubbing),
 	}
-	return mcpText(strings.Join([]string{
+	sections := []string{
 		"# Instance settings\n",
 		attentionText(output.NeedsAttention) + "\n",
 		settingsSection("Notification channels", output.ChannelsURL, itemLines(output.Channels, "none", mcpChannel.text)...),
 		settingsSection("Data scrubbing rules for every project", output.DataScrubbingURL, scrubRuleLines(output.ScrubbingRules)...),
-	}, "\n")), output, nil
+	}
+	if t.handler.dependencies.Trackers != nil {
+		trackers, err := t.trackerViews(ctx, tracker.InstanceScope)
+		if err != nil {
+			return mcpRefusal[instanceSettingsOutput](t.settingsError(operation, err))
+		}
+		output.Trackers, output.TrackersURL = new(wholeList(trackers)), links.settings("", pageTrackers)
+		sections = append(sections, settingsSection("Issue trackers", output.TrackersURL, itemLines(*output.Trackers, "none", mcpTracker.text)...))
+	}
+	return mcpText(strings.Join(sections, "\n")), output, nil
 }

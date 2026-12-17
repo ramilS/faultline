@@ -26,6 +26,7 @@ import { KeysPage } from "@/features/settings/KeysPage";
 import { InstanceNotificationsPage, NotificationsPage } from "@/features/settings/NotificationsPage";
 import { ProjectGeneralPage } from "@/features/settings/ProjectGeneralPage";
 import { ProjectSettingsLayout } from "@/features/settings/ProjectSettingsLayout";
+import { InstanceTrackersPage, TrackersPage } from "@/features/settings/TrackersPage";
 import { UsersPage } from "@/features/users/UsersPage";
 
 /**
@@ -97,6 +98,14 @@ export function AppRouter() {
               </RequireOwner>
             }
           />
+          <Route
+            path="/settings/trackers"
+            element={
+              <RequireOwner subject="issue trackers">
+                <InstanceTrackersPage />
+              </RequireOwner>
+            }
+          />
           {/* A project's own URL and its settings folder have no screen of their
               own; landing on them from a trimmed link should reach the nearest
               real one rather than a not-found page. */}
@@ -125,6 +134,14 @@ export function AppRouter() {
               element={
                 <RequireOwner subject="notifications">
                   <NotificationsPage />
+                </RequireOwner>
+              }
+            />
+            <Route
+              path="trackers"
+              element={
+                <RequireOwner subject="issue trackers">
+                  <TrackersPage />
                 </RequireOwner>
               }
             />

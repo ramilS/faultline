@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ramilS/faultline/internal/outbound"
 )
 
 func TestRenderBodyTemplateExposesTheDocumentedVariables(t *testing.T) {
@@ -60,7 +62,7 @@ func TestBodyTemplateValidation(t *testing.T) {
 		"define":                {`{{define "x"}}a{{end}}{{template "x"}}`, false, "body template: "},
 		"oversized output":      {`{{printf "%099999d" 1}}`, false, "body template: rendered body exceeds"},
 		"invalid JSON":          {`{"title": {{.Issue.Title}}}`, true, "body template does not render valid JSON"},
-		"oversized template":    {strings.Repeat("a", maxTemplateLength+1), false, "body template must be at most"},
+		"oversized template":    {strings.Repeat("a", outbound.MaxTemplateLength+1), false, "body template must be at most"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

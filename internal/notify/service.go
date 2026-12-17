@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -12,12 +11,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ramilS/faultline/internal/outbound"
 	"github.com/ramilS/faultline/internal/platform/netguard"
 )
 
 const (
 	maxNameRunes        = 100
-	maxTargetLength     = 2048
 	maxSecretLength     = 256
 	maxEnvironments     = 20
 	maxEnvironmentRunes = 64
@@ -343,19 +342,10 @@ func validateTelegram(input ChannelInput, creating bool, network netguard.Policy
 	return nil
 }
 
-// validateURL refuses, up front, a URL whose host is plainly an address the
-// sender's dial guard would refuse. It is early feedback only: a hostname is
-// checked against what it resolves to at send time, not here.
 func validateURL(field, raw string, network netguard.Policy) (*url.URL, error) {
-	if len(raw) > maxTargetLength {
-		return nil, invalid(fmt.Sprintf("%s must be at most %d characters", field, maxTargetLength))
-	}
-	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-		return nil, invalid(field + " must be an absolute http or https URL")
-	}
-	if err := refuseInsideHost(field, parsed.Hostname(), network); err != nil {
-		return nil, err
+	parsed, err := outbound.ValidateURL(field, raw, network)
+	if err != nil {
+		return nil, invalid(err.Error())
 	}
 	return parsed, nil
 }
@@ -366,31 +356,6 @@ func validateChatWebhook(input ChannelInput, network netguard.Policy) error {
 	}
 	_, err := validateURL("url", input.Target, network)
 	return err
-}
-
-// refuseInsideHost refuses, up front, a host that is plainly an address the
-// sender's dial guard would refuse. It is early feedback only: a hostname is
-// checked against what it resolves to at send time, not here.
-func refuseInsideHost(field, host string, network netguard.Policy) error {
-	host = strings.ToLower(host)
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		if network.Allows(netip.IPv6Loopback()) || network.Allows(netip.AddrFrom4([4]byte{127, 0, 0, 1})) {
-			return nil
-		}
-		return invalid(field + " must not point at this server (localhost) unless FAULTLINE_NOTIFY_ALLOWED_NETWORKS lists its loopback address")
-	}
-	address, parseErr := netip.ParseAddr(host)
-	isLiteralAddress := parseErr == nil
-	if !isLiteralAddress || network.Allows(address) {
-		return nil
-	}
-	if (netguard.Policy{AllowPrivate: true}).Allows(address) {
-		return invalid(field + " points at a private network address; set FAULTLINE_NOTIFY_ALLOW_PRIVATE=true or list its network in FAULTLINE_NOTIFY_ALLOWED_NETWORKS on the server to allow it")
-	}
-	if netguard.Listable(address) {
-		return invalid(field + " must not point at a loopback or link-local address unless FAULTLINE_NOTIFY_ALLOWED_NETWORKS on the server lists it")
-	}
-	return invalid(field + " must not point at a cloud metadata, multicast or unspecified address")
 }
 
 func normalizeScope(projectID int64, input ChannelInput) (ChannelInput, error) {

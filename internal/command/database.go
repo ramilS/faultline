@@ -31,6 +31,7 @@ import (
 	"github.com/ramilS/faultline/internal/sourcemap"
 	"github.com/ramilS/faultline/internal/storage"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 type databasePool interface {
@@ -89,6 +90,10 @@ type runtimeDatabase struct {
 	// Either may be nil in tests, which then run without notifications.
 	NotificationChannels notify.ChannelRepository
 	NotificationQueue    notify.Queue
+	// TrackerIntegrations and TrackerLinks back the issue trackers. Either may be
+	// nil in tests, which then run without them.
+	TrackerIntegrations tracker.IntegrationRepository
+	TrackerLinks        tracker.LinkRepository
 	// Telegram backs the bots' updates and users' Telegram links, and
 	// TelegramDirectQueue builds the queue of personal messages sent through
 	// the instance bot. Either may be nil in tests, which then run without
@@ -202,6 +207,8 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Spikes:               storagepostgres.NewSpikeStore(pool),
 		NotificationChannels: storagepostgres.NewNotificationChannelRepository(pool),
 		NotificationQueue:    storagepostgres.NewNotificationQueue(pool),
+		TrackerIntegrations:  storagepostgres.NewTrackerIntegrationRepository(pool),
+		TrackerLinks:         storagepostgres.NewTrackerLinkRepository(pool),
 		Telegram:             storagepostgres.NewTelegramStore(pool),
 		TelegramDirectQueue: func(token, proxy string) notify.Queue {
 			return storagepostgres.NewTelegramDirectQueue(pool, token, proxy)

@@ -6,6 +6,8 @@ package notify
 import (
 	"errors"
 	"time"
+
+	"github.com/ramilS/faultline/internal/outbound"
 )
 
 var (
@@ -44,19 +46,10 @@ const (
 
 var Kinds = []Kind{KindTelegram, KindWebhook, KindSlack, KindDiscord, KindTeams, KindGoogleChat, KindNtfy, KindGotify, KindZulip}
 
-// Header is a custom webhook request header. Its value is stored like a
-// secret and never leaves storage through Channel.
-type Header struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
-
-// HeaderInput is a header as saved from the dashboard. A nil Value on update
-// keeps the value stored under the same name.
-type HeaderInput struct {
-	Name  string
-	Value *string
-}
+type (
+	Header      = outbound.Header
+	HeaderInput = outbound.HeaderInput
+)
 
 // Settings holds a kind's fields beyond target and secret; only Zulip has
 // any.

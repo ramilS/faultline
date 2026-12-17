@@ -9,7 +9,6 @@ import {
   describeTriggers,
   hasChannelFormError,
   initialChannelFormValues,
-  parseEnvironments,
   toChannelInput,
   type ChannelFormValues
 } from "./notificationChannelFormModel.ts";
@@ -127,11 +126,6 @@ test("toChannelInput sends Zulip's settings and leaves the secret out of URL-onl
 
   const slack = toChannelInput(values({ kind: "slack", target: "https://hooks.slack.com/x", secret: "" }), false);
   assert.equal("secret" in slack, false);
-});
-
-test("environments split on commas and newlines, trimmed and deduplicated", () => {
-  assert.deepEqual(parseEnvironments(" production,staging\nproduction ,, \n"), ["production", "staging"]);
-  assert.deepEqual(parseEnvironments("   "), []);
 });
 
 test("toChannelInput sends the secret on create, even blank, so the server can reject it", () => {

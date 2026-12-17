@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api } from "@/apiClient";
+import { BrandIcon } from "@/components/BrandIcon";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
@@ -81,7 +82,10 @@ export function ProjectsPage() {
                   <span className="text-muted-foreground mt-0.5 block truncate font-mono text-xs">
                     {project.slug}
                   </span>
-                  <span className="text-muted-foreground mt-3 block text-xs">{platformLabel(project.platform)}</span>
+                  <span className="text-muted-foreground mt-3 flex items-center gap-1.5 text-xs">
+                    <BrandIcon category="platform" value={project.platform} className="size-3.5" />
+                    {platformLabel(project.platform)}
+                  </span>
                 </Link>
               </li>
             ))}

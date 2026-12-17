@@ -22,7 +22,7 @@ export function ProjectScopeField({ allProjects, projects, error, onChange }: Pr
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">Projects</legend>
       <CheckboxField
-        id="channel-all-projects"
+        id="scope-all-projects"
         label="All projects, including ones created later"
         checked={allProjects}
         onChange={(checked) => onChange({ allProjects: checked })}
@@ -41,7 +41,7 @@ export function ProjectScopeField({ allProjects, projects, error, onChange }: Pr
           {state.value.map((project) => (
             <CheckboxField
               key={project.slug}
-              id={`channel-project-${project.slug}`}
+              id={`scope-project-${project.slug}`}
               label={project.name}
               checked={projects.includes(project.slug)}
               onChange={(checked) => toggle(project.slug, checked)}

@@ -21,9 +21,11 @@ import (
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/faultline/internal/outbound"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/faultline/internal/tracker"
 )
 
 const (
@@ -36,6 +38,13 @@ const (
 	groupingRule  int64 = 31
 	webChannelID  int64 = 11
 	instChannelID int64 = 12
+	webTrackerID  int64 = 51
+	instTrackerID int64 = 52
+
+	storedTrackerToken = "ghp_storedtrackertoken"
+	storedHeaderValue  = "stored-header-value"
+	customTrackerURL   = "https://tracker.example/in/trackersecretWXY8"
+	customTrackerShown = "https://tracker.example/…WXY8"
 )
 
 // adminWorld keeps one project's settings in memory behind the real services,
@@ -54,6 +63,11 @@ type adminWorld struct {
 	channels  []notify.Channel
 	secrets   map[int64]string
 	muted     []notify.MuteRule
+	trackers  []tracker.Integration
+	saved     map[int64]tracker.Destination
+
+	withoutTrackers bool
+
 	attempts  map[int64][]notify.Attempt
 	sendErr   error
 	logErr    error
@@ -76,8 +90,16 @@ func newAdminWorld() *adminWorld {
 			{ID: webChannelID, ProjectID: webProjectID, Name: "Alerts", Kind: notify.KindSlack, Target: slackURL, Enabled: true, NotifyNew: true, MinLevel: "error"},
 			{ID: instChannelID, Name: "Ops", Kind: notify.KindTelegram, Target: "-100200300", HasSecret: true, Enabled: true, NotifyNew: true, MinLevel: "error", AllProjects: true},
 		},
-		secrets:   map[int64]string{instChannelID: storedBotKey},
-		attempts:  map[int64][]notify.Attempt{},
+		secrets:  map[int64]string{instChannelID: storedBotKey},
+		attempts: map[int64][]notify.Attempt{},
+		trackers: []tracker.Integration{
+			{ID: webTrackerID, ProjectID: webProjectID, Name: "Board", Kind: tracker.KindGitHub, Target: "https://api.github.com", HasSecret: true, Enabled: true, Settings: tracker.Settings{Repository: "acme/shop", Labels: []string{"bug"}}},
+			{ID: instTrackerID, Name: "Shared", Kind: tracker.KindHTTP, Target: customTrackerURL, HasSecret: true, HeaderNames: []string{"X-Key"}, Enabled: true, AllProjects: true, Settings: tracker.Settings{Method: "POST", IDPointer: "/id", URLPointer: "/url"}},
+		},
+		saved: map[int64]tracker.Destination{
+			webTrackerID:  {Secret: storedTrackerToken},
+			instTrackerID: {Secret: storedTrackerToken, Headers: []outbound.Header{{Name: "X-Key", Value: storedHeaderValue}}},
+		},
 		publicURL: dashboardURL,
 		role:      auth.RoleOwner,
 	}
@@ -350,9 +372,101 @@ func (w *adminWorld) Send(_ context.Context, destination notify.Destination, _ n
 	return notify.Reply{}, w.sendErr
 }
 
+type worldTrackers struct{ *adminWorld }
+
+func (w worldTrackers) List(_ context.Context, projectID int64) ([]tracker.Integration, error) {
+	var listed []tracker.Integration
+	for _, integration := range w.trackers {
+		if integration.ProjectID == projectID {
+			listed = append(listed, integration)
+		}
+	}
+	return listed, nil
+}
+
+func (w worldTrackers) find(projectID, integrationID int64) int {
+	return slices.IndexFunc(w.trackers, func(integration tracker.Integration) bool {
+		return integration.ID == integrationID && integration.ProjectID == projectID
+	})
+}
+
+func (w worldTrackers) Get(_ context.Context, projectID, integrationID int64) (tracker.Integration, tracker.Destination, error) {
+	index := w.find(projectID, integrationID)
+	if index < 0 {
+		return tracker.Integration{}, tracker.Destination{}, tracker.ErrIntegrationNotFound
+	}
+	integration, destination := w.trackers[index], w.saved[integrationID]
+	destination.Kind, destination.Target = integration.Kind, integration.Target
+	destination.BodyTemplate, destination.Settings = integration.BodyTemplate, integration.Settings
+	return integration, destination, nil
+}
+
+func (w worldTrackers) store(id, projectID int64, input tracker.IntegrationInput) tracker.Integration {
+	destination := w.saved[id]
+	if input.Secret != nil {
+		destination.Secret = *input.Secret
+	}
+	if input.Headers != nil {
+		destination.Headers = nil
+		for _, header := range input.Headers {
+			destination.Headers = append(destination.Headers, outbound.Header{Name: header.Name, Value: *header.Value})
+		}
+	}
+	w.saved[id] = destination
+	stored := tracker.Integration{
+		ID: id, ProjectID: projectID, Name: input.Name, Kind: input.Kind, Target: input.Target, HasSecret: destination.Secret != "",
+		BodyTemplate: input.BodyTemplate, Settings: input.Settings, Enabled: input.Enabled, AllProjects: input.AllProjects, Projects: input.Projects,
+	}
+	for _, header := range destination.Headers {
+		stored.HeaderNames = append(stored.HeaderNames, header.Name)
+	}
+	return stored
+}
+
+func (w worldTrackers) Create(_ context.Context, projectID int64, input tracker.IntegrationInput) (tracker.Integration, error) {
+	for _, integration := range w.trackers {
+		if integration.ProjectID == projectID && integration.Name == input.Name {
+			return tracker.Integration{}, tracker.ErrDuplicateIntegration
+		}
+	}
+	created := w.store(53, projectID, input)
+	w.trackers = append(w.trackers, created)
+	return created, nil
+}
+
+func (w worldTrackers) Edit(ctx context.Context, projectID, integrationID int64, edit func(tracker.Integration, tracker.Destination) (*tracker.IntegrationInput, error)) (before, after tracker.Integration, err error) {
+	before, destination, err := w.Get(ctx, projectID, integrationID)
+	if err != nil {
+		return tracker.Integration{}, tracker.Integration{}, err
+	}
+	input, err := edit(before, destination)
+	if err != nil {
+		return tracker.Integration{}, tracker.Integration{}, err
+	}
+	if input == nil {
+		return before, before, nil
+	}
+	after = w.store(integrationID, projectID, *input)
+	w.trackers[w.find(projectID, integrationID)] = after
+	return before, after, nil
+}
+
+func (w worldTrackers) Delete(_ context.Context, projectID, integrationID int64) error {
+	index := w.find(projectID, integrationID)
+	if index < 0 {
+		return tracker.ErrIntegrationNotFound
+	}
+	w.trackers = slices.Delete(w.trackers, index, index+1)
+	return nil
+}
+
 func (w *adminWorld) connect(t *testing.T) *mcp.ClientSession {
 	t.Helper()
 	scrubbing := scrub.NewService(worldScrubbing{adminWorld: w})
+	var trackers api.TrackerService
+	if !w.withoutTrackers {
+		trackers = tracker.NewService(worldTrackers{w}, nil, tracker.NewHTTPProvider(nil), tracker.Options{PublicURL: w.publicURL})
+	}
 	server := httptest.NewServer(api.NewMCPHandler(api.MCPDependencies{
 		Tokens:              &scopedAPITokens{access: apitoken.Access{TokenID: 41, User: auth.User{ID: 3, Role: w.role}, Scope: apitoken.ScopeAdmin}},
 		Scopes:              allowAllScopes{},
@@ -363,6 +477,7 @@ func (w *adminWorld) connect(t *testing.T) *mcp.ClientSession {
 		DataScrubbing:       scrubbing,
 		GlobalDataScrubbing: scrubbing,
 		Notifications:       notify.NewService(worldChannels{adminWorld: w}, w, notify.ServiceOptions{}),
+		Trackers:            trackers,
 		PublicURL:           w.publicURL,
 	}, api.Options{
 		ReportError: func(err error) {

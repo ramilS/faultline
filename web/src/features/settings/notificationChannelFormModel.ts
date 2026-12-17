@@ -7,6 +7,8 @@ import type {
   NotificationTagFilter,
   NotificationThreshold
 } from "../../api.ts";
+import { parseCommaList } from "./commaList.ts";
+import { headerRowsError, toHeaderInputs, type HeaderRow } from "./headerRowsModel.ts";
 import { toMuteRules } from "./muteRuleModel.ts";
 
 export const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ["debug", "info", "warning", "error", "fatal"];
@@ -103,13 +105,6 @@ export const CHANNEL_KINDS: Record<NotificationChannelKind, ChannelKindSpec> = {
 };
 
 export const CHANNEL_KIND_ORDER = Object.keys(CHANNEL_KINDS) as NotificationChannelKind[];
-
-/** A header row. A stored row left with a blank value keeps the value on the server. */
-export interface HeaderRow {
-  name: string;
-  value: string;
-  stored: boolean;
-}
 
 export const TEMPLATE_VARIABLES =
   ".Event .Trigger .Headline .DeliveryID .SentAt .Project.Slug .Project.Name .Project.Emoji .Issue.ID .Issue.Title .Issue.Culprit .Issue.Level .Issue.URL .Environment .EventID .Threshold.Count .Threshold.WindowMinutes .Release .Text";
@@ -254,17 +249,6 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
   };
 }
 
-export function parseEnvironments(text: string): string[] {
-  const environments: string[] = [];
-  for (const part of text.split(/[,\n]/)) {
-    const environment = part.trim();
-    if (environment !== "" && !environments.includes(environment)) {
-      environments.push(environment);
-    }
-  }
-  return environments;
-}
-
 /**
  * Catches what the person can fix before a round trip. The server validates
  * everything again and its message is shown as-is, so these checks only need
@@ -343,19 +327,6 @@ function thresholdError(values: ChannelFormValues): string | null {
   return null;
 }
 
-function headerRowsError(rows: readonly HeaderRow[]): string | null {
-  for (const row of rows) {
-    const name = row.name.trim();
-    if (name === "" && row.value.trim() !== "") {
-      return "Name every header that has a value.";
-    }
-    if (name !== "" && !row.stored && row.value.trim() === "") {
-      return `Enter a value for ${name}.`;
-    }
-  }
-  return null;
-}
-
 function tagFiltersError(rows: readonly NotificationTagFilter[]): string | null {
   const halfFilled = rows.some((row) => (row.key.trim() === "") !== (row.value.trim() === ""));
   return halfFilled ? "Give every tag filter both a key and a value." : null;
@@ -399,7 +370,7 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean, in
     threshold: values.notifyThreshold
       ? { count: Number(values.thresholdCount.trim()), window_minutes: Number(values.thresholdWindowMinutes.trim()) }
       : null,
-    environments: parseEnvironments(values.environments),
+    environments: parseCommaList(values.environments),
     min_level: values.minLevel,
     mute_rules: toMuteRules(values.muteRules),
     tag_filters: toTagFilters(values.tagFilters)
@@ -423,12 +394,7 @@ export function toChannelInput(values: ChannelFormValues, isEditing: boolean, in
   }
   if (values.kind === "webhook") {
     input.body_template = values.bodyTemplate.trim();
-    input.headers = values.headers
-      .filter((row) => row.name.trim() !== "")
-      .map((row) => {
-        const value = row.value.trim();
-        return { name: row.name.trim(), value: row.stored && value === "" ? null : value };
-      });
+    input.headers = toHeaderInputs(values.headers);
   }
   if (values.kind === "zulip") {
     input.settings = { bot_email: values.botEmail.trim(), stream: values.stream.trim(), topic: values.topic.trim() };
@@ -460,12 +426,12 @@ export function describeTriggers(channel: NotificationChannel): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
-/** "All projects", the listed slugs, or null for a project's own channel. */
-export function describeProjects(channel: NotificationChannel): string | null {
-  if (channel.all_projects) {
+/** "All projects", the listed slugs, or null for a project's own channel or integration. */
+export function describeProjects(scope: Pick<NotificationChannel, "all_projects" | "projects">): string | null {
+  if (scope.all_projects) {
     return "All projects";
   }
-  return channel.projects.length > 0 ? channel.projects.join(", ") : null;
+  return scope.projects.length > 0 ? scope.projects.join(", ") : null;
 }
 
 export type ChannelHealth =
