@@ -118,6 +118,9 @@ func (s *Service) EditProjectMuteRules(ctx context.Context, projectID int64, add
 }
 
 func (e ChannelEdit) applyTo(current ChannelInput, headerNames []string) (ChannelInput, error) {
+	if e.Target != nil && *e.Target != current.Target && current.BodyTemplate != "" && e.BodyTemplate == nil {
+		return ChannelInput{}, invalid("enter the body template again when changing the URL: it can hold a credential")
+	}
 	edited := current
 	edited.Secret = e.Secret
 	edited.Proxy = e.Proxy
