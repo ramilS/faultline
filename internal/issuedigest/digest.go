@@ -15,6 +15,7 @@ import (
 const (
 	maxTagKeys         = 40
 	maxValuesPerTag    = 5
+	maxReleases        = 10
 	maxInAppFrames     = 30
 	maxFallbackFrames  = 10
 	maxCauses          = 5
@@ -49,8 +50,16 @@ func writeIssue(out *strings.Builder, detail issue.Detail) {
 		fmt.Fprintf(out, "regressed: %s in release %s\n", stamp(detail.Regression.At), preferred(detail.Regression.Release, emptyPlaceholder))
 	}
 	fmt.Fprintf(out, "environments: %s\n", listOrPlaceholder(detail.Environments))
+	fmt.Fprintf(out, "releases: %s\n", listOrPlaceholder(shownReleases(detail.Releases)))
 	fmt.Fprintf(out, "%s: %s\n", dailyBucketsLabel, joinCounts(source.Counts14d[:]))
 	fmt.Fprintf(out, "%s: %s\n", hourlyBucketsLabel, joinCounts(source.Counts24h[:]))
+}
+
+func shownReleases(releases []string) []string {
+	if len(releases) <= maxReleases {
+		return releases
+	}
+	return append(slices.Clone(releases[:maxReleases]), fmt.Sprintf("… %d more", len(releases)-maxReleases))
 }
 
 func writeDistribution(out *strings.Builder, detail issue.Detail) {

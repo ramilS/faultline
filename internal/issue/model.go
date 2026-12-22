@@ -262,7 +262,9 @@ type EventQuery struct {
 	Limit       int
 	Order       EventOrder
 	Environment string
-	Window      Window
+	// Releases match any of the values, in which * stands for any text.
+	Releases []string
+	Window   Window
 }
 
 // EventPage is a slice of event summaries plus the next keyset position.

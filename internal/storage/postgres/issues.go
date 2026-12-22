@@ -1325,6 +1325,15 @@ func (repository *issueRepository) Events(ctx context.Context, scope access.Scop
 		args = append(args, query.Environment)
 		predicate += fmt.Sprintf(" AND environment = $%d", len(args))
 	}
+	if len(query.Releases) > 0 {
+		patterns := make([]string, 0, len(query.Releases))
+		for _, release := range query.Releases {
+			pattern, _ := likePattern(release)
+			patterns = append(patterns, pattern)
+		}
+		args = append(args, patterns)
+		predicate += fmt.Sprintf(" AND release LIKE ANY($%d)", len(args))
+	}
 	if start, end, bounded := eventWindowBounds(query.Window, time.Now().UTC()); bounded {
 		args = append(args, start, end)
 		predicate += fmt.Sprintf(" AND received_at BETWEEN $%d AND $%d", len(args)-1, len(args))

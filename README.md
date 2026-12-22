@@ -898,15 +898,19 @@ These tools read:
 
 - `list_projects` — the projects you can read;
 - `search_issues` — the issue stream, with the dashboard's filters (status, level,
-  environment, release, assignee, tags, file name, period) and cursor paging;
+  environment, release, assignee, tags, file name, period) and cursor paging. A bare
+  version such as `0.5.0` also finds the releases mobile SDKs name
+  `com.acme.app@0.5.0+17`, and a release that matches nothing is answered with a hint;
 - `list_tag_values` — the tag keys a project's events carry, context fields such as
   `app.version` and `device.family` included, or the values of one key, for the tag
   filter of `search_issues`;
 - `get_issue` — one issue as the Markdown digest the dashboard copies for an AI
-  assistant: trend, regression, tag breakdown and one event (the latest by default)
-  with its stack trace, tags, contexts and breadcrumbs;
+  assistant: trend, regression, releases, tag breakdown and one event (the latest by
+  default, or the latest of a `release`) with its stack trace, tags, contexts and
+  breadcrumbs;
 - `get_issue_stats` — the issue's event counts over 24 hours, 14 or 90 days;
-- `list_issue_events` — the issue's events, by environment and period, with cursor paging;
+- `list_issue_events` — the issue's events, by environment, release and period, with cursor
+  paging;
 - `list_issue_feedback` — the latest 20 [user feedback](#user-feedback) messages about
   the issue, with the contact details their senders left;
 - `list_issue_tasks` — the tasks the issue has in your issue trackers, and the tracker
