@@ -817,9 +817,10 @@ func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.
 	}
 
 	if _, err := tx.Exec(ctx, `
-		UPDATE issues SET times_seen = times_seen + $2, first_seen = LEAST(first_seen, $3), last_seen = GREATEST(last_seen, $4)
+		UPDATE issues SET times_seen = times_seen + $2, first_seen = LEAST(first_seen, $3), last_seen = GREATEST(last_seen, $4),
+		       last_received_at = GREATEST(last_received_at, (SELECT s.last_received_at FROM issues s WHERE s.id = $5))
 		WHERE id = $1
-	`, targetID, source.timesSeen, source.firstSeen, source.lastSeen); err != nil {
+	`, targetID, source.timesSeen, source.firstSeen, source.lastSeen, sourceID); err != nil {
 		return issue.Detail{}, fmt.Errorf("merge issue: fold counters: %w", err)
 	}
 

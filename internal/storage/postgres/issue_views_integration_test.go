@@ -76,7 +76,7 @@ func TestIssueListUnseenIsPerViewer(t *testing.T) {
 	})
 }
 
-func TestIssueListUnseenReturnsOnlyOnRegression(t *testing.T) {
+func TestIssueListUnseenReturnsOnNewEventsOfAnOpenIssue(t *testing.T) {
 	ctx, pool, projectID := issueTestEnv(t)
 	repository := postgres.NewIssueRepository(pool)
 	viewer := seedViewer(t, pool, "viewer@example.com")
@@ -90,12 +90,33 @@ func TestIssueListUnseenReturnsOnlyOnRegression(t *testing.T) {
 		t.Fatalf("RecordView: %v", err)
 	}
 
-	t.Run("new events after the view keep it seen", func(t *testing.T) {
-		later := time.Now().UTC().Add(time.Minute)
-		seedIssueAt(t, ctx, pool, projectID, fingerprint, "Boom", nil, later)
-		got := unseenByTitle(t, ctx, repository, filters)
-		if got["Boom"] {
-			t.Fatalf("unseen = %v, want Boom seen after a non-regressing event", got)
+	t.Run("a view without later events keeps it seen", func(t *testing.T) {
+		if got := unseenByTitle(t, ctx, repository, filters); got["Boom"] {
+			t.Fatalf("unseen = %v, want Boom seen", got)
+		}
+	})
+
+	t.Run("a new event from a device with a slow clock makes it unseen again", func(t *testing.T) {
+		seedIssueAt(t, ctx, pool, projectID, fingerprint, "Boom", nil, time.Now().UTC().Add(-time.Hour))
+		if got := unseenByTitle(t, ctx, repository, filters); !got["Boom"] {
+			t.Fatalf("unseen = %v, want Boom unseen after a new event", got)
+		}
+	})
+
+	t.Run("an older version's event keeps a resolved issue seen", func(t *testing.T) {
+		resolved, err := issue.NewResolvedIn("0.5.2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repository.ResolveIn(ctx, scope, issueID, resolved); err != nil {
+			t.Fatalf("resolve: %v", err)
+		}
+		if err := repository.RecordView(ctx, scope, viewer, issueID); err != nil {
+			t.Fatalf("RecordView: %v", err)
+		}
+		seedIssueAt(t, ctx, pool, projectID, fingerprint, "Boom", map[string]string{"release": "app@0.5.0"}, time.Now().UTC())
+		if got := unseenByTitle(t, ctx, repository, filters); got["Boom"] {
+			t.Fatalf("unseen = %v, want Boom seen while it stays resolved", got)
 		}
 	})
 
@@ -112,7 +133,7 @@ func TestIssueListUnseenReturnsOnlyOnRegression(t *testing.T) {
 	})
 
 	t.Run("opening the regressed issue makes it seen again", func(t *testing.T) {
-		mustExec(t, pool, `UPDATE issues SET regressed_at = now() - interval '1 second' WHERE id = $1`, issueID)
+		mustExec(t, pool, `UPDATE issues SET regressed_at = now() - interval '1 second', last_received_at = now() - interval '1 second' WHERE id = $1`, issueID)
 		if err := repository.RecordView(ctx, scope, viewer, issueID); err != nil {
 			t.Fatalf("RecordView: %v", err)
 		}
@@ -121,6 +142,27 @@ func TestIssueListUnseenReturnsOnlyOnRegression(t *testing.T) {
 			t.Fatalf("unseen = %v, want Boom seen after reopening it", got)
 		}
 	})
+}
+
+func TestIssueListUnseenReturnsWhenAnUnreadIssueIsMergedIn(t *testing.T) {
+	ctx, pool, projectID := issueTestEnv(t)
+	repository := postgres.NewIssueRepository(pool)
+	viewer := seedViewer(t, pool, "viewer@example.com")
+	scope := access.Unrestricted()
+	seedIssue(t, ctx, pool, projectID, "Target", nil)
+	targetID := issueIDForFingerprint(t, ctx, pool, hex64("Target"))
+	if err := repository.RecordView(ctx, scope, viewer, targetID); err != nil {
+		t.Fatalf("RecordView: %v", err)
+	}
+	seedIssue(t, ctx, pool, projectID, "Source", nil)
+
+	if _, err := repository.MergeIssue(ctx, scope, issueIDForFingerprint(t, ctx, pool, hex64("Source")), targetID); err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+
+	if got := unseenByTitle(t, ctx, repository, issue.ListFilters{Scope: scope, ViewerID: viewer}); !got["Target"] {
+		t.Fatalf("unseen = %v, want Target unseen: it took events the viewer has not read", got)
+	}
 }
 
 func TestIssueListUnseenReturnsOnEscalation(t *testing.T) {

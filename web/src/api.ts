@@ -175,7 +175,7 @@ export type IgnoreCount = 10 | 100 | 1000;
 export type IgnoreCondition = { duration: IgnoreDuration } | { events: IgnoreCount } | { users: IgnoreCount };
 
 export interface ListedIssue extends IssueSummary {
-  /** Never opened by the caller, or regressed or escalated since they last opened it. */
+  /** Never opened by the caller, or an open issue with an event since they last opened it. */
   unseen: boolean;
 }
 

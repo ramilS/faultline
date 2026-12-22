@@ -49,8 +49,9 @@ into the binary; there is no separate service, queue, or worker to run.
   events of older versions are counted but keep the issue resolved, and one from that
   version or a newer one reopens it. Build numbers are not compared, a pre-release is
   older than its version, and an event whose release holds no version reopens the issue.
-  A renamed issue shows its new title in the list, on its page, in notifications and
-  over MCP until you reset it; search matches both the new and the computed title.
+  An open issue you have read becomes unread again on its next event. A renamed issue
+  shows its new title in the list, on its page, in notifications and over MCP until you
+  reset it; search matches both the new and the computed title.
   The issue list refreshes itself every 30 seconds while its tab is visible:
   loaded rows update in place, and issues that rose to the top appear behind an
   *N new* button rather than reordering the list under the cursor. The

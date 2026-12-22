@@ -386,13 +386,14 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 	}
 
 	rows, err := tx.Query(ctx, `
-		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
-		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames
+		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames, last_received_at)
+		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames, clock_timestamp()
 		FROM unnest($2::char(64)[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::bigint[], $9::text[])
 			AS u(fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
 		ON CONFLICT (project_id, fingerprint) DO UPDATE
 			SET last_seen  = GREATEST(issues.last_seen, EXCLUDED.last_seen),
 			    times_seen = issues.times_seen + EXCLUDED.times_seen,
+			    last_received_at = EXCLUDED.last_received_at,
 			    status     = CASE WHEN issues.status = 'resolved' AND (issues.resolved_in_version >
 			                      ($10::text[])[array_position($2::char(64)[], EXCLUDED.fingerprint)]::bigint[]) IS NOT TRUE
 			                      THEN 'unresolved' ELSE issues.status END,
@@ -494,6 +495,7 @@ func applyRedirectCounters(ctx context.Context, tx pgx.Tx, redirected map[int64]
 			last_seen  = GREATEST(issues.last_seen, u.last_seen),
 			first_seen = LEAST(issues.first_seen, u.first_seen),
 			times_seen = issues.times_seen + u.times_seen,
+			last_received_at = clock_timestamp(),
 			status     = CASE WHEN issues.status = 'resolved' AND (issues.resolved_in_version > u.newest_version::bigint[]) IS NOT TRUE
 			                  THEN 'unresolved' ELSE issues.status END
 		FROM unnest($1::bigint[], $2::bigint[], $3::timestamptz[], $4::timestamptz[], $5::text[]) AS u(id, times_seen, first_seen, last_seen, newest_version)
