@@ -158,7 +158,9 @@ const displayTitleExpression = "COALESCE(NULLIF(i.custom_title, ''), i.display_t
 const listColumns = `i.id, i.fingerprint, i.title, i.culprit, ` + displayTitleExpression + `, i.display_culprit, i.custom_title, i.level, i.status,
 		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, p.slug,
 		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold,
-		       ` + unseenExpression
+		       ` + resolvedInExpression + `, ` + unseenExpression
+
+const resolvedInExpression = "CASE WHEN i.status = 'resolved' THEN COALESCE(i.resolved_in_release, '') ELSE '' END"
 
 func buildFilteredIssueQuery(filters issue.ListFilters, columns string) (string, []any, error) {
 	predicates := newPredicateBuilder()
@@ -244,7 +246,7 @@ func (repository *issueRepository) List(ctx context.Context, filters issue.ListF
 		if err := rows.Scan(&listed.ID, &listed.Fingerprint, &listed.Title, &listed.Culprit,
 			&listed.DisplayTitle, &listed.DisplayCulprit, &listed.CustomTitle, &listed.Level, &listed.Status, &listed.TimesSeen, &listed.UsersSeen, &listed.FirstSeen, &listed.LastSeen,
 			&assigneeID, &assigneeName, &assigneeEmail, &listed.ProjectSlug,
-			&ignore.until, &ignore.timesSeenTarget, &ignore.usersSeenTarget, &ignore.threshold, &listed.Unseen); err != nil {
+			&ignore.until, &ignore.timesSeenTarget, &ignore.usersSeenTarget, &ignore.threshold, &listed.ResolvedInRelease, &listed.Unseen); err != nil {
 			return issue.Page{}, translateIssueError("scan issue", err)
 		}
 		listed.IgnoreUntil = ignore.active(listed.TimesSeen, listed.UsersSeen)
@@ -287,13 +289,15 @@ func (repository *issueRepository) Detail(ctx context.Context, scope access.Scop
 		assigneeName, assigneeEmail *string
 		regressedAt                 *time.Time
 		regressedInRelease          *string
+		resolvedInRelease           *string
 		ignore                      ignoreColumns
 	)
 	err := repository.pool.QueryRow(ctx, `
 		SELECT i.id, i.fingerprint, i.title, i.culprit, `+displayTitleExpression+`, i.display_culprit, i.custom_title, i.level, i.status,
 		       i.times_seen, i.users_seen, i.first_seen, i.last_seen, u.id, u.name, u.email, i.merged_into_id, p.slug,
 		       i.regressed_at, i.regressed_in_release,
-		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold
+		       i.ignored_until, i.ignore_until_times_seen, i.ignore_until_users_seen, i.ignore_threshold,
+		       i.resolved_in_release
 		FROM issues i
 		JOIN projects p ON p.id = i.project_id
 		LEFT JOIN users u ON u.id = i.assignee_id
@@ -302,7 +306,8 @@ func (repository *issueRepository) Detail(ctx context.Context, scope access.Scop
 		&detail.Issue.TimesSeen, &detail.Issue.UsersSeen, &detail.Issue.FirstSeen, &detail.Issue.LastSeen,
 		&assigneeID, &assigneeName, &assigneeEmail, &detail.Issue.MergedIntoID, &detail.Issue.ProjectSlug,
 		&regressedAt, &regressedInRelease,
-		&ignore.until, &ignore.timesSeenTarget, &ignore.usersSeenTarget, &ignore.threshold)
+		&ignore.until, &ignore.timesSeenTarget, &ignore.usersSeenTarget, &ignore.threshold,
+		&resolvedInRelease)
 	if err != nil {
 		return issue.Detail{}, translateIssueError("issue detail", err)
 	}
@@ -313,7 +318,10 @@ func (repository *issueRepository) Detail(ctx context.Context, scope access.Scop
 		detail.Issue.Assignee = &issue.Assignee{ID: *assigneeID, Name: deref(assigneeName), Email: deref(assigneeEmail)}
 	}
 	if regressedAt != nil {
-		detail.Regression = &issue.Regression{At: regressedAt.UTC(), Release: deref(regressedInRelease)}
+		detail.Regression = &issue.Regression{At: regressedAt.UTC(), Release: deref(regressedInRelease), ResolvedInRelease: deref(resolvedInRelease)}
+	}
+	if detail.Issue.Status == issue.StatusResolved {
+		detail.Issue.ResolvedInRelease = deref(resolvedInRelease)
 	}
 	// A tombstoned issue has no future events, so its tag facets and
 	// sparklines carry nothing a caller reads; skip both queries for it.
@@ -404,9 +412,17 @@ func (repository *issueRepository) RecordView(ctx context.Context, scope access.
 	return nil
 }
 
-// UpdateStatus queues the channels' status notifications in the same
-// transaction, when the status actually changed.
 func (repository *issueRepository) UpdateStatus(ctx context.Context, scope access.Scope, id int64, status issue.Status) error {
+	return repository.setStatus(ctx, scope, id, status, issue.ResolvedIn{})
+}
+
+func (repository *issueRepository) ResolveIn(ctx context.Context, scope access.Scope, id int64, resolved issue.ResolvedIn) error {
+	return repository.setStatus(ctx, scope, id, issue.StatusResolved, resolved)
+}
+
+// setStatus queues the channels' status notifications in the same
+// transaction, when the status actually changed.
+func (repository *issueRepository) setStatus(ctx context.Context, scope access.Scope, id int64, status issue.Status, resolved issue.ResolvedIn) error {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin update issue status: %w", err)
@@ -422,9 +438,11 @@ func (repository *issueRepository) UpdateStatus(ctx context.Context, scope acces
 		       regressed_at         = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_at END,
 		       regressed_in_release = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_in_release END,
 		       escalated_at         = CASE WHEN $2::issue_status = 'unresolved' THEN escalated_at END,
+		       resolved_in_release  = CASE WHEN $2::issue_status = 'unresolved' THEN resolved_in_release ELSE NULLIF($3, '') END,
+		       resolved_in_version  = CASE WHEN $2::issue_status = 'unresolved' THEN resolved_in_version ELSE $4::text::bigint[] END,
 		       ignored_until = NULL, ignore_until_times_seen = NULL, ignore_until_users_seen = NULL, ignore_threshold = NULL
 		WHERE id = $1
-	`, id, string(status))
+	`, id, string(status), resolved.Release, versionLiteral(resolved.Version))
 	if err != nil {
 		return fmt.Errorf("update issue status: %w", err)
 	}
@@ -799,9 +817,10 @@ func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.
 	}
 
 	if _, err := tx.Exec(ctx, `
-		UPDATE issues SET times_seen = times_seen + $2, first_seen = LEAST(first_seen, $3), last_seen = GREATEST(last_seen, $4)
+		UPDATE issues SET times_seen = times_seen + $2, first_seen = LEAST(first_seen, $3), last_seen = GREATEST(last_seen, $4),
+		       last_received_at = GREATEST(last_received_at, (SELECT s.last_received_at FROM issues s WHERE s.id = $5))
 		WHERE id = $1
-	`, targetID, source.timesSeen, source.firstSeen, source.lastSeen); err != nil {
+	`, targetID, source.timesSeen, source.firstSeen, source.lastSeen, sourceID); err != nil {
 		return issue.Detail{}, fmt.Errorf("merge issue: fold counters: %w", err)
 	}
 
@@ -1324,6 +1343,15 @@ func (repository *issueRepository) Events(ctx context.Context, scope access.Scop
 	if query.Environment != "" {
 		args = append(args, query.Environment)
 		predicate += fmt.Sprintf(" AND environment = $%d", len(args))
+	}
+	if len(query.Releases) > 0 {
+		patterns := make([]string, 0, len(query.Releases))
+		for _, release := range query.Releases {
+			pattern, _ := likePattern(release)
+			patterns = append(patterns, pattern)
+		}
+		args = append(args, patterns)
+		predicate += fmt.Sprintf(" AND release LIKE ANY($%d)", len(args))
 	}
 	if start, end, bounded := eventWindowBounds(query.Window, time.Now().UTC()); bounded {
 		args = append(args, start, end)

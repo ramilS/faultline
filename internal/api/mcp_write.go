@@ -14,7 +14,8 @@ import (
 
 const updateIssueDescription = "Change one issue's triage state or title, as the dashboard's Resolve, Ignore, Reopen, Assign and Rename actions do, " +
 	"and return the issue as it is afterwards. Set any of status, assignee and title; a field you omit stays as it is. " +
-	"status resolved marks the issue fixed (a new event reopens it as a regression); unresolved reopens it; " +
+	"status resolved marks the issue fixed (a new event reopens it as a regression); with resolved_in_release, the version that ships the fix, " +
+	"events of older versions keep it resolved and everyone sees where it was fixed; unresolved reopens it; " +
 	"ignored hides it, forever unless ignore_until names exactly one condition that brings it back. " +
 	"Requires a token or connection with read and write access; ask the user before changing an issue they did not ask you to change."
 
@@ -36,6 +37,7 @@ type updateIssueInput struct {
 	IssueID     int64           `json:"issue_id" jsonschema:"the issue id from search_issues"`
 	Status      string          `json:"status,omitempty" jsonschema:"resolved, unresolved or ignored; omit to keep the status"`
 	IgnoreUntil *mcpIgnoreUntil `json:"ignore_until,omitempty" jsonschema:"only with status ignored: the one condition that ends the ignore; omit to ignore until changed by hand"`
+	ResolvedIn  *string         `json:"resolved_in_release,omitempty" jsonschema:"only with status resolved: the version that ships the fix, for example 0.5.2, without package or build number"`
 	Assignee    *string         `json:"assignee,omitempty" jsonschema:"me to assign yourself, none to unassign, or the email of a user who can read the issue's project; omit to keep the assignee"`
 	Title       *string         `json:"title,omitempty" jsonschema:"the title people see instead of the computed one, at most 255 characters; empty returns to the computed title; omit to keep the title"`
 }
@@ -62,7 +64,7 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 	if input.IssueID <= 0 {
 		return nil, nil, errInvalidIssueID
 	}
-	if input.Status == "" && input.Assignee == nil && input.Title == nil {
+	if input.Status == "" && input.Assignee == nil && input.Title == nil && input.ResolvedIn == nil {
 		return nil, nil, errors.New("nothing to update: set status, assignee or title")
 	}
 	status := issue.Status(input.Status)
@@ -72,6 +74,14 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 	condition, err := input.ignoreCondition(status)
 	if err != nil {
 		return nil, nil, err
+	}
+	var resolved *issue.ResolvedIn
+	if input.ResolvedIn != nil {
+		parsed, err := parseResolvedIn(&input.Status, *input.ResolvedIn)
+		if err != nil {
+			return nil, nil, err
+		}
+		resolved = &parsed
 	}
 	issues := t.handler.dependencies.Issues
 	scope := t.caller.scope
@@ -94,6 +104,8 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 	switch {
 	case condition != nil:
 		err = issues.Ignore(ctx, scope, input.IssueID, *condition)
+	case resolved != nil:
+		err = issues.ResolveIn(ctx, scope, input.IssueID, *resolved)
 	case input.Status != "":
 		err = issues.SetStatus(ctx, scope, input.IssueID, status)
 	}

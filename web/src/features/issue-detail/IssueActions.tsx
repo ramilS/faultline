@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDot, GitMerge, Link2, Pencil, Trash2 } from "lucide-react";
+import { CircleCheck, CircleDot, GitMerge, Link2, Pencil, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -16,6 +16,7 @@ import { CopyButton } from "./CopyButton";
 import { DigestLinkDialog } from "./DigestLinkDialog";
 import { MergeDialog } from "./MergeDialog";
 import { RenameIssueDialog } from "./RenameIssueDialog";
+import { ResolveInVersionDialog } from "./ResolveInVersionDialog";
 
 interface StatusAction {
   status: IssueStatus;
@@ -43,6 +44,7 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
   const [linkOpen, setLinkOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [resolveInOpen, setResolveInOpen] = useState(false);
 
   // The page renders inside RequireSession, so the signed-in user is already
   // resolved; re-probing /auth/me here would be a redundant request.
@@ -66,6 +68,12 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
   const rename = async (title: string) => {
     if (await apply({ title }, title === "" ? "Issue title reset." : "Issue renamed.")) {
       setRenameOpen(false);
+    }
+  };
+
+  const resolveIn = async (version: string) => {
+    if (await apply({ status: "resolved", resolved_in_release: version }, `Issue resolved in ${version}.`)) {
+      setResolveInOpen(false);
     }
   };
 
@@ -94,6 +102,10 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
   return (
     <div className="flex flex-wrap items-center gap-2">
       {issue.status !== "resolved" && statusButton(RESOLVE)}
+      <Button variant="outline" size="sm" disabled={pending} onClick={() => setResolveInOpen(true)}>
+        <Tag aria-hidden="true" />
+        Resolve in…
+      </Button>
       <IgnoreMenu disabled={pending} onIgnore={ignore} />
       {issue.status !== "unresolved" && statusButton(REOPEN)}
 
@@ -150,6 +162,13 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
         pending={pending}
         onOpenChange={setRenameOpen}
         onRename={(title) => void rename(title)}
+      />
+
+      <ResolveInVersionDialog
+        open={resolveInOpen}
+        pending={pending}
+        onOpenChange={setResolveInOpen}
+        onResolve={(version) => void resolveIn(version)}
       />
 
       <DigestLinkDialog issueId={issue.id} open={linkOpen} onOpenChange={setLinkOpen} />

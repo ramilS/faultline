@@ -295,7 +295,10 @@ func windowClause(window issue.Window, isOneProject bool, builder *predicateBuil
 }
 
 // unseenExpression reads the issue_views row buildListFilterQuery joins as v.
-const unseenExpression = "v.viewed_at IS NULL OR COALESCE(GREATEST(i.regressed_at, i.escalated_at) > v.viewed_at, false)"
+// New events bring back only an open issue: a resolved or ignored one is
+// expected to receive some.
+const unseenExpression = `v.viewed_at IS NULL OR COALESCE(GREATEST(i.regressed_at, i.escalated_at,
+		       CASE WHEN i.status = 'unresolved' THEN i.last_received_at END) > v.viewed_at, false)`
 
 func comparison(op issue.Operator) string {
 	switch op {

@@ -45,9 +45,13 @@ into the binary; there is no separate service, queue, or worker to run.
   rules before they are stored, with a drop count per filter (see
   [Inbound filters](#inbound-filters)).
 - **Triage** — resolve, ignore, reopen, assign, rename, and merge, with automatic
-  reopen when a resolved issue recurs. A renamed issue shows its new title in the
-  list, on its page, in notifications and over MCP until you reset it; search
-  matches both the new and the computed title.
+  reopen when a resolved issue recurs. *Resolve in…* names the version with the fix:
+  events of older versions are counted but keep the issue resolved, and one from that
+  version or a newer one reopens it. Build numbers are not compared, a pre-release is
+  older than its version, and an event whose release holds no version reopens the issue.
+  An open issue you have read becomes unread again on its next event. A renamed issue
+  shows its new title in the list, on its page, in notifications and over MCP until you
+  reset it; search matches both the new and the computed title.
   The issue list refreshes itself every 30 seconds while its tab is visible:
   loaded rows update in place, and issues that rose to the top appear behind an
   *N new* button rather than reordering the list under the cursor. The
@@ -898,15 +902,19 @@ These tools read:
 
 - `list_projects` — the projects you can read;
 - `search_issues` — the issue stream, with the dashboard's filters (status, level,
-  environment, release, assignee, tags, file name, period) and cursor paging;
+  environment, release, assignee, tags, file name, period) and cursor paging. A bare
+  version such as `0.5.0` also finds the releases mobile SDKs name
+  `com.acme.app@0.5.0+17`, and a release that matches nothing is answered with a hint;
 - `list_tag_values` — the tag keys a project's events carry, context fields such as
   `app.version` and `device.family` included, or the values of one key, for the tag
   filter of `search_issues`;
 - `get_issue` — one issue as the Markdown digest the dashboard copies for an AI
-  assistant: trend, regression, tag breakdown and one event (the latest by default)
-  with its stack trace, tags, contexts and breadcrumbs;
+  assistant: trend, regression, releases, tag breakdown and one event (the latest by
+  default, or the latest of a `release`) with its stack trace, tags, contexts and
+  breadcrumbs;
 - `get_issue_stats` — the issue's event counts over 24 hours, 14 or 90 days;
-- `list_issue_events` — the issue's events, by environment and period, with cursor paging;
+- `list_issue_events` — the issue's events, by environment, release and period, with cursor
+  paging;
 - `list_issue_feedback` — the latest 20 [user feedback](#user-feedback) messages about
   the issue, with the contact details their senders left;
 - `list_issue_tasks` — the tasks the issue has in your issue trackers, and the tracker
@@ -915,7 +923,9 @@ These tools read:
 
 Three tools write, and only over a connection with write access:
 
-- `update_issue` — resolve, reopen (`unresolved`) or ignore an issue, with the
+- `update_issue` — resolve, optionally in the version that ships the fix
+  (`resolved_in_release`, which `search_issues` and `get_issue` then show, so an assistant
+  does not take the issue again), reopen (`unresolved`) or ignore an issue, with the
   dashboard's ignore conditions (for 1 hour, 24 hours, 7 or 30 days, or until 10,
   100 or 1,000 more events or affected users), assign it to yourself (`me`), to
   a user by email, or to nobody (`none`), and rename it (an empty title returns to the

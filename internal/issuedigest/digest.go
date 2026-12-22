@@ -15,6 +15,7 @@ import (
 const (
 	maxTagKeys         = 40
 	maxValuesPerTag    = 5
+	maxReleases        = 10
 	maxInAppFrames     = 30
 	maxFallbackFrames  = 10
 	maxCauses          = 5
@@ -42,15 +43,30 @@ func writeIssue(out *strings.Builder, detail issue.Detail) {
 	fmt.Fprintf(out, "# Issue %d · %s\n\n", source.ID, source.ProjectSlug)
 	fmt.Fprintf(out, "title: %s\n", clip(preferred(source.DisplayTitle, source.Title)))
 	fmt.Fprintf(out, "culprit: %s\n", clip(preferred(source.DisplayCulprit, source.Culprit)))
-	fmt.Fprintf(out, "level: %s · status: %s\n", source.Level, source.Status)
+	status := string(source.Status)
+	if source.ResolvedInRelease != "" {
+		status += " in " + source.ResolvedInRelease
+	}
+	fmt.Fprintf(out, "level: %s · status: %s\n", source.Level, status)
 	fmt.Fprintf(out, "events: %d · users: %d\n", source.TimesSeen, source.UsersSeen)
 	fmt.Fprintf(out, "first seen: %s · last seen: %s\n", stamp(source.FirstSeen), stamp(source.LastSeen))
 	if detail.Regression != nil {
 		fmt.Fprintf(out, "regressed: %s in release %s\n", stamp(detail.Regression.At), preferred(detail.Regression.Release, emptyPlaceholder))
+		if detail.Regression.ResolvedInRelease != "" {
+			fmt.Fprintf(out, "earlier fix did not hold: it was resolved in %s\n", detail.Regression.ResolvedInRelease)
+		}
 	}
 	fmt.Fprintf(out, "environments: %s\n", listOrPlaceholder(detail.Environments))
+	fmt.Fprintf(out, "releases: %s\n", listOrPlaceholder(shownReleases(detail.Releases)))
 	fmt.Fprintf(out, "%s: %s\n", dailyBucketsLabel, joinCounts(source.Counts14d[:]))
 	fmt.Fprintf(out, "%s: %s\n", hourlyBucketsLabel, joinCounts(source.Counts24h[:]))
+}
+
+func shownReleases(releases []string) []string {
+	if len(releases) <= maxReleases {
+		return releases
+	}
+	return append(slices.Clone(releases[:maxReleases]), fmt.Sprintf("… %d more", len(releases)-maxReleases))
 }
 
 func writeDistribution(out *strings.Builder, detail issue.Detail) {

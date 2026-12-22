@@ -175,6 +175,8 @@ func insertReleases(ctx context.Context, tx pgx.Tx, batch storage.Batch) ([]stri
 type issueTransition struct {
 	trigger notify.Trigger
 	level   string
+	// resolvedIn is the version a reopened issue had been resolved in, or nil.
+	resolvedIn issue.Version
 }
 
 func escalateIgnoredIssues(ctx context.Context, tx pgx.Tx, issueIDs map[string]int64, transitions map[int64]issueTransition) error {
@@ -222,7 +224,7 @@ func issueChanges(batch storage.Batch, issueIDs map[string]int64, transitions ma
 	events := make(map[int64][]notify.ChangeEvent, len(transitions))
 	for _, event := range batch.Events {
 		issueID := issueIDs[event.Fingerprint]
-		if _, ok := transitions[issueID]; !ok {
+		if transition, ok := transitions[issueID]; !ok || !transition.causedBy(event) {
 			continue
 		}
 		events[issueID] = append(events[issueID], notify.ChangeEvent{
@@ -266,7 +268,7 @@ func markRegressions(ctx context.Context, tx pgx.Tx, batch storage.Batch, issueI
 }
 
 // regressionMarks picks, for every regression transition, the batch's first
-// event on that issue. The time is when the server received that event, not
+// event that reopened that issue. The time is when the server received that event, not
 // the SDK's own timestamp: a device flushing an offline queue or running a
 // skewed clock would otherwise date the reopening days off, or in the future.
 // A regression with no event in the batch is skipped rather than stamped with
@@ -275,7 +277,7 @@ func regressionMarks(batch storage.Batch, issueIDs map[string]int64, transitions
 	marks := make(map[int64]issue.Regression)
 	for _, event := range batch.Events {
 		id := issueIDs[event.Fingerprint]
-		if transitions[id].trigger != notify.TriggerRegression {
+		if transitions[id].trigger != notify.TriggerRegression || !transitions[id].causedBy(event) {
 			continue
 		}
 		if _, marked := marks[id]; marked {
@@ -351,7 +353,8 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 	}
 
 	if len(redirected) > 0 {
-		if err := applyRedirectCounters(ctx, tx, redirected, transitions); err != nil {
+		newest := newestVersions(batch.Events, func(fingerprint string) int64 { return issueIDs[fingerprint] })
+		if err := applyRedirectCounters(ctx, tx, redirected, newest, transitions); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -368,6 +371,8 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 	lastSeen := make([]time.Time, count)
 	timesSeen := make([]int64, count)
 	frameFilenames := make([]string, count)
+	newestVersion := make([]*string, count)
+	newest := newestVersions(batch.Events, func(fingerprint string) string { return fingerprint })
 	for index, issue := range fresh {
 		insertFingerprints[index] = issue.Fingerprint
 		titles[index] = issue.Title
@@ -377,20 +382,25 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 		lastSeen[index] = issue.LastSeen
 		timesSeen[index] = issue.Count
 		frameFilenames[index] = issue.FrameFilenames
+		newestVersion[index] = versionLiteral(newest[issue.Fingerprint])
 	}
 
 	rows, err := tx.Query(ctx, `
-		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
-		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames
+		INSERT INTO issues (project_id, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames, last_received_at)
+		SELECT $1, fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames, clock_timestamp()
 		FROM unnest($2::char(64)[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::bigint[], $9::text[])
 			AS u(fingerprint, title, culprit, level, first_seen, last_seen, times_seen, frame_filenames)
 		ON CONFLICT (project_id, fingerprint) DO UPDATE
 			SET last_seen  = GREATEST(issues.last_seen, EXCLUDED.last_seen),
 			    times_seen = issues.times_seen + EXCLUDED.times_seen,
-			    status     = CASE WHEN issues.status = 'resolved' THEN 'unresolved' ELSE issues.status END,
+			    last_received_at = EXCLUDED.last_received_at,
+			    status     = CASE WHEN issues.status = 'resolved' AND (issues.resolved_in_version >
+			                      ($10::text[])[array_position($2::char(64)[], EXCLUDED.fingerprint)]::bigint[]) IS NOT TRUE
+			                      THEN 'unresolved' ELSE issues.status END,
 			    frame_filenames = CASE WHEN issues.frame_filenames = '' THEN EXCLUDED.frame_filenames ELSE issues.frame_filenames END
-		RETURNING new.id, new.fingerprint, new.level, old.id IS NULL, COALESCE(old.status = 'resolved', false)
-	`, batch.ProjectID, insertFingerprints, titles, culprits, levels, firstSeen, lastSeen, timesSeen, frameFilenames)
+		RETURNING new.id, new.fingerprint, new.level, old.id IS NULL,
+		          COALESCE(old.status = 'resolved' AND new.status = 'unresolved', false), old.resolved_in_version
+	`, batch.ProjectID, insertFingerprints, titles, culprits, levels, firstSeen, lastSeen, timesSeen, frameFilenames, newestVersion)
 	if err != nil {
 		return nil, nil, fmt.Errorf("upsert issues: %w", err)
 	}
@@ -403,8 +413,9 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 			level       string
 			inserted    bool
 			reopened    bool
+			resolvedIn  issue.Version
 		)
-		if err := rows.Scan(&id, &fingerprint, &level, &inserted, &reopened); err != nil {
+		if err := rows.Scan(&id, &fingerprint, &level, &inserted, &reopened, &resolvedIn); err != nil {
 			return nil, nil, fmt.Errorf("scan upserted issue: %w", err)
 		}
 		issueIDs[fingerprint] = id
@@ -412,7 +423,7 @@ func upsertIssues(ctx context.Context, tx pgx.Tx, batch storage.Batch) (map[stri
 		case inserted:
 			transitions[id] = issueTransition{trigger: notify.TriggerNew, level: level}
 		case reopened:
-			transitions[id] = issueTransition{trigger: notify.TriggerRegression, level: level}
+			transitions[id] = issueTransition{trigger: notify.TriggerRegression, level: level, resolvedIn: resolvedIn}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -463,14 +474,17 @@ func resolveMergeTombstones(ctx context.Context, tx pgx.Tx, projectID int64, fin
 // fingerprints redirected to how many targets, so this stays cheap on the
 // per-flush hot path.
 //
-// A target that was resolved is reopened here too, and recorded in
-// transitions as a regression.
-func applyRedirectCounters(ctx context.Context, tx pgx.Tx, redirected map[int64]storage.IssueDelta, transitions map[int64]issueTransition) error {
+// A target that was resolved is reopened here too, unless every event is older
+// than the version it was resolved in, and recorded in transitions as a
+// regression.
+func applyRedirectCounters(ctx context.Context, tx pgx.Tx, redirected map[int64]storage.IssueDelta, newest map[int64]issue.Version, transitions map[int64]issueTransition) error {
 	ids := make([]int64, 0, len(redirected))
 	timesSeen := make([]int64, 0, len(redirected))
 	firstSeen := make([]time.Time, 0, len(redirected))
 	lastSeen := make([]time.Time, 0, len(redirected))
+	newestVersion := make([]*string, 0, len(redirected))
 	for targetID, delta := range redirected {
+		newestVersion = append(newestVersion, versionLiteral(newest[targetID]))
 		ids = append(ids, targetID)
 		timesSeen = append(timesSeen, delta.Count)
 		firstSeen = append(firstSeen, delta.FirstSeen)
@@ -481,11 +495,13 @@ func applyRedirectCounters(ctx context.Context, tx pgx.Tx, redirected map[int64]
 			last_seen  = GREATEST(issues.last_seen, u.last_seen),
 			first_seen = LEAST(issues.first_seen, u.first_seen),
 			times_seen = issues.times_seen + u.times_seen,
-			status     = CASE WHEN issues.status = 'resolved' THEN 'unresolved' ELSE issues.status END
-		FROM unnest($1::bigint[], $2::bigint[], $3::timestamptz[], $4::timestamptz[]) AS u(id, times_seen, first_seen, last_seen)
+			last_received_at = clock_timestamp(),
+			status     = CASE WHEN issues.status = 'resolved' AND (issues.resolved_in_version > u.newest_version::bigint[]) IS NOT TRUE
+			                  THEN 'unresolved' ELSE issues.status END
+		FROM unnest($1::bigint[], $2::bigint[], $3::timestamptz[], $4::timestamptz[], $5::text[]) AS u(id, times_seen, first_seen, last_seen, newest_version)
 		WHERE issues.id = u.id
-		RETURNING new.id, new.level, old.status = 'resolved'
-	`, ids, timesSeen, firstSeen, lastSeen)
+		RETURNING new.id, new.level, old.status = 'resolved' AND new.status = 'unresolved', old.resolved_in_version
+	`, ids, timesSeen, firstSeen, lastSeen, newestVersion)
 	if err != nil {
 		return fmt.Errorf("apply redirect counters: %w", err)
 	}
@@ -495,12 +511,13 @@ func applyRedirectCounters(ctx context.Context, tx pgx.Tx, redirected map[int64]
 			id       int64
 			level    string
 			reopened bool
+			resolved issue.Version
 		)
-		if err := rows.Scan(&id, &level, &reopened); err != nil {
+		if err := rows.Scan(&id, &level, &reopened, &resolved); err != nil {
 			return fmt.Errorf("scan redirect target: %w", err)
 		}
 		if reopened {
-			transitions[id] = issueTransition{trigger: notify.TriggerRegression, level: level}
+			transitions[id] = issueTransition{trigger: notify.TriggerRegression, level: level, resolvedIn: resolved}
 		}
 	}
 	if err := rows.Err(); err != nil {

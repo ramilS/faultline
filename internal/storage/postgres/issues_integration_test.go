@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -891,6 +892,43 @@ func TestEventsFiltersByEnvironment(t *testing.T) {
 	}
 	if len(page.Events) != 1 || page.Events[0].Environment != "staging" {
 		t.Fatalf("events = %+v, want exactly the staging event", page.Events)
+	}
+}
+
+func TestEventsFiltersByRelease(t *testing.T) {
+	ctx, pool, projectID := issueTestEnv(t)
+	repository := storagepostgres.NewIssueRepository(pool)
+	now := time.Now().UTC()
+	fingerprint := hex64("MultiRelease")
+	for index, release := range []string{"app@1.0+1", "app@1.0+2", "app@1_0", "app@2.0"} {
+		seedIssueAt(t, ctx, pool, projectID, fingerprint, "MultiRelease", map[string]string{"release": release}, now.Add(time.Duration(index)*time.Minute))
+	}
+	seedIssueAt(t, ctx, pool, projectID, fingerprint, "MultiRelease", nil, now.Add(time.Hour))
+
+	for name, test := range map[string]struct {
+		releases []string
+		want     []string
+	}{
+		"exact":            {[]string{"app@2.0"}, []string{"app@2.0"}},
+		"any of":           {[]string{"app@2.0", "*@1.0+*"}, []string{"app@2.0", "app@1.0+2", "app@1.0+1"}},
+		"literal wildcard": {[]string{"app@1_0"}, []string{"app@1_0"}},
+		"unknown":          {[]string{"app@3.0"}, []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			page, err := repository.Events(ctx, access.Unrestricted(), issue.EventQuery{
+				IssueID: issueIDForFingerprint(t, ctx, pool, fingerprint), Limit: 50, Releases: test.releases,
+			})
+			if err != nil {
+				t.Fatalf("events: %v", err)
+			}
+			got := make([]string, 0, len(page.Events))
+			for _, event := range page.Events {
+				got = append(got, *event.Release)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Errorf("releases = %v, want %v", got, test.want)
+			}
+		})
 	}
 }
 

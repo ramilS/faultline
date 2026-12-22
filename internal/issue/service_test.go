@@ -59,6 +59,7 @@ type fakeRepository struct {
 	lastDetailScope       access.Scope
 	lastUpdateStatusScope access.Scope
 	lastIgnoreScope       access.Scope
+	lastResolveInScope    access.Scope
 	lastIgnoreCondition   IgnoreCondition
 	lastAssignScope       access.Scope
 	lastEventsScope       access.Scope
@@ -89,6 +90,10 @@ func (f *fakeRepository) UpdateStatus(_ context.Context, scope access.Scope, _ i
 }
 func (f *fakeRepository) Rename(_ context.Context, _ access.Scope, _ int64, title string) error {
 	f.renamedTo = &title
+	return f.err
+}
+func (f *fakeRepository) ResolveIn(_ context.Context, scope access.Scope, _ int64, _ ResolvedIn) error {
+	f.lastResolveInScope = scope
 	return f.err
 }
 func (f *fakeRepository) Ignore(_ context.Context, scope access.Scope, _ int64, condition IgnoreCondition) error {
@@ -778,6 +783,14 @@ func TestServiceForwardsScopeToRepository(t *testing.T) {
 				_ = service.Ignore(ctx, scope, 5, IgnoreCondition{Kind: IgnoreForEvents, Count: 100})
 			},
 			got: func() access.Scope { return repository.lastIgnoreScope },
+		},
+		{
+			name:  "ResolveIn",
+			scope: access.Limited([]int64{4, 5}),
+			call: func(scope access.Scope) {
+				_ = service.ResolveIn(ctx, scope, 5, ResolvedIn{Release: "0.5.2"})
+			},
+			got: func() access.Scope { return repository.lastResolveInScope },
 		},
 		{
 			name:  "SetAssignee",

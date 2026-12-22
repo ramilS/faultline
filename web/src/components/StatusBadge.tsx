@@ -14,10 +14,11 @@ interface StatusBadgeProps {
   status: IssueStatus;
   ignoreUntil?: IgnoreUntil | null;
   ignoreStyle?: IgnoreLabelStyle;
+  resolvedIn?: string | null;
   className?: string;
 }
 
-export function StatusBadge({ status, ignoreUntil = null, ignoreStyle = "compact", className }: StatusBadgeProps) {
+export function StatusBadge({ status, ignoreUntil = null, ignoreStyle = "compact", resolvedIn = null, className }: StatusBadgeProps) {
   const variant = VARIANTS[status];
   const condition = status === "ignored" ? ignoreUntil : null;
 
@@ -32,10 +33,14 @@ export function StatusBadge({ status, ignoreUntil = null, ignoreStyle = "compact
     >
       <variant.Icon className="size-3 shrink-0" aria-hidden="true" />
       {condition === null
-        ? variant.label
+        ? resolvedLabel(variant.label, status === "resolved" ? resolvedIn : null)
         : ignoreStyle === "full"
           ? ignoreUntilLabel(condition, "full")
           : `${variant.label} · ${ignoreUntilLabel(condition, "compact")}`}
     </span>
   );
+}
+
+function resolvedLabel(label: string, version: string | null): string {
+  return version === null ? label : `${label} in ${version}`;
 }

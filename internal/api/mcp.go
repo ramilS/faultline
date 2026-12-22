@@ -30,6 +30,10 @@ const mcpInstructions = "Faultline groups error events reported by Sentry SDKs i
 	"Use get_issue_stats for when it started and list_issue_events to compare occurrences. " +
 	"get_event returns one event in full, and list_issue_feedback what users wrote about the issue. " +
 	"list_tag_values names the tags and context fields a project sends, such as app.version or device.family, for the tag filter of search_issues. " +
+	"To work on one version, filter search_issues by release and read each issue with get_issue and the same release: " +
+	"times_seen counts every version, and a later release may already have the fix. " +
+	"Work on unresolved issues: one resolved with resolved_in_release is already fixed in that version, though older versions still send events. " +
+	"After you fix an issue and the user agrees to mark it, resolve it with resolved_in_release set to the version that will ship the fix, so nobody picks it up again. " +
 	"With write access, update_issue resolves, ignores, reopens, assigns or renames an issue, and merge_issues joins duplicates; a merge cannot be undone, so ask before one the user did not ask for. " +
 	"list_issue_tasks shows the issue's tasks in the team's issue tracker and the trackers it can go to, and create_issue_task creates a task there or attaches an existing one; do it only when the user asks for a task. " +
 	"Give the user the dashboard link an answer carries. " +
@@ -250,7 +254,7 @@ func addIssueTools(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "get_issue",
 		Description: "Read one issue as a Markdown digest: status, counts, hourly and daily trend, regression, tag breakdown, " +
-			"and one event with its stack trace, tags, contexts and breadcrumbs. The latest event unless event_id names another.",
+			"and one event with its stack trace, tags, contexts and breadcrumbs. The latest event unless release or event_id names another.",
 		Annotations: readOnly,
 	}, tools.getIssue)
 	mcp.AddTool(server, &mcp.Tool{
@@ -343,7 +347,7 @@ type searchIssuesInput struct {
 	Status      []string `json:"status,omitempty" jsonschema:"unresolved, resolved or ignored"`
 	Level       []string `json:"level,omitempty" jsonschema:"fatal, error, warning, info or debug"`
 	Environment []string `json:"environment,omitempty"`
-	Release     []string `json:"release,omitempty"`
+	Release     []string `json:"release,omitempty" jsonschema:"a version such as 0.5.0, which also matches com.acme.app@0.5.0+17, or a full release; * stands for any text"`
 	Assigned    []string `json:"assigned,omitempty" jsonschema:"me, none or an assignee email"`
 	Tag         []string `json:"tag,omitempty" jsonschema:"key:value pairs, for example browser.name:Chrome or app.version:2.4.0; list_tag_values lists the keys and values a project sends"`
 	Sort        string   `json:"sort,omitempty" jsonschema:"last_seen (default), first_seen, times_seen or users_seen"`
@@ -369,7 +373,7 @@ func (input searchIssuesInput) query() url.Values {
 	query[statusParam] = input.Status
 	query["level"] = input.Level
 	query["environment"] = input.Environment
-	query["release"] = input.Release
+	query["release"] = releaseFilter(input.Release)
 	query["assigned"] = input.Assigned
 	query["tag"] = input.Tag
 	query[filenameParam] = input.Filename
@@ -384,6 +388,7 @@ type mcpListedIssue struct {
 type searchIssuesOutput struct {
 	Issues     []mcpListedIssue `json:"issues"`
 	NextCursor *string          `json:"next_cursor"`
+	Hint       string           `json:"hint,omitempty"`
 }
 
 func (t mcpTools) searchIssues(ctx context.Context, _ *mcp.CallToolRequest, input searchIssuesInput) (*mcp.CallToolResult, any, error) {
@@ -412,19 +417,34 @@ func (t mcpTools) searchIssues(ctx context.Context, _ *mcp.CallToolRequest, inpu
 		token := issue.EncodeCursor(*page.NextCursor)
 		nextCursor = &token
 	}
-	return nil, searchIssuesOutput{Issues: items, NextCursor: nextCursor}, nil
+	output := searchIssuesOutput{Issues: items, NextCursor: nextCursor}
+	if len(items) == 0 && input.Cursor == "" && len(input.Release) > 0 {
+		output.Hint = releaseFilterHint
+	}
+	return nil, output, nil
 }
 
 type getIssueInput struct {
 	IssueID int64  `json:"issue_id" jsonschema:"the issue id from search_issues"`
 	EventID string `json:"event_id,omitempty" jsonschema:"an event of this issue, from list_issue_events; omit for the latest"`
+	Release string `json:"release,omitempty" jsonschema:"read the latest event of this version instead, for example 0.5.0; not together with event_id"`
 }
 
 func (t mcpTools) getIssue(ctx context.Context, _ *mcp.CallToolRequest, input getIssueInput) (*mcp.CallToolResult, any, error) {
 	if input.IssueID <= 0 {
 		return nil, nil, errInvalidIssueID
 	}
-	detail, event, err := loadDigestSubject(ctx, t.handler.dependencies.Issues, t.caller.scope, input.IssueID, input.EventID)
+	eventID := input.EventID
+	if input.Release != "" {
+		if eventID != "" {
+			return nil, nil, errors.New("set event_id or release, not both")
+		}
+		var err error
+		if eventID, err = t.latestEventOfRelease(ctx, input.IssueID, input.Release); err != nil {
+			return nil, nil, err
+		}
+	}
+	detail, event, err := loadDigestSubject(ctx, t.handler.dependencies.Issues, t.caller.scope, input.IssueID, eventID)
 	if merged, isMerged := errors.AsType[mergedDigestError](err); isMerged {
 		return nil, nil, fmt.Errorf("issue %d was merged into issue %d; read that one", input.IssueID, merged.mergedIntoID)
 	}
@@ -484,6 +504,7 @@ func (t mcpTools) getIssueStats(ctx context.Context, _ *mcp.CallToolRequest, inp
 type listIssueEventsInput struct {
 	IssueID     int64  `json:"issue_id" jsonschema:"the issue id from search_issues"`
 	Environment string `json:"environment,omitempty"`
+	Release     string `json:"release,omitempty" jsonschema:"only events of this version, for example 0.5.0, or of a full release; * stands for any text"`
 	Order       string `json:"order,omitempty" jsonschema:"newest (default) or oldest"`
 	StatsPeriod string `json:"stats_period,omitempty" jsonschema:"only events of the last 24h, 7d, 14d, 30d or 90d"`
 	Cursor      string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous page"`
@@ -508,12 +529,17 @@ func (t mcpTools) listIssueEvents(ctx context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, nil, errors.New("invalid event filters")
 	}
+	releases, err := eventReleases(input.Release)
+	if err != nil {
+		return nil, nil, err
+	}
 	page, err := t.handler.dependencies.Issues.IssueEvents(ctx, t.caller.scope, issue.EventQuery{
 		IssueID:     input.IssueID,
 		Cursor:      cursor,
 		Limit:       input.Limit,
 		Order:       order,
 		Environment: input.Environment,
+		Releases:    releases,
 		Window:      window,
 	})
 	if errors.Is(err, issue.ErrNotFound) {

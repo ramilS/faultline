@@ -18,6 +18,8 @@ type Repository interface {
 	// Rename stores the issue's custom title; "" clears it.
 	Rename(ctx context.Context, scope access.Scope, id int64, title string) error
 	Ignore(context.Context, access.Scope, int64, IgnoreCondition) error
+	// ResolveIn resolves the issue until an event of that version or a newer one.
+	ResolveIn(context.Context, access.Scope, int64, ResolvedIn) error
 	// Assign sets or clears the assignee. When it hands the issue to a new
 	// user other than actorID, the user is owed a personal Telegram message
 	// if they asked for one, queued in the same transaction.
@@ -179,6 +181,13 @@ func (s *Service) SetStatus(ctx context.Context, scope access.Scope, id int64, s
 	}
 	if err := s.repository.UpdateStatus(ctx, scope, id, status); err != nil {
 		return fmt.Errorf("set issue status: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) ResolveIn(ctx context.Context, scope access.Scope, id int64, resolved ResolvedIn) error {
+	if err := s.repository.ResolveIn(ctx, scope, id, resolved); err != nil {
+		return fmt.Errorf("resolve issue in a version: %w", err)
 	}
 	return nil
 }

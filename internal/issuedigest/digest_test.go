@@ -36,8 +36,9 @@ func sampleDetail() issue.Detail {
 			LastSeen:       lastSeen,
 		},
 		Environments: []string{"production"},
+		Releases:     []string{"0.3.2", "0.3.1"},
 		Tags: []issue.TagFacet{
-			{Key: "release", Values: []issue.TagValue{{Value: "0.3.2", TimesSeen: 180}, {Value: "0.3.1", TimesSeen: 20}}},
+			{Key: "os.name", Values: []issue.TagValue{{Value: "iOS", TimesSeen: 180}, {Value: "iPadOS", TimesSeen: 20}}},
 		},
 	}
 	detail.Issue.Counts14d[13] = 12
@@ -81,7 +82,8 @@ func TestRenderSummarisesTheIssue(t *testing.T) {
 		"first seen: 2026-11-10T08:00:00Z · last seen: 2026-11-21T09:30:00Z\n",
 		"environments: production\n",
 		"daily events, last 14 days, oldest first: 0 0 0 0 0 0 0 0 0 0 0 0 0 12\n",
-		"release: 0.3.2 90%, 0.3.1 10%\n",
+		"releases: 0.3.2, 0.3.1\n",
+		"os.name: iOS 90%, iPadOS 10%\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("digest lacks %q:\n%s", want, got)
@@ -121,6 +123,34 @@ func TestRenderShowsInAppFramesOfTheEvent(t *testing.T) {
 	}
 	if strings.Contains(got, "objc_msgSend") {
 		t.Errorf("digest lists a system frame although in-app frames exist:\n%s", got)
+	}
+}
+
+func TestRenderNamesTheVersionOfTheFix(t *testing.T) {
+	resolved := sampleDetail()
+	resolved.Issue.Status, resolved.Issue.ResolvedInRelease = issue.StatusResolved, "0.3.3"
+	if got := Render(resolved, nil); !strings.Contains(got, "status: resolved in 0.3.3\n") {
+		t.Errorf("digest does not name the fixed version:\n%s", got)
+	}
+
+	regressed := sampleDetail()
+	regressed.Regression = &issue.Regression{At: lastSeen, Release: "0.3.4", ResolvedInRelease: "0.3.3"}
+	if got := Render(regressed, nil); !strings.Contains(got, "in release 0.3.4\nearlier fix did not hold: it was resolved in 0.3.3\n") {
+		t.Errorf("digest does not name the fix that did not hold:\n%s", got)
+	}
+}
+
+func TestRenderCutsALongReleaseList(t *testing.T) {
+	detail := sampleDetail()
+	detail.Releases = nil
+	for index := range maxReleases + 3 {
+		detail.Releases = append(detail.Releases, fmt.Sprintf("r%d", index))
+	}
+
+	got := Render(detail, nil)
+
+	if last := fmt.Sprintf("r%d, … 3 more\n", maxReleases-1); !strings.Contains(got, last) {
+		t.Errorf("digest does not end its releases with %q:\n%s", last, got)
 	}
 }
 
