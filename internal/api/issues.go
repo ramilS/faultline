@@ -28,6 +28,7 @@ type IssueService interface {
 	ListIssues(context.Context, issue.ListFilters) (issue.Page, error)
 	IssueDetail(context.Context, access.Scope, int64) (issue.Detail, error)
 	SetStatus(context.Context, access.Scope, int64, issue.Status) error
+	ResolveIn(context.Context, access.Scope, int64, issue.ResolvedIn) error
 	Rename(ctx context.Context, scope access.Scope, id int64, title string) error
 	Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error
 	SetAssignee(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error
@@ -74,13 +75,15 @@ type issueResponse struct {
 	// DisplayTitle and DisplayCulprit are "" until an event of the issue was
 	// symbolicated or, for the title, a user renamed the issue; clients show
 	// them over Title and Culprit when set.
-	DisplayTitle   string            `json:"display_title"`
-	DisplayCulprit string            `json:"display_culprit"`
-	CustomTitle    string            `json:"custom_title"`
-	Level          string            `json:"level"`
-	Status         string            `json:"status"`
-	Assignee       *assigneeResponse `json:"assignee"`
-	TimesSeen      int64             `json:"times_seen"`
+	DisplayTitle   string `json:"display_title"`
+	DisplayCulprit string `json:"display_culprit"`
+	CustomTitle    string `json:"custom_title"`
+	Level          string `json:"level"`
+	Status         string `json:"status"`
+	// ResolvedInRelease is null unless the issue is resolved in a named version.
+	ResolvedInRelease *string           `json:"resolved_in_release"`
+	Assignee          *assigneeResponse `json:"assignee"`
+	TimesSeen         int64             `json:"times_seen"`
 	// UsersSeen is issues.users_seen (see issue.Issue.UsersSeen). Past
 	// ingest.MaxUsersPerIssue it is a floor, not an exact count: new
 	// identities stop being recorded once the cap is hit, so a client
@@ -139,6 +142,8 @@ type issueDetailResponse struct {
 type regressionResponse struct {
 	At      string  `json:"at"`
 	Release *string `json:"release"`
+	// ResolvedInRelease is the version the issue had been resolved in, or null.
+	ResolvedInRelease *string `json:"resolved_in_release"`
 }
 
 func (h *IssueHandler) ListIssues(w http.ResponseWriter, r *http.Request) {
@@ -278,6 +283,7 @@ type patchIssueRequest struct {
 	Title       *string `json:"title"`
 	assigneeSet bool
 	ignoreUntil json.RawMessage
+	resolvedIn  json.RawMessage
 }
 
 // UnmarshalJSON records whether assignee_id was present so an explicit null
@@ -288,11 +294,12 @@ func (p *patchIssueRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	for key := range probe {
-		if key != "status" && key != "assignee_id" && key != "ignore_until" && key != "title" {
+		if key != "status" && key != "assignee_id" && key != "ignore_until" && key != "title" && key != "resolved_in_release" {
 			return fmt.Errorf("unknown field %q", key)
 		}
 	}
 	p.ignoreUntil = probe["ignore_until"]
+	p.resolvedIn = probe["resolved_in_release"]
 	if raw, ok := probe["status"]; ok {
 		var status string
 		if err := json.Unmarshal(raw, &status); err != nil {
@@ -336,7 +343,7 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	if input.Status == nil && !input.assigneeSet && input.Title == nil {
+	if input.Status == nil && !input.assigneeSet && input.Title == nil && input.resolvedIn == nil {
 		writeError(w, http.StatusBadRequest, "no issue fields to update")
 		return
 	}
@@ -348,6 +355,20 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		condition = &parsed
+	}
+	var resolved *issue.ResolvedIn
+	if input.resolvedIn != nil {
+		var release string
+		if err := json.Unmarshal(input.resolvedIn, &release); err != nil {
+			writeError(w, http.StatusBadRequest, resolvedInError(issue.ErrInvalidResolvedIn).Error())
+			return
+		}
+		parsed, err := parseResolvedIn(input.Status, release)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		resolved = &parsed
 	}
 	scope, ok := scopeOrRefuse(w, r)
 	if !ok {
@@ -363,6 +384,11 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 	case condition != nil:
 		err := h.service.Ignore(r.Context(), scope, id, *condition)
 		if !h.applyTriageError(w, "ignore issue", err) {
+			return
+		}
+	case resolved != nil:
+		err := h.service.ResolveIn(r.Context(), scope, id, *resolved)
+		if !h.applyTriageError(w, "resolve issue in a version", err) {
 			return
 		}
 	case input.Status != nil:
@@ -387,6 +413,21 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toDetailResponse(detail))
+}
+
+func parseResolvedIn(status *string, release string) (issue.ResolvedIn, error) {
+	if status == nil || issue.Status(*status) != issue.StatusResolved {
+		return issue.ResolvedIn{}, resolvedInError(errors.New(`allowed only with status "resolved"`))
+	}
+	resolved, err := issue.NewResolvedIn(release)
+	if err != nil {
+		return issue.ResolvedIn{}, resolvedInError(err)
+	}
+	return resolved, nil
+}
+
+func resolvedInError(reason error) error {
+	return fmt.Errorf("invalid resolved_in_release: %w", reason)
 }
 
 func parseIgnoreUntil(status *string, raw json.RawMessage) (issue.IgnoreCondition, error) {
@@ -838,6 +879,9 @@ func toIssueResponse(source issue.Issue) issueResponse {
 		LastSeen:       source.LastSeen.Format(time.RFC3339),
 		IgnoreUntil:    toIgnoreUntilResponse(source.IgnoreUntil),
 	}
+	if source.ResolvedInRelease != "" {
+		response.ResolvedInRelease = &source.ResolvedInRelease
+	}
 	// A windowless request never populates Issue.Counts (attachSparklines
 	// takes that branch only for a non-zero Window), so its emptiness is what
 	// distinguishes "legacy" from "windowed" here — not the window itself,
@@ -892,6 +936,9 @@ func toDetailResponse(source issue.Detail) issueDetailResponse {
 		response.Regression = &regressionResponse{At: source.Regression.At.Format(time.RFC3339)}
 		if source.Regression.Release != "" {
 			response.Regression.Release = &source.Regression.Release
+		}
+		if source.Regression.ResolvedInRelease != "" {
+			response.Regression.ResolvedInRelease = &source.Regression.ResolvedInRelease
 		}
 	}
 	return response

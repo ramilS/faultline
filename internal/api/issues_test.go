@@ -64,6 +64,7 @@ type stubIssueService struct {
 	lastDetailScope      access.Scope
 	lastSetStatusScope   access.Scope
 	lastIgnore           *issue.IgnoreCondition
+	lastResolvedIn       *issue.ResolvedIn
 	ignoreErr            error
 	lastSetAssigneeScope access.Scope
 	lastEventsScope      access.Scope
@@ -102,6 +103,10 @@ func (s *stubIssueService) Rename(_ context.Context, _ access.Scope, _ int64, ti
 	if s.renameErr != nil {
 		return s.renameErr
 	}
+	return s.err
+}
+func (s *stubIssueService) ResolveIn(_ context.Context, _ access.Scope, _ int64, resolved issue.ResolvedIn) error {
+	s.lastResolvedIn = &resolved
 	return s.err
 }
 func (s *stubIssueService) Ignore(_ context.Context, _ access.Scope, _ int64, condition issue.IgnoreCondition) error {
@@ -1043,8 +1048,9 @@ func TestIssueDetailRegressionWireShape(t *testing.T) {
 		regression *issue.Regression
 		want       string
 	}{
-		"an issue open because it came back":        {&issue.Regression{At: at, Release: "shop@2.4.1"}, `{"at":"2026-10-15T09:30:00Z","release":"shop@2.4.1"}`},
-		"a regression whose event named no release": {&issue.Regression{At: at}, `{"at":"2026-10-15T09:30:00Z","release":null}`},
+		"an issue open because it came back":        {&issue.Regression{At: at, Release: "shop@2.4.1"}, `{"at":"2026-10-15T09:30:00Z","release":"shop@2.4.1","resolved_in_release":null}`},
+		"a regression of a fix in a named version":  {&issue.Regression{At: at, Release: "shop@2.4.1", ResolvedInRelease: "2.4.0"}, `{"at":"2026-10-15T09:30:00Z","release":"shop@2.4.1","resolved_in_release":"2.4.0"}`},
+		"a regression whose event named no release": {&issue.Regression{At: at}, `{"at":"2026-10-15T09:30:00Z","release":null,"resolved_in_release":null}`},
 		"an issue that has not regressed":           {nil, `null`},
 	}
 	for name, tc := range cases {
@@ -1932,6 +1938,40 @@ func TestPatchIssueRejectsAnInvalidIgnoreConditionNamingTheField(t *testing.T) {
 			}
 			if service.lastIgnore != nil || service.lastStatus != "" || service.assignSet {
 				t.Fatalf("a rejected request changed the issue: ignore %+v, status %q, assignee set %v", service.lastIgnore, service.lastStatus, service.assignSet)
+			}
+		})
+	}
+}
+
+func TestPatchIssueResolvesInAVersion(t *testing.T) {
+	service := &stubIssueService{}
+
+	recorder := patchIssue(service, `{"status":"resolved","resolved_in_release":"0.5.2"}`)
+
+	if recorder.Code != http.StatusOK || service.lastResolvedIn == nil || service.lastResolvedIn.Release != "0.5.2" || service.lastStatus != "" {
+		t.Fatalf("status = %d, resolved in %+v, SetStatus %q; want ResolveIn 0.5.2 alone", recorder.Code, service.lastResolvedIn, service.lastStatus)
+	}
+}
+
+func TestPatchIssueRejectsAnInvalidResolvedInRelease(t *testing.T) {
+	for name, body := range map[string]string{
+		"without status": `{"title":"renamed","resolved_in_release":"0.5.2"}`,
+		"while ignoring": `{"title":"renamed","status":"ignored","resolved_in_release":"0.5.2"}`,
+		"a full release": `{"title":"renamed","status":"resolved","resolved_in_release":"app@0.5.2+1"}`,
+		"blank":          `{"title":"renamed","status":"resolved","resolved_in_release":" "}`,
+		"null":           `{"title":"renamed","status":"resolved","resolved_in_release":null}`,
+		"a number":       `{"title":"renamed","status":"resolved","resolved_in_release":5}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := &stubIssueService{}
+
+			recorder := patchIssue(service, body)
+
+			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "invalid resolved_in_release:") {
+				t.Fatalf("answer = %d %s, want 400 naming resolved_in_release", recorder.Code, recorder.Body.String())
+			}
+			if service.lastTitle != nil || service.lastStatus != "" || service.lastResolvedIn != nil {
+				t.Fatal("a rejected request changed the issue")
 			}
 		})
 	}

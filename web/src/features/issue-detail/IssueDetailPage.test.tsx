@@ -46,7 +46,8 @@ function buildDetail(): IssueDetail {
       users_seen: 3,
       first_seen: "2026-09-01T00:00:00Z",
       last_seen: "2026-09-09T00:00:00Z",
-      ignore_until: null
+      ignore_until: null,
+      resolved_in_release: null
     },
     environments: [],
     releases: [],

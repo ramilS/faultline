@@ -26,6 +26,7 @@ function buildIssue(overrides: Partial<ListedIssue>): ListedIssue {
     first_seen: "2026-09-01T00:00:00Z",
     last_seen: "2026-09-09T00:00:00Z",
     ignore_until: null,
+    resolved_in_release: null,
     counts_24h: [],
     counts_14d: [],
     unseen: false,

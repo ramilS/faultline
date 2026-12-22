@@ -152,3 +152,33 @@ func sameTitles(got, want []string) bool {
 	}
 	return true
 }
+
+func TestMCPResolvesAnIssueInAVersion(t *testing.T) {
+	server, fixture := startServerForMemberOfWebOnly(t)
+	var webID int64
+	if err := fixture.pool.QueryRow(t.Context(), `SELECT id FROM projects WHERE slug = 'web'`).Scan(&webID); err != nil {
+		t.Fatalf("find web: %v", err)
+	}
+	crash := seedReleaseEvents(t, fixture.pool, webID, "crash", "com.acme.app@0.5.0+17")
+	session := connectMCP(t, server, createScopedAPIToken(t, server, fixture.cookie, writeTokenBody, "read_write").raw)
+	target := map[string]any{"issue_id": crash}
+
+	assertAnswers(t, session, "update_issue", map[string]any{"issue_id": crash, "status": "resolved", "resolved_in_release": "0.5.2"},
+		`"status":"resolved"`, `"resolved_in_release":"0.5.2"`)
+	seedReleaseEvents(t, fixture.pool, webID, "crash", "com.acme.app@0.5.1+18")
+	assertAnswers(t, session, "get_issue", target, "status: resolved in 0.5.2\n", "events: 2 ")
+	seedReleaseEvents(t, fixture.pool, webID, "crash", "com.acme.app@0.5.2+19")
+	assertAnswers(t, session, "get_issue", target, "status: unresolved\n", "in release com.acme.app@0.5.2+19\n", "it was resolved in 0.5.2\n")
+
+	for name, arguments := range map[string]map[string]any{
+		"without resolved": {"issue_id": crash, "resolved_in_release": "0.5.3"},
+		"with ignored":     {"issue_id": crash, "status": "ignored", "resolved_in_release": "0.5.3"},
+		"a full release":   {"issue_id": crash, "status": "resolved", "resolved_in_release": "com.acme.app@0.5.3+20", "title": "renamed"},
+	} {
+		text, isError := callToolText(t, session, "update_issue", arguments)
+		if !isError || !strings.Contains(text, "invalid resolved_in_release") {
+			t.Errorf("%s = %q, error=%v; want a refusal", name, text, isError)
+		}
+	}
+	assertAnswers(t, session, "get_issue", target, "status: unresolved\n", "title: crash\n")
+}

@@ -32,6 +32,8 @@ const mcpInstructions = "Faultline groups error events reported by Sentry SDKs i
 	"list_tag_values names the tags and context fields a project sends, such as app.version or device.family, for the tag filter of search_issues. " +
 	"To work on one version, filter search_issues by release and read each issue with get_issue and the same release: " +
 	"times_seen counts every version, and a later release may already have the fix. " +
+	"Work on unresolved issues: one resolved with resolved_in_release is already fixed in that version, though older versions still send events. " +
+	"After you fix an issue and the user agrees to mark it, resolve it with resolved_in_release set to the version that will ship the fix, so nobody picks it up again. " +
 	"With write access, update_issue resolves, ignores, reopens, assigns or renames an issue, and merge_issues joins duplicates; a merge cannot be undone, so ask before one the user did not ask for. " +
 	"list_issue_tasks shows the issue's tasks in the team's issue tracker and the trackers it can go to, and create_issue_task creates a task there or attaches an existing one; do it only when the user asks for a task. " +
 	"Give the user the dashboard link an answer carries. " +

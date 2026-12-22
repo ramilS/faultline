@@ -160,6 +160,8 @@ export interface IssueSummary {
   counts_14d?: number[];
   /** What an ignored issue comes back on; null when not ignored, or ignored forever. */
   ignore_until: IgnoreUntil | null;
+  /** The version a resolved issue is fixed in; null when open or when none was named. */
+  resolved_in_release: string | null;
 }
 
 export type IgnoreUntil =
@@ -212,6 +214,8 @@ export interface Regression {
   at: string;
   /** That event's release, or null when it named none. */
   release: string | null;
+  /** The version the issue had been resolved in, or null. */
+  resolved_in_release: string | null;
 }
 
 // AffectedUser is one row of the issue's users facet. `key` names which of
@@ -395,6 +399,8 @@ export interface IssueChanges {
   assignee_id?: number | null;
   /** Only with status "ignored". */
   ignore_until?: IgnoreCondition;
+  /** Only with status "resolved": a version such as 0.5.2. */
+  resolved_in_release?: string;
   /** "" resets the issue to its computed title. */
   title?: string;
 }

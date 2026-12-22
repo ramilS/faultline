@@ -56,6 +56,7 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     first_seen: "2026-09-01T00:00:00Z",
     last_seen: "2026-09-09T00:00:00Z",
     ignore_until: null,
+    resolved_in_release: null,
     ...overrides
   };
 }
@@ -251,5 +252,47 @@ describe("IssueActions rename", () => {
     await waitFor(() => expect(patchIssue).toHaveBeenCalled());
     expect(screen.getByRole("dialog")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Reset to original" })).toBeNull();
+  });
+});
+
+describe("IssueActions resolve in a version", () => {
+  beforeEach(() => {
+    patchIssue.mockReset();
+  });
+
+  function openDialog(onChanged = vi.fn()) {
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resolve in…" }));
+    return onChanged;
+  }
+
+  it("resolves the issue in the trimmed version and closes", async () => {
+    const detail: IssueDetail = {
+      issue: buildIssue({ status: "resolved", resolved_in_release: "0.5.2" }),
+      environments: [],
+      releases: [],
+      tags: [],
+      regression: null
+    };
+    patchIssue.mockResolvedValue(detail);
+    const onChanged = openDialog();
+
+    fireEvent.change(screen.getByLabelText("Version with the fix"), { target: { value: " 0.5.2 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+
+    expect(patchIssue).toHaveBeenCalledWith(42, { status: "resolved", resolved_in_release: "0.5.2" });
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(detail));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("stays open with the typed version when the server refuses it", async () => {
+    patchIssue.mockRejectedValue(new Error("refused"));
+    openDialog();
+
+    fireEvent.change(screen.getByLabelText("Version with the fix"), { target: { value: "next" } });
+    fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+
+    await waitFor(() => expect((screen.getByRole("button", { name: "Resolve" }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByLabelText("Version with the fix") as HTMLInputElement).value).toBe("next");
   });
 });

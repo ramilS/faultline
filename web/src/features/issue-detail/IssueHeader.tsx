@@ -107,7 +107,7 @@ export function IssueHeader({ issue, slug, latestMessage, regression, actions }:
           </p>
           <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <LevelBadge level={issue.level} />
-            <StatusBadge status={issue.status} ignoreUntil={issue.ignore_until} ignoreStyle="full" />
+            <StatusBadge status={issue.status} ignoreUntil={issue.ignore_until} ignoreStyle="full" resolvedIn={issue.resolved_in_release} />
             {regression !== null && <RegressionBadge regression={regression} />}
             <span>
               First seen <RelativeTime iso={issue.first_seen} className="text-foreground" />
@@ -148,6 +148,7 @@ function RegressionBadge({ regression }: { regression: Regression }) {
     <span className="text-level-warning bg-level-warning-surface inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium">
       <RotateCcw className="size-3 shrink-0" aria-hidden="true" />
       {regression.release === null ? "Regressed" : `Regressed in ${regression.release}`}
+      {regression.resolved_in_release !== null && ` after a fix in ${regression.resolved_in_release}`}
       <RelativeTime iso={regression.at} className="font-normal" />
     </span>
   );

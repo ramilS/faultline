@@ -45,9 +45,12 @@ into the binary; there is no separate service, queue, or worker to run.
   rules before they are stored, with a drop count per filter (see
   [Inbound filters](#inbound-filters)).
 - **Triage** — resolve, ignore, reopen, assign, rename, and merge, with automatic
-  reopen when a resolved issue recurs. A renamed issue shows its new title in the
-  list, on its page, in notifications and over MCP until you reset it; search
-  matches both the new and the computed title.
+  reopen when a resolved issue recurs. *Resolve in…* names the version with the fix:
+  events of older versions are counted but keep the issue resolved, and one from that
+  version or a newer one reopens it. Build numbers are not compared, a pre-release is
+  older than its version, and an event whose release holds no version reopens the issue.
+  A renamed issue shows its new title in the list, on its page, in notifications and
+  over MCP until you reset it; search matches both the new and the computed title.
   The issue list refreshes itself every 30 seconds while its tab is visible:
   loaded rows update in place, and issues that rose to the top appear behind an
   *N new* button rather than reordering the list under the cursor. The
@@ -919,7 +922,9 @@ These tools read:
 
 Three tools write, and only over a connection with write access:
 
-- `update_issue` — resolve, reopen (`unresolved`) or ignore an issue, with the
+- `update_issue` — resolve, optionally in the version that ships the fix
+  (`resolved_in_release`, which `search_issues` and `get_issue` then show, so an assistant
+  does not take the issue again), reopen (`unresolved`) or ignore an issue, with the
   dashboard's ignore conditions (for 1 hour, 24 hours, 7 or 30 days, or until 10,
   100 or 1,000 more events or affected users), assign it to yourself (`me`), to
   a user by email, or to nobody (`none`), and rename it (an empty title returns to the

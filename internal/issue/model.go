@@ -92,8 +92,11 @@ type Issue struct {
 	CustomTitle    string
 	Level          string
 	Status         Status
-	Assignee       *Assignee
-	TimesSeen      int64
+	// ResolvedInRelease is the version a resolved issue is fixed in, or "" when
+	// none was named or the issue is open.
+	ResolvedInRelease string
+	Assignee          *Assignee
+	TimesSeen         int64
 	// UsersSeen is the distinct-identity count aggregated into issues.users_seen
 	// (see upsertUserIdentities). Past ingest.MaxUsersPerIssue it saturates into
 	// a floor rather than staying exact — new identities stop being recorded,
@@ -153,6 +156,8 @@ type Detail struct {
 type Regression struct {
 	At      time.Time
 	Release string
+	// ResolvedInRelease is the version the issue had been resolved in, or "".
+	ResolvedInRelease string
 }
 
 // UserIdentity is one distinct end-user identity attributed to an issue —

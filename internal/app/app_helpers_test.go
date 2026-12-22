@@ -325,6 +325,9 @@ func (*stubIssueService) Rename(context.Context, access.Scope, int64, string) er
 func (*stubIssueService) SetStatus(context.Context, access.Scope, int64, issue.Status) error {
 	return nil
 }
+func (*stubIssueService) ResolveIn(context.Context, access.Scope, int64, issue.ResolvedIn) error {
+	return nil
+}
 func (*stubIssueService) Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error {
 	return nil
 }

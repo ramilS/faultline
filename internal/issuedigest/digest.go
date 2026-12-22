@@ -43,11 +43,18 @@ func writeIssue(out *strings.Builder, detail issue.Detail) {
 	fmt.Fprintf(out, "# Issue %d · %s\n\n", source.ID, source.ProjectSlug)
 	fmt.Fprintf(out, "title: %s\n", clip(preferred(source.DisplayTitle, source.Title)))
 	fmt.Fprintf(out, "culprit: %s\n", clip(preferred(source.DisplayCulprit, source.Culprit)))
-	fmt.Fprintf(out, "level: %s · status: %s\n", source.Level, source.Status)
+	status := string(source.Status)
+	if source.ResolvedInRelease != "" {
+		status += " in " + source.ResolvedInRelease
+	}
+	fmt.Fprintf(out, "level: %s · status: %s\n", source.Level, status)
 	fmt.Fprintf(out, "events: %d · users: %d\n", source.TimesSeen, source.UsersSeen)
 	fmt.Fprintf(out, "first seen: %s · last seen: %s\n", stamp(source.FirstSeen), stamp(source.LastSeen))
 	if detail.Regression != nil {
 		fmt.Fprintf(out, "regressed: %s in release %s\n", stamp(detail.Regression.At), preferred(detail.Regression.Release, emptyPlaceholder))
+		if detail.Regression.ResolvedInRelease != "" {
+			fmt.Fprintf(out, "earlier fix did not hold: it was resolved in %s\n", detail.Regression.ResolvedInRelease)
+		}
 	}
 	fmt.Fprintf(out, "environments: %s\n", listOrPlaceholder(detail.Environments))
 	fmt.Fprintf(out, "releases: %s\n", listOrPlaceholder(shownReleases(detail.Releases)))

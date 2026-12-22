@@ -29,6 +29,7 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     first_seen: "2026-09-01T00:00:00Z",
     last_seen: "2026-09-09T00:00:00Z",
     ignore_until: null,
+    resolved_in_release: null,
     ...overrides
   };
 }
@@ -102,13 +103,19 @@ describe("IssueHeader", () => {
   });
 
   it("says the issue came back, and in which release", () => {
-    renderHeader(buildIssue(), null, { at: "2026-09-09T00:00:00Z", release: "shop@2.4.1" });
+    renderHeader(buildIssue(), null, { at: "2026-09-09T00:00:00Z", release: "shop@2.4.1", resolved_in_release: null });
 
     expect(screen.getByText("Regressed in shop@2.4.1")).toBeDefined();
   });
 
+  it("names the fix that did not hold", () => {
+    renderHeader(buildIssue(), null, { at: "2026-09-09T00:00:00Z", release: "shop@2.4.1", resolved_in_release: "2.4.0" });
+
+    expect(screen.getByText(/Regressed in shop@2\.4\.1 after a fix in 2\.4\.0/)).toBeDefined();
+  });
+
   it("says the issue came back even when the event named no release", () => {
-    renderHeader(buildIssue(), null, { at: "2026-09-09T00:00:00Z", release: null });
+    renderHeader(buildIssue(), null, { at: "2026-09-09T00:00:00Z", release: null, resolved_in_release: null });
 
     expect(screen.getByText("Regressed")).toBeDefined();
   });

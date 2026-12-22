@@ -126,6 +126,20 @@ func TestRenderShowsInAppFramesOfTheEvent(t *testing.T) {
 	}
 }
 
+func TestRenderNamesTheVersionOfTheFix(t *testing.T) {
+	resolved := sampleDetail()
+	resolved.Issue.Status, resolved.Issue.ResolvedInRelease = issue.StatusResolved, "0.3.3"
+	if got := Render(resolved, nil); !strings.Contains(got, "status: resolved in 0.3.3\n") {
+		t.Errorf("digest does not name the fixed version:\n%s", got)
+	}
+
+	regressed := sampleDetail()
+	regressed.Regression = &issue.Regression{At: lastSeen, Release: "0.3.4", ResolvedInRelease: "0.3.3"}
+	if got := Render(regressed, nil); !strings.Contains(got, "in release 0.3.4\nearlier fix did not hold: it was resolved in 0.3.3\n") {
+		t.Errorf("digest does not name the fix that did not hold:\n%s", got)
+	}
+}
+
 func TestRenderCutsALongReleaseList(t *testing.T) {
 	detail := sampleDetail()
 	detail.Releases = nil
