@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { ChangedStatus, IssueChange } from "../../api.ts";
 import { changeSummary, changeVia } from "./issueChanges.ts";
 
-const base = { id: 1, author: null, api_token_id: null, oauth_grant_id: null, created_at: "2026-12-30T10:00:00Z", source: "dashboard" } as const;
+const base = { id: 1, issue_id: 5, author: null, api_token_id: null, oauth_grant_id: null, created_at: "2026-12-30T10:00:00Z", source: "dashboard" } as const;
 const unresolved: ChangedStatus = { status: "unresolved", resolved_in_release: null, ignore_until: null };
 const bot = { id: 9, name: "Nightly triage", kind: "agent" } as const;
 const ann = { id: 3, name: "Ann", kind: "human" } as const;

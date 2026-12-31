@@ -56,7 +56,8 @@ into the binary; there is no separate service, queue, or worker to run.
   every merge, with the value before and after, who made it, and whether it came through
   the dashboard, MCP or a Telegram button. `GET /api/v1/issues/<id>/changes` returns the
   same, 50 changes at a time (`before` takes the answer's `next_before`), with the id of
-  the API token or the connected app behind a change over MCP. What Faultline does on its
+  the API token or the connected app behind a change over MCP. A merged issue brings its
+  history along and takes no more changes of its own. What Faultline does on its
   own, such as reopening a resolved issue, is not listed, nor are changes made before the
   upgrade.
   The issue list refreshes itself every 30 seconds while its tab is visible:
@@ -107,7 +108,7 @@ into the binary; there is no separate service, queue, or worker to run.
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user,
   and resolve, ignore, assign, rename or merge them when you give the connection
-  write access; an agent that works unattended gets a read-only account of its own; over a separate admin connection, an owner's assistant creates
+  write access; an agent that works unattended gets an account of its own, read-only by default; over a separate admin connection, an owner's assistant creates
   projects and sets up filters, scrubbing and alerts
   (see [MCP](#mcp)). A copyable prompt sets up the SDK with a coding assistant
   (see [AI assistant prompts](#ai-assistant-prompts)).
@@ -1110,8 +1111,7 @@ spans and blocks it cannot close, and say that it is data, so it cannot pass for
 Faultline's own words.
 Text planted in an event can try to steer an assistant, so give write access only
 to a client that asks before calling `update_issue` or `merge_issues`. For unattended
-use keep to reading, and give the assistant [an account of its own](#agents) instead of
-your token.
+use give the assistant [an account of its own](#agents) instead of your token.
 
 ### Agents
 
@@ -1123,17 +1123,29 @@ acts in their name. An owner creates an agent under *Users → Agents* instead:
    account together with a group of its own that grants them; change them later under
    *Groups*. An agent added to another group reads that group's projects too, and
    *Groups → Projects* names the agents of a group for that reason.
-2. *New token*: it only reads and always expires, after 90 days unless you choose
-   otherwise and after a year at most. The list marks a token that expires within 14 days.
+2. *New token*: it only reads unless you choose *Read and write*, and always expires,
+   after 90 days unless you choose otherwise and after a year at most. The list marks a
+   token that expires within 14 days.
 3. Connect the agent to `/mcp` with that token, as with a
    [personal API token](#personal-api-tokens).
 
 Over MCP an agent has only these tools: `list_projects`, `search_issues`, `get_issue`,
 `get_issue_stats`, `list_issue_events`, `get_event`, `list_issue_feedback`,
 `list_tag_values`, `list_issue_tasks`.
-It has no password, no single sign-on, no two-factor authentication and no role to
-change, and cannot be assigned an issue. `get_event` leaves out a payload larger than
-256 KB, and a token gets HTTP 429 after 120 requests in a minute.
+A token with *Read and write* access adds only `update_issue`, which changes the status,
+assignee and title of an issue. An agent never merges issues or creates tracker tasks:
+Faultline could not take that back. It has no password, no single sign-on, no two-factor
+authentication and no role to change. People can assign it an issue of a project it reads;
+the list of assignees marks it *Agent*. `get_event` leaves out the payload
+and the stack trace of an event larger than 256 KB, and a token gets HTTP 429 after 120 requests in a minute.
+
+Give write access only to an agent whose job needs it: text planted in an event can make
+the model resolve or hide an issue it should not. An agent may make 30 changes at once and
+then one every 2 minutes; past that `update_issue` changes nothing and says when to try
+again. Status, assignee and title count separately. A restart of the server starts the
+count anew, and several Faultline instances each keep their own. Each change is in the issue's
+*History* with the mark *Agent* and the values before and after: to undo one, set the
+earlier value again from the issue's page. If an agent goes wrong, revoke its token first.
 
 *Disable* revokes every token of the agent for good: enabled again, it needs a new one.
 Creating, disabling and enabling an agent, and issuing and revoking its tokens, each write
@@ -1146,9 +1158,10 @@ only as a pull request that a person reviews. Events and feedback can hold names
 e-mail addresses, which the agent passes to its model provider: check your
 [data scrubbing](#data-scrubbing) rules first.
 
-To go back to a version without agents, run `faultline migrate down` with the current
-image before you start the older one, which would take agents for members. It deletes the
-agents and their tokens.
+An older version would take agents for members who may merge issues and create tasks. To go
+back to one without agents, first run `faultline migrate down` with the current image, one
+migration at a time, until `faultline migrate version` prints `62 clean`. This deletes the
+agents, their tokens and the history of issues.
 
 ### Skill for admin connections
 

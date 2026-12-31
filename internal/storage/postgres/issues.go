@@ -471,11 +471,8 @@ func (repository *issueRepository) Rename(ctx context.Context, scope access.Scop
 		return translateIssueError("rename issue", err)
 	}
 	err = recordIssueChange(ctx, tx, actor, id, issue.ChangeOfTitle, func() error {
-		var updated int64
-		return tx.QueryRow(ctx, `
-			UPDATE issues SET custom_title = $2
-			WHERE id = $1 AND merged_into_id IS NULL RETURNING id
-		`, id, title).Scan(&updated)
+		_, err := tx.Exec(ctx, `UPDATE issues SET custom_title = $2 WHERE id = $1`, id, title)
+		return err
 	})
 	if err != nil {
 		return translateIssueError("rename issue", err)
@@ -495,7 +492,7 @@ type lockedIssueStatus struct {
 func lockIssueStatus(ctx context.Context, tx pgx.Tx, scope access.Scope, id int64) (lockedIssueStatus, error) {
 	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
 	var locked lockedIssueStatus
-	err := tx.QueryRow(ctx, `SELECT project_id, status::text, level FROM issues WHERE id = $1`+predicate+` FOR NO KEY UPDATE`,
+	err := tx.QueryRow(ctx, `SELECT project_id, status::text, level FROM issues WHERE id = $1 AND merged_into_id IS NULL`+predicate+` FOR NO KEY UPDATE`,
 		append([]any{id}, scopeArgs...)...).Scan(&locked.projectID, &locked.status, &locked.level)
 	return locked, err
 }
@@ -568,7 +565,7 @@ func (repository *issueRepository) Assign(ctx context.Context, scope access.Scop
 
 	predicate, scopeArgs := scopePredicate(scope, "project_id", 2)
 	var previous *int64
-	err = tx.QueryRow(ctx, `SELECT assignee_id FROM issues WHERE id = $1`+predicate+` FOR NO KEY UPDATE`, append([]any{id}, scopeArgs...)...).Scan(&previous)
+	err = tx.QueryRow(ctx, `SELECT assignee_id FROM issues WHERE id = $1 AND merged_into_id IS NULL`+predicate+` FOR NO KEY UPDATE`, append([]any{id}, scopeArgs...)...).Scan(&previous)
 	if err != nil {
 		return translateIssueError("assign issue", err)
 	}
@@ -613,7 +610,6 @@ func (repository *issueRepository) CanBeAssigned(ctx context.Context, issueID, u
 			JOIN users u ON u.id = $2
 			WHERE i.id = $1
 			  AND u.deactivated_at IS NULL
-			  AND u.kind = 'human'
 			  AND (u.role = 'owner' OR EXISTS (
 			      SELECT 1
 			      FROM group_members gm

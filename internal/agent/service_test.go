@@ -98,7 +98,7 @@ func TestIssueToken(t *testing.T) {
 	}{
 		"expiring read token": {7, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeRead}, nil},
 		"no expiry":           {7, apitoken.NewToken{Name: "ci", Scope: apitoken.ScopeRead}, apitoken.ErrInvalidLifetime},
-		"write access":        {7, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeReadWrite}, apitoken.ErrInvalidScope},
+		"write access":        {7, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeReadWrite}, nil},
 		"admin access":        {7, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeAdmin}, apitoken.ErrInvalidScope},
 		"disabled agent":      {8, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeRead}, agent.ErrDisabled},
 		"a person":            {1, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeRead}, agent.ErrNotFound},
@@ -117,7 +117,7 @@ func TestIssueToken(t *testing.T) {
 				}
 				return
 			}
-			if want := []string{"api token 41 (read) issued for agent 7 by user 1"}; raw != "fl_pat_secret" || !slices.Equal(world.audit, want) {
+			if want := []string{"api token 41 (" + string(tc.input.Scope) + ") issued for agent 7 by user 1"}; raw != "fl_pat_secret" || !slices.Equal(world.audit, want) {
 				t.Fatalf("raw = %q, audit = %q, want %q", raw, world.audit, want)
 			}
 		})

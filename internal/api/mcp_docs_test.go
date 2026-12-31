@@ -60,6 +60,9 @@ func TestReadmeListsExactlyTheToolsOfAnAgent(t *testing.T) {
 	if !slices.Equal(documented, agentReadTools) {
 		t.Errorf("README gives an agent %q, want %q", documented, agentReadTools)
 	}
+	if !strings.Contains(section, "A token with *Read and write* access adds only `update_issue`") {
+		t.Error("README does not say what write access adds to an agent")
+	}
 }
 
 func TestAdminSkillNamesOnlyWhatTheAdminConnectionHas(t *testing.T) {

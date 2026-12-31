@@ -120,8 +120,23 @@ func TestEveryChangeOfAnIssueIsRecordedOnce(t *testing.T) {
 			t.Errorf("%s: %+v → %+v, want %+v → %+v", step.name, got.Before, got.After, step.before, step.after)
 		}
 	}
-	if left := world.changes(t, source); len(left) != 0 {
-		t.Errorf("the merged issue has %d changes of its own", len(left))
+}
+
+func TestAMergedIssueBringsItsHistoryAlong(t *testing.T) {
+	world := newChangesWorld(t)
+	actor := issue.Actor{UserID: world.person, Source: issue.SourceDashboard}
+	source := seedBareIssue(t, world.pool, world.web, strings.Repeat("d", 64), "Checkout again")
+	if err := world.repository.Rename(world.ctx, access.Unrestricted(), actor, source, "Before the merge"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := world.repository.MergeIssue(world.ctx, access.Unrestricted(), actor, source, world.issueID); err != nil {
+		t.Fatal(err)
+	}
+
+	changes := world.changes(t, world.issueID)
+	if len(changes) != 2 || changes[0].IssueID != world.issueID || changes[1].IssueID != source || changes[1].After.Title != "Before the merge" {
+		t.Errorf("changes = %+v, want the merge, then the rename of issue %d", changes, source)
 	}
 }
 
@@ -198,5 +213,36 @@ func TestChangesArePagedAndStayInsideTheScope(t *testing.T) {
 	}
 	if _, err := world.repository.Changes(world.ctx, access.Limited([]int64{world.web + 1000}), world.issueID, 0, 2); !errors.Is(err, issue.ErrNotFound) {
 		t.Errorf("an issue out of scope answered %v, want not found", err)
+	}
+}
+
+func TestAMergedIssueCannotBeChanged(t *testing.T) {
+	world := newChangesWorld(t)
+	ctx, scope := world.ctx, access.Unrestricted()
+	actor := issue.Actor{UserID: world.person, Source: issue.SourceDashboard}
+	merged := seedBareIssue(t, world.pool, world.web, strings.Repeat("d", 64), "Checkout again")
+	if _, err := world.repository.MergeIssue(ctx, scope, actor, merged, world.issueID); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, change := range map[string]func() error{
+		"status": func() error {
+			return world.repository.UpdateStatus(ctx, scope, actor, merged, issue.StatusResolved)
+		},
+		"release": func() error {
+			return world.repository.ResolveIn(ctx, scope, actor, merged, issue.ResolvedIn{Release: "0.5.2"})
+		},
+		"ignore": func() error {
+			return world.repository.Ignore(ctx, scope, actor, merged, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10})
+		},
+		"assignee": func() error { return world.repository.Assign(ctx, scope, actor, merged, &world.person) },
+		"title":    func() error { return world.repository.Rename(ctx, scope, actor, merged, "Renamed") },
+	} {
+		if err := change(); !errors.Is(err, issue.ErrNotFound) {
+			t.Errorf("changing the %s of a merged issue = %v, want not found", name, err)
+		}
+	}
+	if changes := world.changes(t, world.issueID); len(changes) != 1 {
+		t.Errorf("history = %+v, want only the merge", changes)
 	}
 }

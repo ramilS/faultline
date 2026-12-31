@@ -15,15 +15,16 @@ import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { CreateAgentDialog } from "./CreateAgentDialog";
 import { DisableAgentDialog } from "./DisableAgentDialog";
 
-const LEVELS: readonly AccessLevel[] = ["read"];
+const LEVELS: readonly AccessLevel[] = ["read", "read_write"];
 const HINTS: Record<AccessLevel, string> = {
   read: "The agent can search and read issues and events, and change nothing.",
-  read_write: "",
+  read_write:
+    "The agent can also change the status, assignee and title of issues without asking anyone. Text planted in an event can steer it, so give this only to an agent whose job needs it.",
   admin: ""
 };
 const WARNINGS: Record<AccessLevel, string> = {
   read: "Anyone holding it can read every project of this agent",
-  read_write: "",
+  read_write: "Anyone holding it can read every project of this agent and change the status, assignee and title of their issues",
   admin: ""
 };
 
@@ -67,7 +68,7 @@ export function AgentsSection() {
             Agents
           </h2>
           <p className="text-muted-foreground text-sm">
-            AI agents that read issues over MCP without a person at hand. They cannot sign in.
+            AI agents that work with issues over MCP without a person at hand. They cannot sign in.
           </p>
         </div>
         <CreateAgentDialog onCreated={refresh} />
@@ -97,7 +98,7 @@ export function AgentsSection() {
       {tokenOwner !== null && (
         <NewTokenDialog
           open
-          description={`Name it for where the agent runs. It reads the projects of ${tokenOwner.name} over MCP.`}
+          description={`Name it for where the agent runs. It reaches the projects of ${tokenOwner.name} over MCP.`}
           placeholder="Nightly triage"
           levels={LEVELS}
           hints={HINTS}

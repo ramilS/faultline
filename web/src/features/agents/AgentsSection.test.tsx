@@ -89,13 +89,14 @@ describe("AgentsSection", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Bot");
   });
 
-  it("issues an expiring read token without offering anything else", async () => {
+  it("issues an expiring token that only reads unless told otherwise", async () => {
     mocked.listAgents.mockResolvedValue([bot]);
     mocked.createAgentToken.mockResolvedValue({ token, raw_token: "fl_pat_secret" });
     render(<AgentsSection />);
 
     fireEvent.click(await screen.findByRole("button", { name: "New token for Triage bot" }));
-    expect(screen.queryByLabelText("Access")).toBeNull();
+    expect(screen.getByLabelText("Access").textContent).toBe("Read only");
+    expect(screen.queryByText(/can steer it/)).toBeNull();
     fireEvent.pointerDown(screen.getByLabelText("Expires after"), { button: 0, ctrlKey: false, pointerType: "mouse" });
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["30 days", "90 days", "1 year"]);
     fireEvent.click(screen.getByRole("option", { name: "30 days" }));
@@ -104,6 +105,23 @@ describe("AgentsSection", () => {
 
     expect((await screen.findByLabelText("API token")).textContent).toBe("fl_pat_secret");
     expect(mocked.createAgentToken).toHaveBeenCalledWith(7, "nightly", 30, "read");
+  });
+
+  it("warns before it issues a token that writes, and never offers admin access", async () => {
+    mocked.listAgents.mockResolvedValue([bot]);
+    mocked.createAgentToken.mockResolvedValue({ token: { ...token, scope: "read_write" }, raw_token: "fl_pat_secret" });
+    render(<AgentsSection />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "New token for Triage bot" }));
+    fireEvent.pointerDown(screen.getByLabelText("Access"), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Read only", "Read and write"]);
+    fireEvent.click(screen.getByRole("option", { name: "Read and write" }));
+    expect(screen.getByText(/Text planted in an event can steer it/)).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "nightly" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+
+    await screen.findByText(/change the status, assignee and title of their issues until it is revoked/);
+    expect(mocked.createAgentToken).toHaveBeenCalledWith(7, "nightly", 90, "read_write");
   });
 
   it("disables an agent only after confirmation, and offers to enable it afterwards", async () => {

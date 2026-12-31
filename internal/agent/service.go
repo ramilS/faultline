@@ -64,8 +64,8 @@ func (s *Service) IssueToken(ctx context.Context, actorID, agentID int64, input 
 	if input.Lifetime == nil {
 		return apitoken.Token{}, "", fmt.Errorf("%w: an agent's token must expire", apitoken.ErrInvalidLifetime)
 	}
-	if input.Scope != apitoken.ScopeRead {
-		return apitoken.Token{}, "", fmt.Errorf("%w: an agent's token only reads", apitoken.ErrInvalidScope)
+	if input.Scope == apitoken.ScopeAdmin {
+		return apitoken.Token{}, "", fmt.Errorf("%w: an agent is never an admin", apitoken.ErrInvalidScope)
 	}
 	token, raw, err := s.tokens.Create(ctx, agentID, input)
 	if err != nil {

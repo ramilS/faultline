@@ -279,6 +279,8 @@ export interface ChangedStatus {
 
 interface IssueChangeOf<Kind extends string, Before, After = Before> {
   id: number;
+  /** The issue itself, or one that was merged into it. */
+  issue_id: number;
   kind: Kind;
   /** Null once the account is gone. */
   author: ChangePerson | null;
@@ -983,6 +985,7 @@ export interface AssignableUser {
   id: number;
   name: string;
   email: string;
+  kind: "human" | "agent";
 }
 
 export interface CreateUserInput {

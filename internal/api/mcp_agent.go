@@ -1,8 +1,13 @@
 package api
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,11 +17,15 @@ import (
 
 const (
 	agentRequestsPerMinute = 120
-	agentPayloadLimit      = 256 << 10
-	agentPayloadNotice     = "The payload is left out because it is larger than 256 KB. get_issue with this event_id has its stack trace, tags, contexts and breadcrumbs."
+	agentChangesPerHour    = 30
+	agentEventLimit        = 256 << 10
+	agentEventNotice       = "The payload and the stack trace are left out because the event is larger than 256 KB. get_issue with this event_id has its stack trace, tags, contexts and breadcrumbs."
 
-	mcpAgentInstructions = "Faultline groups error events reported by Sentry SDKs into issues. You are connected as an autonomous agent and can only read. " +
-		"Find issues with search_issues, then read one with get_issue, a compact digest with its trend and latest stack trace. " +
+	mcpAgentIntroduction = "Faultline groups error events reported by Sentry SDKs into issues. You are connected as an autonomous agent"
+	mcpAgentOnlyReads    = " and can only read. "
+	mcpAgentWriting      = " that can read issues and change their status, assignee and title with update_issue. " +
+		"Change only what your task names; people see every change in the issue's history and can undo it. "
+	mcpAgentReading = "Find issues with search_issues, then read one with get_issue, a compact digest with its trend and latest stack trace. " +
 		"Use get_issue_stats for when it started and list_issue_events to compare occurrences. " +
 		"get_event returns one event in full, and list_issue_feedback what users wrote about the issue. " +
 		"list_tag_values names the tags and context fields a project sends, such as app.version or device.family, for the tag filter of search_issues. " +
@@ -40,7 +49,7 @@ func newLimiterSet(count int, period time.Duration) *limiterSet {
 	return &limiterSet{limit: rate.Limit(float64(count) / period.Seconds()), burst: count, limiters: make(map[int64]*rate.Limiter)}
 }
 
-func (l *limiterSet) allow(id int64) (time.Duration, bool) {
+func (l *limiterSet) allow(id int64, count int) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	limiter, ok := l.limiters[id]
@@ -48,12 +57,46 @@ func (l *limiterSet) allow(id int64) (time.Duration, bool) {
 		limiter = rate.NewLimiter(l.limit, l.burst)
 		l.limiters[id] = limiter
 	}
-	reservation := limiter.Reserve()
+	reservation := limiter.ReserveN(time.Now(), count)
 	if delay := reservation.Delay(); delay > 0 {
 		reservation.Cancel()
 		return delay, false
 	}
 	return 0, true
+}
+
+func (t mcpTools) allowAgentChanges(count int) error {
+	if !t.caller.user.IsAgent() {
+		return nil
+	}
+	if retry, ok := t.handler.agentChanges.allow(t.caller.user.ID, count); !ok {
+		return fmt.Errorf("nothing was changed: an agent may make %d changes at once and then one every %d minutes; try again in %d seconds",
+			agentChangesPerHour, 60/agentChangesPerHour, int(math.Ceil(retry.Seconds())))
+	}
+	return nil
+}
+
+// isJSONArray reports whether the body is a JSON-RPC batch, which would carry
+// many calls past a limit that counts requests.
+func isJSONArray(r *http.Request) bool {
+	if r.Body == nil {
+		return false
+	}
+	body := bufio.NewReader(r.Body)
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{body, r.Body}
+	for {
+		next, err := body.ReadByte()
+		if err != nil {
+			return false
+		}
+		if !strings.ContainsRune(" \t\r\n", rune(next)) {
+			_ = body.UnreadByte()
+			return next == '['
+		}
+	}
 }
 
 func addAgentTaskTool(server *mcp.Server, tools mcpTools) {

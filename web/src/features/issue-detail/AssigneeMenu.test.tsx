@@ -12,8 +12,8 @@ import { AssigneeMenu } from "./AssigneeMenu";
 
 const listAssignableUsers = vi.mocked(api.listAssignableUsers);
 
-const ADA: AssignableUser = { id: 1, name: "Ada", email: "ada@example.com" };
-const GRACE: AssignableUser = { id: 2, name: "Grace", email: "grace@example.com" };
+const ADA: AssignableUser = { id: 1, name: "Ada", email: "ada@example.com", kind: "human" };
+const GRACE: AssignableUser = { id: 2, name: "Grace", email: "grace@example.com", kind: "human" };
 
 function renderMenu(overrides: Partial<Parameters<typeof AssigneeMenu>[0]> = {}) {
   const onAssign = vi.fn();
@@ -63,6 +63,17 @@ describe("AssigneeMenu", () => {
     expect(await screen.findByRole("menuitemradio", { name: "Ada (you)" })).toBeDefined();
     expect(screen.getByRole("menuitemradio", { name: "Grace" })).toBeDefined();
     expect(listAssignableUsers).toHaveBeenCalledWith("acme");
+  });
+
+  it("marks an agent among the teammates", async () => {
+    listAssignableUsers.mockResolvedValue([ADA, { id: 9, name: "Triage bot", email: "agent-1@agents.invalid", kind: "agent" }]);
+    const { onAssign } = renderMenu();
+
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Triage bot Agent" }));
+
+    expect(onAssign).toHaveBeenCalledWith(9);
+    expect(screen.queryByRole("menuitemradio", { name: /Ada.*Agent/ })).toBeNull();
   });
 
   it("assigns the issue to the teammate that is picked", async () => {

@@ -19,6 +19,7 @@ type changePersonResponse struct {
 
 type changeResponse struct {
 	ID           int64                 `json:"id"`
+	IssueID      int64                 `json:"issue_id"`
 	Kind         issue.ChangeKind      `json:"kind"`
 	Author       *changePersonResponse `json:"author"`
 	Source       issue.ChangeSource    `json:"source"`
@@ -98,7 +99,7 @@ func (h *IssueHandler) IssueChanges(w http.ResponseWriter, r *http.Request) {
 
 func toChangeResponse(change issue.Change) changeResponse {
 	response := changeResponse{
-		ID: change.ID, Kind: change.Kind, Author: toChangePerson(change.Author), Source: change.Source,
+		ID: change.ID, IssueID: change.IssueID, Kind: change.Kind, Author: toChangePerson(change.Author), Source: change.Source,
 		APITokenID: change.APITokenID, OAuthGrantID: change.OAuthGrantID, CreatedAt: change.At.Format(time.RFC3339),
 	}
 	switch change.Kind {
