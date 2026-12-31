@@ -95,8 +95,9 @@ func TestGetProjectSettingsLeadsWithWhatNeedsAttention(t *testing.T) {
 
 	attention, rest, _ := strings.Cut(answer.text, "## General")
 	assertContains(t, attention, "No active DSN key", "77 dropped", "Data scrubbing is off", "Channel `Alerts` (id 11) is failing, last on 2 Dec 2026: HTTP 400, given up")
-	assertContains(t, rest, filterRuleID, "dropped 42", "message:a* => a (id 31)", slackMasked, "instance channel `Ops`", "-100200300",
+	assertContains(t, rest, filterRuleID, "dropped 42", "message:a* => a (id 31)", slackMasked, "channel for all projects `Ops`", "-100200300",
 		dashboardURL+"/web/settings/filters", dashboardURL+"/web/settings/notifications", dashboardURL+"/web/settings/keys")
+	assertContains(t, rest, "## Limits\n- allowed domains: `a.example`\n- event rate limit per minute: no limit\n"+dashboardURL+"/web/settings/filters\n")
 	assertHides(t, answer.everything(), "secret customer", "slacksecret", storedBotKey)
 	var settings struct {
 		NeedsAttention []string `json:"needs_attention"`
@@ -355,8 +356,8 @@ func TestSetInboundFilters(t *testing.T) {
 func TestSetSpikeProtection(t *testing.T) {
 	session := newAdminWorld().connect(t)
 
-	assertContains(t, callAdmin(t, session, "set_spike_protection", `{"project":"web","multiplier":20}`).text, "multiplier: `10 (instance default)` → `20`")
-	assertContains(t, callAdmin(t, session, "set_spike_protection", `{"project":"web","reset":true}`).text, "multiplier: `20` → `10 (instance default)`")
+	assertContains(t, callAdmin(t, session, "set_spike_protection", `{"project":"web","multiplier":20}`).text, "multiplier: `10 (default for all projects)` → `20`")
+	assertContains(t, callAdmin(t, session, "set_spike_protection", `{"project":"web","reset":true}`).text, "multiplier: `20` → `10 (default for all projects)`")
 	assertContains(t, callAdmin(t, session, "set_spike_protection", `{"project":"web","reset":true}`).text, "Nothing changed")
 
 	for arguments, want := range map[string]string{
@@ -376,7 +377,7 @@ func TestSetSpikeProtectionReportsWhatItStoredWithoutReadingItBack(t *testing.T)
 
 	answer := callAdmin(t, world.connect(t), "set_spike_protection", `{"project":"web","multiplier":20}`)
 
-	assertContains(t, answer.text, "multiplier: `10 (instance default)` → `20`")
+	assertContains(t, answer.text, "multiplier: `10 (default for all projects)` → `20`")
 	if answer.isError || len(world.reported) != 0 {
 		t.Fatalf("answer = %+v, reported = %v", answer, world.reported)
 	}
@@ -423,7 +424,7 @@ func TestSetDataScrubbingOnlyAdds(t *testing.T) {
 		t.Fatalf("stored = %+v", world.scrubbing)
 	}
 	instance := callAdmin(t, session, "set_data_scrubbing", `{"add_rules":[{"name":"Card","pattern":"card-\\d+"}]}`)
-	assertContains(t, instance.text, "every project", dashboardURL+"/settings/data-scrubbing")
+	assertContains(t, instance.text, "all projects", dashboardURL+"/settings/data-scrubbing")
 
 	for arguments, want := range map[string]string{
 		`{"project":"web"}`:             "nothing to add",

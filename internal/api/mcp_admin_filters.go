@@ -26,7 +26,7 @@ func addSpikeProtectionTool(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "set_spike_protection",
 		Description: "Change a project's spike protection, which drops error events above a limit derived from its usual hourly rate. " +
-			"A field you omit stays as it is; reset returns all of them to the instance defaults.",
+			"A field you omit stays as it is; reset returns all of them to the defaults for all projects.",
 		Annotations: additiveTool(),
 	}, tools.setSpikeProtection)
 }
@@ -121,7 +121,7 @@ type setSpikeProtectionInput struct {
 	Enabled      *bool  `json:"enabled,omitempty"`
 	Multiplier   *int   `json:"multiplier,omitempty" jsonschema:"how many times the usual hourly rate is accepted, 2-1000"`
 	FloorPerHour *int   `json:"floor_per_hour,omitempty" jsonschema:"events per hour always accepted, however low the usual rate is"`
-	Reset        bool   `json:"reset,omitempty" jsonschema:"return every setting to the instance default; send it alone"`
+	Reset        bool   `json:"reset,omitempty" jsonschema:"return every setting to the default for all projects; send it alone"`
 }
 
 func (t mcpTools) setSpikeProtection(ctx context.Context, _ *mcp.CallToolRequest, input setSpikeProtectionInput) (*mcp.CallToolResult, mcpProjectChangeOutput, error) {
@@ -147,7 +147,7 @@ func (t mcpTools) setSpikeProtection(ctx context.Context, _ *mcp.CallToolRequest
 
 func overrideText[T any](override *T, instanceDefault T, format func(T) string) string {
 	if override == nil {
-		return format(instanceDefault) + " (instance default)"
+		return format(instanceDefault) + " (default for all projects)"
 	}
 	return format(*override)
 }

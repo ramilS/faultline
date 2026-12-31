@@ -48,7 +48,7 @@ func toScrubRules(rules []mcpScrubRule) []scrub.Rule {
 }
 
 type previewDataScrubbingInput struct {
-	Project string         `json:"project,omitempty" jsonschema:"project slug; omit to try the instance-wide rules"`
+	Project string         `json:"project,omitempty" jsonschema:"project slug; omit to try the rules for all projects"`
 	Sample  string         `json:"sample" jsonschema:"text or JSON to scrub"`
 	Rules   []mcpScrubRule `json:"rules,omitempty" jsonschema:"draft rules to try on top of the saved ones"`
 }
@@ -121,7 +121,7 @@ func (t mcpTools) scrubSample(ctx context.Context, input previewDataScrubbingInp
 	return preview, note, nil
 }
 
-const scrubbingOffNote = "Data scrubbing is off for this project, so only the instance-wide rules apply; an owner turns it on in the dashboard."
+const scrubbingOffNote = "Data scrubbing is off for this project, so only the rules for all projects apply; an owner turns it on in the dashboard."
 
 type setDataScrubbingInput struct {
 	Project        string         `json:"project,omitempty" jsonschema:"project slug; omit to add rules for every project"`
@@ -144,14 +144,14 @@ func (t mcpTools) setDataScrubbing(ctx context.Context, _ *mcp.CallToolRequest, 
 	var changes changeLog
 	if input.Project == "" {
 		if len(input.AddExtraFields) > 0 {
-			return mcpRefusal[setDataScrubbingOutput](errors.New("add_extra_fields needs a project: instance-wide scrubbing has only rules"))
+			return mcpRefusal[setDataScrubbingOutput](errors.New("add_extra_fields needs a project: scrubbing for all projects has only rules"))
 		}
 		before, after, err := t.handler.dependencies.GlobalDataScrubbing.AddGlobal(ctx, toScrubRules(input.AddRules))
 		if err != nil {
 			return mcpRefusal[setDataScrubbingOutput](t.settingsError(operation, err))
 		}
 		changes.list("rules", scrubRuleNames(before), scrubRuleNames(after))
-		return mcpText(changes.report("instance-wide data scrubbing, which applies to every project", link)), setDataScrubbingOutput{Changes: changes.orEmpty(), URL: link}, nil
+		return mcpText(changes.report("data scrubbing for all projects", link)), setDataScrubbingOutput{Changes: changes.orEmpty(), URL: link}, nil
 	}
 	current, err := t.findProject(ctx, input.Project)
 	if err != nil {

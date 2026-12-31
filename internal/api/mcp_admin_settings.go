@@ -30,7 +30,7 @@ func addProjectSettingsTool(server *mcp.Server, tools mcpTools) {
 func addInstanceSettingsTool(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_instance_settings",
-		Description: "Read the instance-wide settings: notification channels and issue tracker integrations that serve several projects, and the data scrubbing rules that apply to every project.",
+		Description: "Read the settings for all projects: notification channels and issue tracker integrations that serve several projects, and the data scrubbing rules that apply to every project.",
 		Annotations: readOnlyTool(),
 	}, tools.getInstanceSettings)
 }
@@ -111,6 +111,7 @@ type projectSettingsOutput struct {
 	Trackers                *mcpTrackers       `json:"trackers,omitempty"`
 	URL                     string             `json:"url,omitempty"`
 	KeysURL                 string             `json:"keys_url,omitempty"`
+	LimitsURL               string             `json:"limits_url,omitempty"`
 }
 
 func (t mcpTools) getProjectSettings(ctx context.Context, _ *mcp.CallToolRequest, input projectSettingsInput) (*mcp.CallToolResult, projectSettingsOutput, error) {
@@ -149,6 +150,7 @@ func (t mcpTools) projectSettings(ctx context.Context, current project.Project) 
 		return projectSettingsOutput{}, err
 	}
 	filtersURL := links.settings(current.Slug, pageFilters)
+	output.LimitsURL = filtersURL
 	output.InboundFilters = toMCPInboundFilters(filters, filtersURL)
 
 	status, err := dependencies.SpikeProtection.Get(ctx, current.ID)
@@ -319,11 +321,7 @@ func (o projectSettingsOutput) text() string {
 		}
 		return fmt.Sprintf("key %d: %s, %d requests per second, burst %d", key.ID, markdown.Inline(address), key.RateLimitRPS, key.RateLimitBurst)
 	})
-	keys = append(keys,
-		fmt.Sprintf("revoked keys: %d", o.RevokedKeys),
-		"allowed domains: "+inlineList(o.AllowedDomains, "every origin"),
-		"event rate limit per minute: "+rateLimitText(o.EventRateLimitPerMinute),
-	)
+	keys = append(keys, fmt.Sprintf("revoked keys: %d", o.RevokedKeys))
 	sourceLinks := "source links: off"
 	if o.SourceLinks.Template != "" {
 		sourceLinks = "source links: " + markdown.Inline(o.SourceLinks.Template)
@@ -331,7 +329,7 @@ func (o projectSettingsOutput) text() string {
 	notifications := itemLines(o.Notifications.Channels, "no channel of its own", mcpChannel.text)
 	if o.Notifications.InstanceChannels.Total > 0 {
 		notifications = append(notifications, itemLines(o.Notifications.InstanceChannels, "", func(channel mcpChannel) string {
-			return "instance channel " + channel.text()
+			return "channel for all projects " + channel.text()
 		})...)
 	}
 	notifications = append(notifications, itemLines(o.Notifications.MuteRules, "no mute rules", func(rule notificationMuteRule) string {
@@ -341,7 +339,10 @@ func (o projectSettingsOutput) text() string {
 		"# " + o.Project.Name + "\n",
 		attentionText(o.NeedsAttention) + "\n",
 		settingsSection("General", o.URL, "slug: "+markdown.Inline(o.Project.Slug), "platform: "+o.Project.Platform, sourceLinks),
-		settingsSection("DSN keys and limits", o.KeysURL, keys...),
+		settingsSection("DSN keys", o.KeysURL, keys...),
+		settingsSection("Limits", o.LimitsURL,
+			"allowed domains: "+inlineList(o.AllowedDomains, "every origin"),
+			"event rate limit per minute: "+rateLimitText(o.EventRateLimitPerMinute)),
 		settingsSection("Spike protection", o.SpikeProtection.URL, o.SpikeProtection.lines()...),
 		settingsSection("Inbound filters", o.InboundFilters.URL, o.InboundFilters.lines()...),
 		settingsSection("Grouping rules", o.Grouping.URL, itemLines(o.Grouping.Rules, "none", func(rule groupingRuleResponse) string {

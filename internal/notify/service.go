@@ -361,7 +361,7 @@ func validateChatWebhook(input ChannelInput, network netguard.Policy) error {
 func normalizeScope(projectID int64, input ChannelInput) (ChannelInput, error) {
 	if projectID != InstanceScope {
 		if input.AllProjects || len(input.Projects) > 0 {
-			return ChannelInput{}, invalid("only an instance channel can serve other projects")
+			return ChannelInput{}, invalid("only a channel for all projects can serve other projects")
 		}
 		return input, nil
 	}

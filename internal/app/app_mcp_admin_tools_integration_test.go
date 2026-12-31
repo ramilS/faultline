@@ -83,7 +83,7 @@ func TestMCPAdminConnectsAServiceEndToEnd(t *testing.T) {
 	changeSettings(t, session, "set_spike_protection", with(map[string]any{"multiplier": 20}), "→ `20`")
 	changeSettings(t, session, "manage_grouping_rule", with(map[string]any{"action": "create", "matcher": "logger:db", "template": "db"}), "logger:db => db")
 	changeSettings(t, session, "set_data_scrubbing", with(map[string]any{"add_extra_fields": []string{"iban"}}), "added `iban`")
-	changeSettings(t, session, "set_data_scrubbing", map[string]any{"add_rules": []map[string]any{{"name": "Order", "pattern": `ord-\d+`}}}, "every project")
+	changeSettings(t, session, "set_data_scrubbing", map[string]any{"add_rules": []map[string]any{{"name": "Order", "pattern": `ord-\d+`}}}, "data scrubbing for all projects")
 	changeSettings(t, session, "preview_data_scrubbing", with(map[string]any{"sample": "iban ord-12"}), "iban [Filtered]")
 	changeSettings(t, session, "manage_notification_channel", with(map[string]any{"action": "create", "name": "Alerts", "kind": "slack", "target": channelURL}), maskedChannel)
 	changeSettings(t, session, "manage_notification_channel", map[string]any{
@@ -116,7 +116,7 @@ func TestMCPAdminConnectsAServiceEndToEnd(t *testing.T) {
 	if link := fmt.Sprintf("%s/web/issues/%d", settingsPublicURL, fixture.localIssue); err != nil || !strings.Contains(string(structured), link) {
 		t.Fatalf("instance deliveries = %s, %v; want the link %s", structured, err, link)
 	}
-	changeSettings(t, session, "get_project_settings", project, "Channel `Alerts`", "is failing", "shop.example", "preset crawlers: on", "logger:db => db", "`iban`", maskedChannel, "instance channel `Hook`", "noise", settingsPublicURL+"/billing/settings/notifications")
+	changeSettings(t, session, "get_project_settings", project, "Channel `Alerts`", "is failing", "shop.example", "preset crawlers: on", "logger:db => db", "`iban`", maskedChannel, "channel for all projects `Hook`", "noise", settingsPublicURL+"/billing/settings/notifications")
 	changeSettings(t, session, "get_instance_settings", nil, "`Hook`", "Order", settingsPublicURL+"/settings/data-scrubbing")
 
 	changeSettings(t, session, "manage_notification_channel", with(map[string]any{"action": "update", "channel_id": channelID, "min_level": "fatal"}), "`error` → `fatal`")

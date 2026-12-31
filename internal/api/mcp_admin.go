@@ -125,7 +125,7 @@ func (t mcpTools) findProject(ctx context.Context, slug string) (project.Project
 // notify.InstanceScope and tracker.InstanceScope.
 func (t mcpTools) settingsOwner(ctx context.Context, slug string) (project.Project, string, error) {
 	if slug == "" {
-		return project.Project{}, "the instance", nil
+		return project.Project{}, "all projects", nil
 	}
 	current, err := t.findProject(ctx, slug)
 	if err != nil {

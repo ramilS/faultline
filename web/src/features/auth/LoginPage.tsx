@@ -223,8 +223,8 @@ export function LoginPage() {
 
         <p className="text-muted-foreground mt-6 text-xs">
           {ssoFirst
-            ? `Members sign in with ${ssoProvidersLabel(ssoEntries)}. Password sign-in is for the owner of this instance.`
-            : "Faultline has no public registration. Ask an owner of this instance to create your account."}
+            ? `Members sign in with ${ssoProvidersLabel(ssoEntries)}. Password sign-in is for the owner.`
+            : "Faultline has no public registration. Ask the owner to create your account."}
         </p>
       </div>
       <div className="absolute top-4 right-4">

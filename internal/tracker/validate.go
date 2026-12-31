@@ -287,7 +287,7 @@ func normalizeHTTP(input IntegrationInput, stored *Destination) (IntegrationInpu
 func normalizeScope(projectID int64, input IntegrationInput) (IntegrationInput, error) {
 	if projectID != InstanceScope {
 		if input.AllProjects || len(input.Projects) > 0 {
-			return IntegrationInput{}, invalid("only an instance integration can serve other projects")
+			return IntegrationInput{}, invalid("only an integration for all projects can serve other projects")
 		}
 		return input, nil
 	}

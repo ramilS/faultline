@@ -512,8 +512,8 @@ func TestChannelScope(t *testing.T) {
 		wantProjects []string
 	}{
 		"a project channel serves only its project":            {1, false, nil, "", nil},
-		"a project channel cannot serve all projects":          {1, true, nil, "only an instance channel can serve other projects", nil},
-		"a project channel cannot list projects":               {1, false, []string{"shop"}, "only an instance channel can serve other projects", nil},
+		"a project channel cannot serve all projects":          {1, true, nil, "only a channel for all projects can serve other projects", nil},
+		"a project channel cannot list projects":               {1, false, []string{"shop"}, "only a channel for all projects can serve other projects", nil},
 		"an instance channel can serve all projects":           {InstanceScope, true, nil, "", nil},
 		"an instance channel lists trimmed, distinct projects": {InstanceScope, false, []string{" shop", "billing", "shop "}, "", []string{"shop", "billing"}},
 		"an instance channel must serve some project":          {InstanceScope, false, nil, "choose all projects or at least one project", nil},

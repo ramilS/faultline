@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-var ErrResetWithSettings = errors.New("spike protection: reset returns every setting to the instance default; send it alone")
+var ErrResetWithSettings = errors.New("spike protection: reset returns every setting to the default for all projects; send it alone")
 
 type Edit struct {
 	Reset        bool

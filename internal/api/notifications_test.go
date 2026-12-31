@@ -575,7 +575,7 @@ func TestInstanceNotificationChannelErrorMapping(t *testing.T) {
 		err      error
 		wantBody string
 	}{
-		"cap":             {notify.ErrTooManyChannels, `{"error":"the instance can have at most 20 notification channels"}`},
+		"cap":             {notify.ErrTooManyChannels, `{"error":"there can be at most 20 notification channels for all projects"}`},
 		"unknown project": {notify.ErrUnknownProject, `{"error":"projects lists a project that does not exist"}`},
 	}
 	for name, tc := range cases {

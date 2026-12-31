@@ -69,7 +69,7 @@ func TestNotificationChannelRefusalsKeepCredentialsOut(t *testing.T) {
 		`{"project":"web","action":"create","name":"X","kind":"webhook","target":"https://h.example/s3cretpath","headers":{"add":[{"name":"Host","value":"s3cretvalue"}]}}`:            "cannot be overridden",
 		`{"project":"web","action":"update","channel_id":14,"target":"https://evil.example/s3cretpath"}`:                                                                               "enter the access token again",
 		`{"project":"web","action":"update","channel_id":12,"enabled":false}`:                                                                                                          "the project has no channel with this id",
-		`{"action":"update","channel_id":11,"enabled":false}`:                                                                                                                          "the instance has no channel with this id",
+		`{"action":"update","channel_id":11,"enabled":false}`:                                                                                                                          "no channel for all projects has this id",
 		`{"project":"web","action":"update","channel_id":11}`:                                                                                                                          "nothing to update",
 		`{"project":"web","action":"test","channel_id":11,"target":"https://h.example/s3cretpath"}`:                                                                                    "takes only channel_id",
 		`{"project":"web","action":"delete"}`: "channel_id is required",

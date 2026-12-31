@@ -101,7 +101,7 @@ func (s mcpTrackers) lines() []string {
 		return lines
 	}
 	return append(lines, itemLines(s.InstanceIntegrations, "", func(integration mcpTracker) string {
-		return "instance integration " + integration.text()
+		return "integration for all projects " + integration.text()
 	})...)
 }
 

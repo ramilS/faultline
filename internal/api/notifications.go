@@ -466,7 +466,7 @@ func (h *NotificationHandler) applyError(w http.ResponseWriter, operation string
 	case errors.As(err, &invalid):
 		writeError(w, http.StatusBadRequest, invalid.Message)
 	case errors.Is(err, notify.ErrTooManyChannels) && h.instance:
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("the instance can have at most %d notification channels", notify.MaxChannelsPerProject))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("there can be at most %d notification channels for all projects", notify.MaxChannelsPerProject))
 	case errors.Is(err, notify.ErrTooManyChannels):
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("a project can have at most %d notification channels", notify.MaxChannelsPerProject))
 	case errors.Is(err, notify.ErrUnknownProject):

@@ -39,7 +39,7 @@ into the binary; there is no separate service, queue, or worker to run.
   per-project rules when the default grouping is wrong, plus manual issue merge.
 - **Data scrubbing** — on by default: passwords, tokens, card numbers and user IPs
   are replaced with `[Filtered]` before an event is stored, plus per-project and
-  instance-wide regex rules (see [Data scrubbing](#data-scrubbing)).
+  regex rules for all projects (see [Data scrubbing](#data-scrubbing)).
 - **Inbound filters** — drop browser noise (cross-origin `Script error.`,
   extension frames, crawlers and headless browsers) and events matching your own
   rules before they are stored, with a drop count per filter (see
@@ -388,10 +388,10 @@ Protection is on for every project by default. Owners change it under *Spike
 protection* on the project's **Filters & limits** page, or with
 `PUT /api/v1/projects/<slug>/spike-protection`
 (`{"enabled": true, "multiplier": 20, "floor_per_hour": 500}`; `null` or a missing
-field follows the instance default; the multiplier is 2 to 1,000, the minimum 1 to
+field follows the default for all projects; the multiplier is 2 to 1,000, the minimum 1 to
 10,000,000). `GET` on the same path also returns the usual rate, the current
 limit, the events of the last hour and the 10 latest spikes with how many events
-each dropped. The instance defaults are set with:
+each dropped. The defaults for all projects are set with:
 
 | Variable | Default | |
 |---|---|---|
@@ -583,11 +583,11 @@ for a frequency alert, and a link to the issue. Text from the issue cannot menti
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
-An owner can also add channels for the whole instance under *For all projects →
+An owner can also add channels for all projects under *For all projects →
 Notifications*: each serves every project, including ones created later, or the
 projects it lists, with the same types, triggers and filters as a project's own
 channel. A project's mute rules apply to these channels too, and their messages
-name the issue's project. The instance has up to 20 such channels, and deleting a
+name the issue's project. There can be up to 20 such channels, and deleting a
 project drops it from their lists. Members never see them.
 
 Each channel chooses new issues, regressions (a resolved issue seen again), or
@@ -828,7 +828,7 @@ retried, and the reason is shown on the channel. These requests ignore
 
 *Create task* on an issue opens a task in your tracker and links the two. Owners
 connect trackers per project under *Issue trackers* in the project's settings, or
-once for several or all projects in the instance settings, which suits a single
+once for several or all projects under *For all projects*, which suits a single
 shared board. Anyone who can read an issue can create its task, attach a task that
 already exists by its URL, or remove the link; removing a link leaves the task in
 the tracker alone.
@@ -965,7 +965,7 @@ Removing a task's link and deleting issues stay in the dashboard.
 - `get_project_settings` — every setting of a project in one answer, led by what needs
   attention: a failing channel, a spike being dropped, no active key;
 - `get_instance_settings` — the notification channels, issue tracker integrations and data
-  scrubbing rules of the whole instance;
+  scrubbing rules for all projects;
 - `preview_data_scrubbing` — what scrubbing leaves of a sample you pass in, with draft
   rules added to the saved ones;
 - `list_notification_deliveries` — a channel's latest deliveries with their HTTP status
@@ -979,14 +979,14 @@ These change settings:
 - `set_inbound_filters` — built-in filters and the project's own rules;
 - `set_spike_protection` — on or off, multiplier, floor, or back to the defaults;
 - `manage_grouping_rule` — create, update, move or delete a rule;
-- `set_data_scrubbing` — add rules, for a project or the whole instance, and a
+- `set_data_scrubbing` — add rules, for a project or all projects, and a
   project's extra sensitive fields;
 - `manage_notification_channel` — create, update, delete or test a channel of a project
-  or of the instance;
+  or for all projects;
 - `set_notification_mute_rules` — add or remove a project's mute rules;
 - `manage_tracker_integration` — create, update, delete or preview an integration with
-  Linear, GitHub, GitLab, Jira, YouTrack or a custom tracker, of a project or of the
-  instance. A preview shows the request for a sample issue and sends nothing.
+  Linear, GitHub, GitLab, Jira, YouTrack or a custom tracker, of a project or for all
+  projects. A preview shows the request for a sample issue and sends nothing.
 
 Each answers with what changed and, when `FAULTLINE_PUBLIC_URL` is set, a link to the
 settings page that shows it. A field you leave out stays as it is, and lists are edited

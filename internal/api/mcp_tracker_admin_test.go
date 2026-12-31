@@ -33,7 +33,7 @@ func TestCreateCustomTrackerMasksWhatItWasGiven(t *testing.T) {
 		"target":"https://tasks.example/in/abcdef?key=zzzz1234","secret":%q,"headers":{"add":[{"name":"X-Auth","value":%q}]},
 		"body_template":"{\"routing_key\":\"rk-secret\"}","projects":{"add":["web"]}}`, token, headerValue))
 
-	assertContains(t, answer.text, "of the instance", "`Hook` (id 53): http at `https://tasks.example/…1234`, on", "serves `web`", dashboardURL+"/settings/trackers")
+	assertContains(t, answer.text, "of all projects", "`Hook` (id 53): http at `https://tasks.example/…1234`, on", "serves `web`", dashboardURL+"/settings/trackers")
 	assertContains(t, answer.structured, `"header_names":["X-Auth"]`, `"has_body_template":true`)
 	assertHides(t, answer.everything(), token, headerValue, "abcdef", "rk-secret")
 	if saved := world.saved[53]; saved.Secret != token || saved.Headers[0].Value != headerValue {
@@ -93,7 +93,7 @@ func TestTrackerIntegrationRefusalsKeepCredentialsOut(t *testing.T) {
 		`{"action":"update","integration_id":52,"target":"https://evil.example/s3cretpath"}`:                                                                        "enter the token again",
 		`{"project":"web","action":"update","integration_id":51,"kind":"linear"}`:                                                                                   "kind cannot be changed",
 		`{"project":"web","action":"update","integration_id":52,"enabled":false}`:                                                                                   "the project has no tracker integration with this id",
-		`{"action":"update","integration_id":51,"enabled":false}`:                                                                                                   "the instance has no tracker integration with this id",
+		`{"action":"update","integration_id":51,"enabled":false}`:                                                                                                   "no tracker integration for all projects has this id",
 		`{"project":"web","action":"preview","integration_id":52}`:                                                                                                  "the project has no tracker integration with this id",
 		`{"project":"web","action":"delete","integration_id":52}`:                                                                                                   "the project has no tracker integration with this id",
 		`{"project":"web","action":"update","integration_id":51}`:                                                                                                   "nothing to update",
@@ -137,7 +137,7 @@ func TestDeleteTrackerIntegrationNamesWhatIsGone(t *testing.T) {
 
 	answer := callAdmin(t, world.connect(t), "manage_tracker_integration", `{"action":"delete","integration_id":52}`)
 
-	assertContains(t, answer.text, "Deleted tracker integration `Shared` (id 52, http at `"+customTrackerShown+"`) of the instance", "keep the links")
+	assertContains(t, answer.text, "Deleted tracker integration `Shared` (id 52, http at `"+customTrackerShown+"`) of all projects", "keep the links")
 	assertContains(t, answer.structured, `"setting":"tracker integrations"`)
 	assertHides(t, answer.everything(), "trackersecret")
 	if len(world.trackers) != 1 || world.trackers[0].ID != webTrackerID {
@@ -153,7 +153,7 @@ func TestSettingsListTheTrackerIntegrationsThatServeTheProject(t *testing.T) {
 
 	project := callAdmin(t, session, "get_project_settings", `{"project":"web"}`)
 	assertContains(t, project.text, "## Issue trackers\n- `Board` (id 51): github at `https://api.github.com`, on; repository `acme/shop`; labels `bug`\n",
-		"- instance integration `Shared` (id 52): http at `"+customTrackerShown+"`", "instance integration `Listed`", dashboardURL+"/web/settings/trackers")
+		"- integration for all projects `Shared` (id 52): http at `"+customTrackerShown+"`", "integration for all projects `Listed`", dashboardURL+"/web/settings/trackers")
 	assertContains(t, project.structured, `"instance_integrations":{"items":[`, `"repository":"acme/shop"`)
 	assertHides(t, project.everything(), "Elsewhere", "trackersecret", storedTrackerToken, storedHeaderValue)
 
