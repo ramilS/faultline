@@ -32,7 +32,7 @@ type Scopes interface {
 // Issues changes an issue's status within a scope; *issue.Service satisfies
 // it.
 type Issues interface {
-	SetStatus(ctx context.Context, scope access.Scope, id int64, status issue.Status) error
+	SetStatus(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, status issue.Status) error
 }
 
 const (
@@ -178,7 +178,7 @@ func (h *Handler) applyButton(ctx context.Context, bot *botAPI, botID int64, que
 		return answerFailed, true
 	}
 	status := statusFor(action)
-	err = h.issues.SetStatus(ctx, scope, issueID, status)
+	err = h.issues.SetStatus(ctx, scope, issue.Actor{UserID: user.ID, Source: issue.SourceTelegram}, issueID, status)
 	if errors.Is(err, issue.ErrNotFound) {
 		return answerRefused, true
 	}

@@ -229,7 +229,7 @@ func TestMergedIssueTakesItsSourcesFeedbackAndDeletingItRemovesIt(t *testing.T) 
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("feedback-target"))
 	issues := storagepostgres.NewIssueRepository(pool)
 
-	if _, err := issues.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := issues.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
 	if page := issueFeedback(t, ctx, pool, targetID); page.Total != 2 {

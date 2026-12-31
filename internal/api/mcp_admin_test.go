@@ -56,6 +56,11 @@ func (b bearer) RoundTrip(request *http.Request) (*http.Response, error) {
 
 func connectMCPHandler(t *testing.T, dependencies api.MCPDependencies, token string) (session *mcp.ClientSession, audited func() []string) {
 	t.Helper()
+	return connectMCPHandlerReporting(t, dependencies, token, func(err error) { t.Errorf("handler reported: %v", err) })
+}
+
+func connectMCPHandlerReporting(t *testing.T, dependencies api.MCPDependencies, token string, reportError func(error)) (session *mcp.ClientSession, audited func() []string) {
+	t.Helper()
 	if dependencies.Scopes == nil {
 		dependencies.Scopes = allowAllScopes{}
 	}
@@ -64,7 +69,7 @@ func connectMCPHandler(t *testing.T, dependencies api.MCPDependencies, token str
 	}
 	lines := make(chan string, 16)
 	server := httptest.NewServer(api.NewMCPHandler(dependencies, api.Options{
-		ReportError: func(err error) { t.Errorf("handler reported: %v", err) },
+		ReportError: reportError,
 		Audit:       func(line string) { lines <- line },
 	}))
 	t.Cleanup(server.Close)

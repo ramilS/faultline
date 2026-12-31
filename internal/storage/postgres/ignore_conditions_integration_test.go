@@ -76,7 +76,7 @@ func detailOf(t *testing.T, ctx context.Context, repository issue.Repository, is
 
 func ignoreIssue(t *testing.T, ctx context.Context, repository issue.Repository, issueID int64, condition issue.IgnoreCondition) {
 	t.Helper()
-	if err := repository.Ignore(ctx, access.Unrestricted(), issueID, condition); err != nil {
+	if err := repository.Ignore(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, condition); err != nil {
 		t.Fatalf("ignore: %v", err)
 	}
 }
@@ -146,7 +146,7 @@ func wantStillIgnored(t *testing.T, pool *pgxpool.Pool, issueID int64) {
 func TestIgnoreForeverNeverReopens(t *testing.T) {
 	env := newEscalationEnv(t)
 	fingerprint, issueID := env.seed(t, "ignore-forever", 1, nil)
-	if err := env.repository.UpdateStatus(env.ctx, access.Unrestricted(), issueID, issue.StatusIgnored); err != nil {
+	if err := env.repository.UpdateStatus(env.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusIgnored); err != nil {
 		t.Fatalf("ignore: %v", err)
 	}
 
@@ -269,7 +269,7 @@ func TestAManualStatusChangeReplacesTheIgnoreCondition(t *testing.T) {
 	t.Run("resolving clears it and the next event is a regression", func(t *testing.T) {
 		fingerprint, issueID := env.seed(t, "ignore-then-resolve", 1, nil)
 		ignoreIssue(t, env.ctx, env.repository, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10})
-		if err := env.repository.UpdateStatus(env.ctx, scope, issueID, issue.StatusResolved); err != nil {
+		if err := env.repository.UpdateStatus(env.ctx, scope, issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved); err != nil {
 			t.Fatalf("resolve: %v", err)
 		}
 		if got := detailOf(t, env.ctx, env.repository, issueID).Issue.IgnoreUntil; got != nil {
@@ -302,7 +302,7 @@ func TestAManualStatusChangeReplacesTheIgnoreCondition(t *testing.T) {
 	t.Run("ignoring without a condition makes it forever", func(t *testing.T) {
 		fingerprint, issueID := env.seed(t, "ignore-then-forever", 1, nil)
 		ignoreIssue(t, env.ctx, env.repository, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10})
-		if err := env.repository.UpdateStatus(env.ctx, scope, issueID, issue.StatusIgnored); err != nil {
+		if err := env.repository.UpdateStatus(env.ctx, scope, issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusIgnored); err != nil {
 			t.Fatalf("ignore forever: %v", err)
 		}
 
@@ -315,7 +315,7 @@ func TestAManualStatusChangeReplacesTheIgnoreCondition(t *testing.T) {
 	t.Run("unignoring clears it", func(t *testing.T) {
 		_, issueID := env.seed(t, "ignore-then-unignore", 1, nil)
 		ignoreIssue(t, env.ctx, env.repository, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForDuration, Duration: time.Hour})
-		if err := env.repository.UpdateStatus(env.ctx, scope, issueID, issue.StatusUnresolved); err != nil {
+		if err := env.repository.UpdateStatus(env.ctx, scope, issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusUnresolved); err != nil {
 			t.Fatalf("unignore: %v", err)
 		}
 		if got := detailOf(t, env.ctx, env.repository, issueID).Issue.IgnoreUntil; got != nil {
@@ -329,7 +329,7 @@ func TestIgnoreRefusesAUsersTargetPastTheIdentityCap(t *testing.T) {
 	_, issueID := env.seed(t, "ignore-users-cap", 1, nil)
 
 	mustExec(t, env.pool, `UPDATE issues SET users_seen = $2 WHERE id = $1`, issueID, ingest.MaxUsersPerIssue-9)
-	err := env.repository.Ignore(env.ctx, access.Unrestricted(), issueID, issue.IgnoreCondition{Kind: issue.IgnoreForUsers, Count: 10})
+	err := env.repository.Ignore(env.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForUsers, Count: 10})
 	if conditionError, ok := errors.AsType[*issue.IgnoreConditionError](err); !ok || conditionError.Field != "users" {
 		t.Fatalf("ignore past the cap err = %v, want an IgnoreConditionError naming users", err)
 	}
@@ -348,7 +348,7 @@ func TestIgnoreOutsideTheScopeIsNotFound(t *testing.T) {
 	env := newEscalationEnv(t)
 	_, issueID := env.seed(t, "ignore-out-of-scope", 1, nil)
 
-	err := env.repository.Ignore(env.ctx, access.Limited([]int64{env.projectID + 1000}), issueID, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10})
+	err := env.repository.Ignore(env.ctx, access.Limited([]int64{env.projectID + 1000}), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10})
 
 	if !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)

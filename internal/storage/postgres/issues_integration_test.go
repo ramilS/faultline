@@ -605,7 +605,7 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 		t.Fatalf("releases = %+v, want [3.0.0]", detail.Releases)
 	}
 
-	if err := repository.UpdateStatus(ctx, access.Unrestricted(), id, issue.StatusResolved); err != nil {
+	if err := repository.UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, id, issue.StatusResolved); err != nil {
 		t.Fatalf("update status: %v", err)
 	}
 	resolved, err := repository.Detail(ctx, access.Unrestricted(), id)
@@ -622,7 +622,7 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 	`).Scan(&userID); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
-	if err := repository.Assign(ctx, access.Unrestricted(), id, &userID, 0); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, id, &userID); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 	assigned, err := repository.Detail(ctx, access.Unrestricted(), id)
@@ -632,7 +632,7 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 	if assigned.Issue.Assignee == nil || assigned.Issue.Assignee.Name != "Ada" {
 		t.Fatalf("assignee = %+v, want Ada", assigned.Issue.Assignee)
 	}
-	if err := repository.Assign(ctx, access.Unrestricted(), id, nil, 0); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, id, nil); err != nil {
 		t.Fatalf("unassign: %v", err)
 	}
 	unassigned, err := repository.Detail(ctx, access.Unrestricted(), id)
@@ -644,16 +644,16 @@ func TestIssueRepositoryDetailAndTriage(t *testing.T) {
 	}
 
 	missing := int64(999999)
-	if err := repository.Assign(ctx, access.Unrestricted(), id, &missing, 0); !errors.Is(err, issue.ErrInvalidAssignee) {
+	if err := repository.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, id, &missing); !errors.Is(err, issue.ErrInvalidAssignee) {
 		t.Fatalf("assign unknown user err = %v, want ErrInvalidAssignee", err)
 	}
 	if _, err := repository.Detail(ctx, access.Unrestricted(), 424242); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("detail missing err = %v, want ErrNotFound", err)
 	}
-	if err := repository.UpdateStatus(ctx, access.Unrestricted(), 424243, issue.StatusResolved); !errors.Is(err, issue.ErrNotFound) {
+	if err := repository.UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, 424243, issue.StatusResolved); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("update status of missing issue err = %v, want ErrNotFound", err)
 	}
-	if err := repository.Assign(ctx, access.Unrestricted(), 424244, nil, 0); !errors.Is(err, issue.ErrNotFound) {
+	if err := repository.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, 424244, nil); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("assign missing issue err = %v, want ErrNotFound", err)
 	}
 }
@@ -980,7 +980,7 @@ func TestIssueRepositoryMergeIssue(t *testing.T) {
 	sourceID := issueIDForFingerprint(t, ctx, pool, hex64("source"))
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("target"))
 
-	merged, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID)
+	merged, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID)
 	if err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
@@ -1013,7 +1013,7 @@ func TestIssueRepositoryMergeIssue(t *testing.T) {
 		t.Fatalf("alias rule count = %d, error = %v, want 2", aliasRuleCount, err)
 	}
 
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); !errors.Is(err, issue.ErrAlreadyMerged) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); !errors.Is(err, issue.ErrAlreadyMerged) {
 		t.Fatalf("re-merge error = %v, want ErrAlreadyMerged", err)
 	}
 }
@@ -1040,7 +1040,7 @@ func TestIssueRepositoryMergeIssueSkipsSelfReferentialAliasOnRepeatTarget(t *tes
 
 	// First merge into b: fresh on both sides, so both aliases are inserted
 	// (2 rows), exactly like TestIssueRepositoryMergeIssue.
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), a, b); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, a, b); err != nil {
 		t.Fatalf("merge a into b: %v", err)
 	}
 
@@ -1054,7 +1054,7 @@ func TestIssueRepositoryMergeIssueSkipsSelfReferentialAliasOnRepeatTarget(t *tes
 	// Second, unrelated merge into the SAME target b: b.fingerprint is
 	// already grouping.MergeFingerprint(b), so the target-side alias this
 	// time must be skipped — only the fresh source-side alias for d is new.
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), d, b); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, d, b); err != nil {
 		t.Fatalf("merge d into b: %v", err)
 	}
 
@@ -1102,7 +1102,7 @@ func TestIssueRepositoryMergeIssueEnforcesRuleCap(t *testing.T) {
 		}
 	}
 
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); !errors.Is(err, grouping.ErrTooManyRules) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); !errors.Is(err, grouping.ErrTooManyRules) {
 		t.Fatalf("merge at cap error = %v, want ErrTooManyRules", err)
 	}
 
@@ -1150,7 +1150,7 @@ func TestIssueRepositoryMergeIssueFoldsTagFacets(t *testing.T) {
 	sourceOnlyLastSeen := now.Add(-90 * time.Minute)
 	insertTagValue(t, ctx, pool, sourceID, "browser", "firefox", 2, sourceOnlyFirstSeen, sourceOnlyLastSeen)
 
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
 
@@ -1265,7 +1265,7 @@ func TestIssueRepositoryMergeIssueInvalidatesRuleCache(t *testing.T) {
 		t.Fatalf("store calls before merge = %d, want 1 (still cached)", store.calls)
 	}
 
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
 
@@ -1291,11 +1291,11 @@ func TestIssueRepositoryMergeIssueCascadesChainedMerges(t *testing.T) {
 	c := issueIDForFingerprint(t, ctx, pool, hex64("c"))
 
 	// A merges into B first.
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), a, b); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, a, b); err != nil {
 		t.Fatalf("merge a into b: %v", err)
 	}
 	// B (now itself a merge target, holding A's alias rules) merges into C.
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), b, c); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, b, c); err != nil {
 		t.Fatalf("merge b into c: %v", err)
 	}
 
@@ -1345,7 +1345,7 @@ func TestIssueRepositoryMergeIssueRejectsSameIssue(t *testing.T) {
 	seedIssueAt(t, ctx, pool, projectID, hex64("self"), "Self", map[string]string{"environment": "production", "release": "1.0.0"}, now)
 	id := issueIDForFingerprint(t, ctx, pool, hex64("self"))
 
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), id, id); !errors.Is(err, issue.ErrSameIssue) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, id, id); !errors.Is(err, issue.ErrSameIssue) {
 		t.Fatalf("MergeIssue(id, id) error = %v, want ErrSameIssue", err)
 	}
 
@@ -1373,10 +1373,10 @@ func TestIssueRepositoryMergeIssueRejectsMissingOrAlreadyMergedOrCrossProject(t 
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("live-target"))
 	const missingID = int64(987654321)
 
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), missingID, targetID); !errors.Is(err, issue.ErrNotFound) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, missingID, targetID); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("missing source error = %v, want ErrNotFound", err)
 	}
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, missingID); !errors.Is(err, issue.ErrNotFound) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, missingID); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("missing target error = %v, want ErrNotFound", err)
 	}
 
@@ -1388,21 +1388,21 @@ func TestIssueRepositoryMergeIssueRejectsMissingOrAlreadyMergedOrCrossProject(t 
 	}
 	seedIssueAt(t, ctx, pool, otherProjectID, hex64("other-project"), "Other Project Issue", map[string]string{"environment": "production", "release": "1.0.0"}, now)
 	otherProjectIssueID := issueIDForFingerprint(t, ctx, pool, hex64("other-project"))
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), otherProjectIssueID, targetID); !errors.Is(err, issue.ErrNotFound) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, otherProjectIssueID, targetID); !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("cross-project source error = %v, want ErrNotFound (must not leak cross-project existence)", err)
 	}
 
 	chainA := issueIDForFingerprint(t, ctx, pool, hex64("chain-a"))
 	chainB := issueIDForFingerprint(t, ctx, pool, hex64("chain-b"))
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), chainA, chainB); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, chainA, chainB); err != nil {
 		t.Fatalf("merge chain-a into chain-b: %v", err)
 	}
 	// chainA is now tombstoned: using it as a source again must be rejected.
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), chainA, targetID); !errors.Is(err, issue.ErrAlreadyMerged) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, chainA, targetID); !errors.Is(err, issue.ErrAlreadyMerged) {
 		t.Fatalf("already-merged source error = %v, want ErrAlreadyMerged", err)
 	}
 	// chainA is not a live head; using it as a *target* must also be rejected.
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, chainA); !errors.Is(err, issue.ErrAlreadyMerged) {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, chainA); !errors.Is(err, issue.ErrAlreadyMerged) {
 		t.Fatalf("already-merged target error = %v, want ErrAlreadyMerged", err)
 	}
 }
@@ -1417,7 +1417,7 @@ func TestIssueListExcludesTombstonedIssues(t *testing.T) {
 
 	sourceID := issueIDForFingerprint(t, ctx, pool, hex64("visible-source"))
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("visible-target"))
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge: %v", err)
 	}
 
@@ -1527,7 +1527,7 @@ func TestIssueRepositoryMergeIssueOnCompressedColumnstoreChunk(t *testing.T) {
 	convertAllEventChunksToColumnstore(t, ctx, pool)
 
 	repository := storagepostgres.NewIssueRepository(pool)
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge issue on compressed columnstore chunks: %v", err)
 	}
 
@@ -1634,7 +1634,7 @@ func TestIssueRepositoryMergeRefreshesHourlySparklinesForOldHistory(t *testing.T
 		ReportError:                func(err error) { reportedErr = err },
 		AfterMergeSparklineRefresh: func() { close(refreshDone) },
 	})
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge issue: %v", err)
 	}
 	select {
@@ -1754,7 +1754,7 @@ func TestIssueRepositoryMergeRefreshWindowCoversReceivedAtEarlierThanFirstSeen(t
 		ReportError:                func(err error) { reportedErr = err },
 		AfterMergeSparklineRefresh: func() { close(refreshDone) },
 	})
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge issue: %v", err)
 	}
 	select {
@@ -1820,7 +1820,7 @@ func TestListFiltersByAssigneeEmail(t *testing.T) {
 
 	userID := seedUser(t, ctx, pool, "assignee@x.io", "Assignee")
 	alphaID := issueIDForFingerprint(t, ctx, pool, hex64("alpha"))
-	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID, 0); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, alphaID, &userID); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 
@@ -1846,7 +1846,7 @@ func TestListFiltersByAssigneeNoneReturnsUnassigned(t *testing.T) {
 
 	userID := seedUser(t, ctx, pool, "assignee@x.io", "Assignee")
 	alphaID := issueIDForFingerprint(t, ctx, pool, hex64("alpha"))
-	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID, 0); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, alphaID, &userID); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 
@@ -1876,7 +1876,7 @@ func TestListNegatedAssigneeStillIncludesUnassigned(t *testing.T) {
 
 	userID := seedUser(t, ctx, pool, "assignee@x.io", "Assignee")
 	alphaID := issueIDForFingerprint(t, ctx, pool, hex64("alpha"))
-	if err := repository.Assign(ctx, access.Unrestricted(), alphaID, &userID, 0); err != nil {
+	if err := repository.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, alphaID, &userID); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 

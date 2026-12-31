@@ -23,7 +23,7 @@ func TestRollingBackAgentAccountsRemovesAssignedAgents(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	for _, name := range []string{"000063_agent_accounts.down.sql"} {
+	for _, name := range []string{"000064_issue_changes.down.sql", "000063_agent_accounts.down.sql"} {
 		script, err := migrations.FS.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

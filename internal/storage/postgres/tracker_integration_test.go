@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/outbound"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
 	"github.com/ramilS/faultline/internal/tracker"
@@ -316,7 +317,7 @@ func TestMergingMovesTheTasksToTheTarget(t *testing.T) {
 			t.Fatalf("Attach = %v", err)
 		}
 	}
-	if _, err := storagepostgres.NewIssueRepository(world.pool).MergeIssue(world.ctx, access.Unrestricted(), world.issue, world.other); err != nil {
+	if _, err := storagepostgres.NewIssueRepository(world.pool).MergeIssue(world.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, world.issue, world.other); err != nil {
 		t.Fatalf("MergeIssue = %v", err)
 	}
 	if got, want := world.urls(t, world.other), []string{"https://next.example/NT-1", "https://next.example/NT-2", shared}; !reflect.DeepEqual(got, want) {
@@ -348,7 +349,7 @@ func TestMergingMovesTheTasksToTheTarget(t *testing.T) {
 func TestATaskBeingCreatedFollowsTheMerge(t *testing.T) {
 	world := startTrackerWorld(t)
 	reservation := world.reserve(t, world.issue, world.onSite.ID)
-	if _, err := storagepostgres.NewIssueRepository(world.pool).MergeIssue(world.ctx, access.Unrestricted(), world.issue, world.other); err != nil {
+	if _, err := storagepostgres.NewIssueRepository(world.pool).MergeIssue(world.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, world.issue, world.other); err != nil {
 		t.Fatalf("MergeIssue = %v", err)
 	}
 	if _, err := world.links.Complete(world.ctx, reservation.LinkID, tracker.ExternalRef{ID: "NT-1", URL: "https://next.example/NT-1"}); err != nil {

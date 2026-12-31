@@ -59,7 +59,7 @@ type mcpIssue struct {
 
 func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input updateIssueInput) (*mcp.CallToolResult, any, error) {
 	if !t.caller.connection.canWrite {
-		return nil, nil, readOnlyRefusal("update_issue")
+		return nil, nil, readOnlyRefusal(toolUpdateIssue)
 	}
 	if input.IssueID <= 0 {
 		return nil, nil, errInvalidIssueID
@@ -84,7 +84,7 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 		resolved = &parsed
 	}
 	issues := t.handler.dependencies.Issues
-	scope := t.caller.scope
+	scope, actor := t.caller.scope, t.caller.actor()
 	current, err := t.writableIssue(ctx, input.IssueID)
 	if err != nil {
 		return nil, nil, err
@@ -97,23 +97,23 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 		}
 	}
 	if input.Title != nil {
-		if err := issues.Rename(ctx, scope, input.IssueID, *input.Title); err != nil {
+		if err := issues.Rename(ctx, scope, actor, input.IssueID, *input.Title); err != nil {
 			return nil, nil, t.triageError("rename issue", err)
 		}
 	}
 	switch {
 	case condition != nil:
-		err = issues.Ignore(ctx, scope, input.IssueID, *condition)
+		err = issues.Ignore(ctx, scope, actor, input.IssueID, *condition)
 	case resolved != nil:
-		err = issues.ResolveIn(ctx, scope, input.IssueID, *resolved)
+		err = issues.ResolveIn(ctx, scope, actor, input.IssueID, *resolved)
 	case input.Status != "":
-		err = issues.SetStatus(ctx, scope, input.IssueID, status)
+		err = issues.SetStatus(ctx, scope, actor, input.IssueID, status)
 	}
 	if err != nil {
 		return nil, nil, t.triageError("update issue status", err)
 	}
 	if input.Assignee != nil {
-		if err := issues.SetAssignee(ctx, scope, input.IssueID, assigneeID, t.caller.user.ID); err != nil {
+		if err := issues.SetAssignee(ctx, scope, actor, input.IssueID, assigneeID); err != nil {
 			return nil, nil, t.triageError("update issue assignee", err)
 		}
 	}

@@ -265,9 +265,10 @@ type memoryIssues struct {
 	mu       sync.Mutex
 	projects map[int64]int64
 	statuses map[int64]issue.Status
+	actors   []issue.Actor
 }
 
-func (m *memoryIssues) SetStatus(_ context.Context, scope access.Scope, id int64, status issue.Status) error {
+func (m *memoryIssues) SetStatus(_ context.Context, scope access.Scope, actor issue.Actor, id int64, status issue.Status) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	projectID, ok := m.projects[id]
@@ -275,6 +276,7 @@ func (m *memoryIssues) SetStatus(_ context.Context, scope access.Scope, id int64
 		return issue.ErrNotFound
 	}
 	m.statuses[id] = status
+	m.actors = append(m.actors, actor)
 	return nil
 }
 

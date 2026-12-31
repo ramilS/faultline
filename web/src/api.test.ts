@@ -431,6 +431,15 @@ test("listIssueFeedback requests the issue's feedback and returns the page", asy
   assert.equal(page.feedback[0].source, "user_report");
 });
 
+test("listIssueChanges asks for the changes older than the given one", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(200, { changes: [], next_before: null }));
+
+  const page = await createApi(fetch).listIssueChanges(5, 8);
+
+  assert.equal(calls[0].url, "/api/v1/issues/5/changes?before=8");
+  assert.deepEqual(page, { changes: [], next_before: null });
+});
+
 test("patchIssue sends a PATCH with the changed fields", async () => {
   const { fetch, calls } = recordingFetch(
     jsonResponse(200, { issue: { id: 5, title: "Boom", culprit: "", level: "error", status: "resolved", assignee: null, times_seen: 1, first_seen: "2026-07-16T00:00:00Z", last_seen: "2026-07-16T00:00:00Z", counts_24h: [], counts_14d: [] }, environments: [], releases: [], tags: [], regression: null }),

@@ -13,7 +13,7 @@ func TestRenameStoresTheTrimmedTitle(t *testing.T) {
 	repository := &fakeRepository{}
 	service := NewService(repository)
 
-	if err := service.Rename(context.Background(), access.Scope{}, 1, "  Checkout fails  "); err != nil {
+	if err := service.Rename(context.Background(), access.Scope{}, Actor{}, 1, "  Checkout fails  "); err != nil {
 		t.Fatal(err)
 	}
 
@@ -26,7 +26,7 @@ func TestRenameWithABlankTitleResetsIt(t *testing.T) {
 	repository := &fakeRepository{}
 	service := NewService(repository)
 
-	if err := service.Rename(context.Background(), access.Scope{}, 1, "   "); err != nil {
+	if err := service.Rename(context.Background(), access.Scope{}, Actor{}, 1, "   "); err != nil {
 		t.Fatal(err)
 	}
 
@@ -46,7 +46,7 @@ func TestRenameRejectsAnInvalidTitleBeforeTheRepository(t *testing.T) {
 			repository := &fakeRepository{}
 			service := NewService(repository)
 
-			err := service.Rename(context.Background(), access.Scope{}, 1, title)
+			err := service.Rename(context.Background(), access.Scope{}, Actor{}, 1, title)
 
 			if !errors.Is(err, ErrInvalidTitle) {
 				t.Fatalf("err = %v, want ErrInvalidTitle", err)
@@ -62,7 +62,7 @@ func TestRenameAcceptsATitleAtTheLimit(t *testing.T) {
 	repository := &fakeRepository{}
 	service := NewService(repository)
 
-	if err := service.Rename(context.Background(), access.Scope{}, 1, strings.Repeat("é", MaxCustomTitleLength)); err != nil {
+	if err := service.Rename(context.Background(), access.Scope{}, Actor{}, 1, strings.Repeat("é", MaxCustomTitleLength)); err != nil {
 		t.Fatal(err)
 	}
 }

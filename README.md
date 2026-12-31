@@ -52,6 +52,13 @@ into the binary; there is no separate service, queue, or worker to run.
   An open issue you have read becomes unread again on its next event. A renamed issue
   shows its new title in the list, on its page, in notifications and over MCP until you
   reset it; search matches both the new and the computed title.
+  *History* on the issue's page lists every change of status, title and assignee and
+  every merge, with the value before and after, who made it, and whether it came through
+  the dashboard, MCP or a Telegram button. `GET /api/v1/issues/<id>/changes` returns the
+  same, 50 changes at a time (`before` takes the answer's `next_before`), with the id of
+  the API token or the connected app behind a change over MCP. What Faultline does on its
+  own, such as reopening a resolved issue, is not listed, nor are changes made before the
+  upgrade.
   The issue list refreshes itself every 30 seconds while its tab is visible:
   loaded rows update in place, and issues that rose to the top appear behind an
   *N new* button rather than reordering the list under the cursor. The
@@ -940,6 +947,11 @@ Three tools write, and only over a connection with write access:
   issue that already has the task answers with it instead of creating a second one. When
   the tracker refuses, the answer has the HTTP status but not the tracker's own text,
   which can quote an event.
+
+Every change these tools make is in the issue's *History*, except a task's link. A call
+that did not succeed writes a `faultline: audit:` line to the server log with the user, the
+token or grant id, the tool, the issue and the outcome, without the other arguments:
+`refused` when Faultline turned it down, `failed` when something broke.
 
 Removing a task's link and deleting issues stay in the dashboard.
 

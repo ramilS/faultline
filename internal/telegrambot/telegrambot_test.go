@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,9 @@ func TestResolvePressedByAUserWithAccessResolvesAndEditsTheMessage(t *testing.T)
 
 	if status := f.issues.status(issueID); status != issue.StatusResolved {
 		t.Fatalf("status = %q, want resolved", status)
+	}
+	if want := []issue.Actor{{UserID: annID, Source: issue.SourceTelegram}}; !slices.Equal(f.issues.actors, want) {
+		t.Fatalf("actors = %+v, want %+v", f.issues.actors, want)
 	}
 	answers := f.api.callsOf("answerCallbackQuery")
 	if len(answers) != 1 || answers[0].body["text"] != "Resolved" || answers[0].body["show_alert"] != false || answers[0].body["callback_query_id"] != "cb-1" {

@@ -69,6 +69,7 @@ type fakeRepository struct {
 	lastTimelineScope     access.Scope
 	lastMergeScope        access.Scope
 	lastUserFacetScope    access.Scope
+	lastChangesScope      access.Scope
 
 	renamedTo *string
 
@@ -84,24 +85,24 @@ func (f *fakeRepository) Detail(_ context.Context, scope access.Scope, _ int64) 
 	f.lastDetailScope = scope
 	return Detail{}, f.err
 }
-func (f *fakeRepository) UpdateStatus(_ context.Context, scope access.Scope, _ int64, _ Status) error {
+func (f *fakeRepository) UpdateStatus(_ context.Context, scope access.Scope, _ Actor, _ int64, _ Status) error {
 	f.lastUpdateStatusScope = scope
 	return f.err
 }
-func (f *fakeRepository) Rename(_ context.Context, _ access.Scope, _ int64, title string) error {
+func (f *fakeRepository) Rename(_ context.Context, _ access.Scope, _ Actor, _ int64, title string) error {
 	f.renamedTo = &title
 	return f.err
 }
-func (f *fakeRepository) ResolveIn(_ context.Context, scope access.Scope, _ int64, _ ResolvedIn) error {
+func (f *fakeRepository) ResolveIn(_ context.Context, scope access.Scope, _ Actor, _ int64, _ ResolvedIn) error {
 	f.lastResolveInScope = scope
 	return f.err
 }
-func (f *fakeRepository) Ignore(_ context.Context, scope access.Scope, _ int64, condition IgnoreCondition) error {
+func (f *fakeRepository) Ignore(_ context.Context, scope access.Scope, _ Actor, _ int64, condition IgnoreCondition) error {
 	f.lastIgnoreScope = scope
 	f.lastIgnoreCondition = condition
 	return f.err
 }
-func (f *fakeRepository) Assign(_ context.Context, scope access.Scope, _ int64, _ *int64, _ int64) error {
+func (f *fakeRepository) Assign(_ context.Context, scope access.Scope, _ Actor, _ int64, _ *int64) error {
 	f.lastAssignScope = scope
 	return f.err
 }
@@ -109,6 +110,10 @@ func (f *fakeRepository) CanBeAssigned(_ context.Context, issueID, userID int64)
 	f.lastAssigneeIssue = issueID
 	f.lastAssigneeCheck = userID
 	return f.canBeAssigned, f.canBeAssignedErr
+}
+func (f *fakeRepository) Changes(_ context.Context, scope access.Scope, _, _ int64, _ int) (ChangePage, error) {
+	f.lastChangesScope = scope
+	return ChangePage{}, f.err
 }
 func (f *fakeRepository) Events(_ context.Context, scope access.Scope, query EventQuery) (EventPage, error) {
 	f.lastEventQuery = query
@@ -131,7 +136,7 @@ func (f *fakeRepository) Timeline(_ context.Context, scope access.Scope, _ uuid.
 	f.lastTimelineScope = scope
 	return f.timeline, f.timelineErr
 }
-func (f *fakeRepository) MergeIssue(_ context.Context, scope access.Scope, sourceID, targetID int64) (Detail, error) {
+func (f *fakeRepository) MergeIssue(_ context.Context, scope access.Scope, _ Actor, sourceID, targetID int64) (Detail, error) {
 	f.lastMergeSource, f.lastMergeTarget = sourceID, targetID
 	f.lastMergeScope = scope
 	return f.mergeDetail, f.mergeErr
@@ -292,7 +297,7 @@ func TestListIssuesRejectsCursorSortMismatch(t *testing.T) {
 
 func TestSetStatusRejectsInvalidStatus(t *testing.T) {
 	service := NewService(&fakeRepository{})
-	if err := service.SetStatus(t.Context(), access.Unrestricted(), 1, Status("nope")); err == nil {
+	if err := service.SetStatus(t.Context(), access.Unrestricted(), Actor{}, 1, Status("nope")); err == nil {
 		t.Fatalf("SetStatus with bad status = nil error, want error")
 	}
 }
@@ -300,7 +305,7 @@ func TestSetStatusRejectsInvalidStatus(t *testing.T) {
 func TestSetStatusPropagatesRepositoryError(t *testing.T) {
 	sentinel := errors.New("boom")
 	service := NewService(&fakeRepository{err: sentinel})
-	if err := service.SetStatus(t.Context(), access.Unrestricted(), 1, StatusResolved); !errors.Is(err, sentinel) {
+	if err := service.SetStatus(t.Context(), access.Unrestricted(), Actor{}, 1, StatusResolved); !errors.Is(err, sentinel) {
 		t.Fatalf("SetStatus err = %v, want wrapped %v", err, sentinel)
 	}
 }
@@ -308,7 +313,7 @@ func TestSetStatusPropagatesRepositoryError(t *testing.T) {
 func TestIgnoreHandsTheConditionToTheRepository(t *testing.T) {
 	repository := &fakeRepository{}
 	condition := IgnoreCondition{Kind: IgnoreForUsers, Count: 10}
-	if err := NewService(repository).Ignore(t.Context(), access.Unrestricted(), 1, condition); err != nil {
+	if err := NewService(repository).Ignore(t.Context(), access.Unrestricted(), Actor{}, 1, condition); err != nil {
 		t.Fatalf("Ignore: %v", err)
 	}
 	if repository.lastIgnoreCondition != condition {
@@ -318,7 +323,7 @@ func TestIgnoreHandsTheConditionToTheRepository(t *testing.T) {
 
 func TestIgnoreKeepsTheRepositoryConditionError(t *testing.T) {
 	rejected := &IgnoreConditionError{Field: "users", Reason: "past the cap"}
-	err := NewService(&fakeRepository{err: rejected}).Ignore(t.Context(), access.Unrestricted(), 1, IgnoreCondition{Kind: IgnoreForUsers, Count: 10})
+	err := NewService(&fakeRepository{err: rejected}).Ignore(t.Context(), access.Unrestricted(), Actor{}, 1, IgnoreCondition{Kind: IgnoreForUsers, Count: 10})
 	if got, ok := errors.AsType[*IgnoreConditionError](err); !ok || got != rejected {
 		t.Fatalf("Ignore err = %v, want the repository's %v", err, rejected)
 	}
@@ -334,7 +339,7 @@ func TestSetAssigneeRejectsNonPositiveIDWithSentinel(t *testing.T) {
 	service := NewService(repository)
 
 	// Act - test zero ID
-	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(0), 0)
+	err := service.SetAssignee(t.Context(), access.Unrestricted(), Actor{}, 1, ptrInt64(0))
 
 	// Assert
 	if err == nil {
@@ -345,7 +350,7 @@ func TestSetAssigneeRejectsNonPositiveIDWithSentinel(t *testing.T) {
 	}
 
 	// Act - test negative ID
-	err = service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(-1), 0)
+	err = service.SetAssignee(t.Context(), access.Unrestricted(), Actor{}, 1, ptrInt64(-1))
 
 	// Assert
 	if err == nil {
@@ -356,7 +361,7 @@ func TestSetAssigneeRejectsNonPositiveIDWithSentinel(t *testing.T) {
 	}
 
 	// Act - test unassign (nil)
-	err = service.SetAssignee(t.Context(), access.Unrestricted(), 1, nil, 0)
+	err = service.SetAssignee(t.Context(), access.Unrestricted(), Actor{}, 1, nil)
 
 	// Assert
 	if err != nil {
@@ -375,7 +380,7 @@ func TestSetAssigneeRejectsADeactivatedUser(t *testing.T) {
 	repository := &fakeRepository{canBeAssigned: false}
 	service := NewService(repository)
 
-	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7), 0)
+	err := service.SetAssignee(t.Context(), access.Unrestricted(), Actor{}, 1, ptrInt64(7))
 
 	if !errors.Is(err, ErrInvalidAssignee) {
 		t.Fatalf("SetAssignee err = %v, want wrapped %v", err, ErrInvalidAssignee)
@@ -389,7 +394,7 @@ func TestSetAssigneeAcceptsAnActiveUser(t *testing.T) {
 	repository := &fakeRepository{canBeAssigned: true}
 	service := NewService(repository)
 
-	if err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7), 0); err != nil {
+	if err := service.SetAssignee(t.Context(), access.Unrestricted(), Actor{}, 1, ptrInt64(7)); err != nil {
 		t.Fatalf("SetAssignee: %v", err)
 	}
 }
@@ -401,7 +406,7 @@ func TestSetAssigneeReportsAFailedActivityCheckAsItself(t *testing.T) {
 	sentinel := errors.New("database unavailable")
 	service := NewService(&fakeRepository{canBeAssignedErr: sentinel})
 
-	err := service.SetAssignee(t.Context(), access.Unrestricted(), 1, ptrInt64(7), 0)
+	err := service.SetAssignee(t.Context(), access.Unrestricted(), Actor{}, 1, ptrInt64(7))
 
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("SetAssignee err = %v, want wrapped %v", err, sentinel)
@@ -616,7 +621,7 @@ func TestMergeIssueRejectsSameIssue(t *testing.T) {
 	repository := &fakeRepository{}
 	service := NewService(repository)
 
-	if _, err := service.MergeIssue(t.Context(), access.Unrestricted(), 5, 5); !errors.Is(err, ErrSameIssue) {
+	if _, err := service.MergeIssue(t.Context(), access.Unrestricted(), Actor{}, 5, 5); !errors.Is(err, ErrSameIssue) {
 		t.Fatalf("MergeIssue(5, 5) error = %v, want ErrSameIssue", err)
 	}
 	if repository.lastMergeSource != 0 {
@@ -629,7 +634,7 @@ func TestMergeIssueDelegatesToRepository(t *testing.T) {
 	repository := &fakeRepository{mergeDetail: want}
 	service := NewService(repository)
 
-	got, err := service.MergeIssue(t.Context(), access.Unrestricted(), 5, 9)
+	got, err := service.MergeIssue(t.Context(), access.Unrestricted(), Actor{}, 5, 9)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("MergeIssue(5, 9) = %+v, %v, want %+v", got, err, want)
 	}
@@ -642,7 +647,7 @@ func TestMergeIssuePropagatesRepositoryError(t *testing.T) {
 	repository := &fakeRepository{mergeErr: ErrAlreadyMerged}
 	service := NewService(repository)
 
-	if _, err := service.MergeIssue(t.Context(), access.Unrestricted(), 5, 9); !errors.Is(err, ErrAlreadyMerged) {
+	if _, err := service.MergeIssue(t.Context(), access.Unrestricted(), Actor{}, 5, 9); !errors.Is(err, ErrAlreadyMerged) {
 		t.Fatalf("MergeIssue error = %v, want ErrAlreadyMerged", err)
 	}
 }
@@ -773,14 +778,14 @@ func TestServiceForwardsScopeToRepository(t *testing.T) {
 		{
 			name:  "SetStatus",
 			scope: access.Limited([]int64{2}),
-			call:  func(scope access.Scope) { _ = service.SetStatus(ctx, scope, 5, StatusResolved) },
+			call:  func(scope access.Scope) { _ = service.SetStatus(ctx, scope, Actor{}, 5, StatusResolved) },
 			got:   func() access.Scope { return repository.lastUpdateStatusScope },
 		},
 		{
 			name:  "Ignore",
 			scope: access.Limited([]int64{2, 3}),
 			call: func(scope access.Scope) {
-				_ = service.Ignore(ctx, scope, 5, IgnoreCondition{Kind: IgnoreForEvents, Count: 100})
+				_ = service.Ignore(ctx, scope, Actor{}, 5, IgnoreCondition{Kind: IgnoreForEvents, Count: 100})
 			},
 			got: func() access.Scope { return repository.lastIgnoreScope },
 		},
@@ -788,14 +793,14 @@ func TestServiceForwardsScopeToRepository(t *testing.T) {
 			name:  "ResolveIn",
 			scope: access.Limited([]int64{4, 5}),
 			call: func(scope access.Scope) {
-				_ = service.ResolveIn(ctx, scope, 5, ResolvedIn{Release: "0.5.2"})
+				_ = service.ResolveIn(ctx, scope, Actor{}, 5, ResolvedIn{Release: "0.5.2"})
 			},
 			got: func() access.Scope { return repository.lastResolveInScope },
 		},
 		{
 			name:  "SetAssignee",
 			scope: access.Limited([]int64{3}),
-			call:  func(scope access.Scope) { _ = service.SetAssignee(ctx, scope, 5, nil, 0) },
+			call:  func(scope access.Scope) { _ = service.SetAssignee(ctx, scope, Actor{}, 5, nil) },
 			got:   func() access.Scope { return repository.lastAssignScope },
 		},
 		{
@@ -831,8 +836,14 @@ func TestServiceForwardsScopeToRepository(t *testing.T) {
 		{
 			name:  "MergeIssue",
 			scope: access.Limited([]int64{9}),
-			call:  func(scope access.Scope) { _, _ = service.MergeIssue(ctx, scope, 5, 6) },
+			call:  func(scope access.Scope) { _, _ = service.MergeIssue(ctx, scope, Actor{}, 5, 6) },
 			got:   func() access.Scope { return repository.lastMergeScope },
+		},
+		{
+			name:  "Changes",
+			scope: access.Limited([]int64{9}),
+			call:  func(scope access.Scope) { _, _ = service.Changes(ctx, scope, 5, 0) },
+			got:   func() access.Scope { return repository.lastChangesScope },
 		},
 		{
 			name:  "IssueUsers",

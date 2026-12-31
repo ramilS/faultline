@@ -62,19 +62,19 @@ func TestStatusChangesQueueTheChannelsThatWantThem(t *testing.T) {
 		want   string
 	}{
 		{"resolve", func() error {
-			return repository.UpdateStatus(ctx, access.Unrestricted(), issueID, issue.StatusResolved)
+			return repository.UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved)
 		}, "resolved"},
 		{"resolve again", func() error {
-			return repository.UpdateStatus(ctx, access.Unrestricted(), issueID, issue.StatusResolved)
+			return repository.UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved)
 		}, ""},
 		{"ignore", func() error {
-			return repository.Ignore(ctx, access.Unrestricted(), issueID, issue.IgnoreCondition{})
+			return repository.Ignore(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.IgnoreCondition{})
 		}, "ignored"},
 		{"ignore again with a condition", func() error {
-			return repository.Ignore(ctx, access.Unrestricted(), issueID, issue.IgnoreCondition{Kind: issue.IgnoreForDuration, Duration: time.Hour})
+			return repository.Ignore(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForDuration, Duration: time.Hour})
 		}, ""},
 		{"unresolve", func() error {
-			return repository.UpdateStatus(ctx, access.Unrestricted(), issueID, issue.StatusUnresolved)
+			return repository.UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusUnresolved)
 		}, "unresolved"},
 	}
 	for _, step := range steps {
@@ -105,7 +105,7 @@ func TestAStatusChangeOutsideTheScopeQueuesNothing(t *testing.T) {
 	issueID := issueIDFor(t, ctx, pool, projectID, fingerprint)
 	clearDeliveries(t, ctx, pool)
 
-	err := storagepostgres.NewIssueRepository(pool).UpdateStatus(ctx, access.Limited([]int64{projectID + 1000}), issueID, issue.StatusResolved)
+	err := storagepostgres.NewIssueRepository(pool).UpdateStatus(ctx, access.Limited([]int64{projectID + 1000}), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved)
 
 	if err == nil {
 		t.Fatal("UpdateStatus outside the caller's scope succeeded")
@@ -166,7 +166,7 @@ func TestNotificationsOfAStatusChangeReachAWebhook(t *testing.T) {
 	fingerprint := hex64("notify-status-e2e")
 	persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, fingerprint, "error", "production", time.Now())
 	issueID := issueIDFor(t, ctx, pool, projectID, fingerprint)
-	if err := storagepostgres.NewIssueRepository(pool).UpdateStatus(ctx, access.Unrestricted(), issueID, issue.StatusResolved); err != nil {
+	if err := storagepostgres.NewIssueRepository(pool).UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved); err != nil {
 		t.Fatal(err)
 	}
 

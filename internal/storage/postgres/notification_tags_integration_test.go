@@ -68,7 +68,7 @@ func TestStatusChangesReachChannelsFilteredByAContextTag(t *testing.T) {
 		t.Fatalf("persist batch: %v", err)
 	}
 
-	if err := storagepostgres.NewIssueRepository(pool).UpdateStatus(ctx, access.Unrestricted(), issueIDFor(t, ctx, pool, projectID, fingerprint), issue.StatusResolved); err != nil {
+	if err := storagepostgres.NewIssueRepository(pool).UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueIDFor(t, ctx, pool, projectID, fingerprint), issue.StatusResolved); err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
 

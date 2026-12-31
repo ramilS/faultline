@@ -251,10 +251,14 @@ type memberServerOptions struct {
 	notifyAllowPrivate bool
 	settingsServices   bool
 	trackerNetwork     netguard.Policy
+	reportError        func(error)
 }
 
 func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Server, *memberFixture) {
 	t.Helper()
+	if options.reportError == nil {
+		options.reportError = func(err error) { t.Errorf("server reported: %v", err) }
+	}
 	pool := testdatabase.Migrated(t)
 	ctx := t.Context()
 
@@ -314,7 +318,7 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		SavedFilterService:   savedfilter.NewService(storagepostgres.NewSavedFilterStore(pool)),
 		LoginLimiter:         auth.NewLoginLimiter(nil),
 		ScopeResolver:        access.NewResolver(storagepostgres.NewAccessRepository(pool)),
-		ReportError:          func(err error) { t.Errorf("server reported: %v", err) },
+		ReportError:          options.reportError,
 		Audit:                audit.record,
 	}
 	if options.settingsServices {

@@ -19,6 +19,7 @@ import { eventScopeFromParams, paramsWithEnvironment } from "./eventScope";
 import { resolveTimeRange } from "./eventWindow";
 import { GroupingInfoPanel } from "./GroupingInfoPanel";
 import { IssueActions } from "./IssueActions";
+import { IssueChangesSection } from "./IssueChangesSection";
 import { IssueHeader } from "./IssueHeader";
 import { IssueStatsChart } from "./IssueStatsChart";
 import { IssueTasks } from "./IssueTasks";
@@ -158,6 +159,7 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
 
         <div className="min-w-0 space-y-4">
           <IssueStatsChart slug={slug} issueId={issueId} />
+          <IssueChangesSection issue={result.issue} />
           <UserFeedbackSection issueId={issueId} />
           <UsersFacet issueId={issueId} />
           <TagFacets slug={slug} detail={result} />

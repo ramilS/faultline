@@ -465,6 +465,7 @@ func issueRoutes(dependencies Dependencies) []route {
 		{pattern: "GET /api/v1/issues", gate: gateMember, handler: http.HandlerFunc(issueHandler.ListIssues)},
 		{pattern: "GET /api/v1/issues/{id}", gate: gateMember, handler: http.HandlerFunc(issueHandler.IssueDetail)},
 		{pattern: "PATCH /api/v1/issues/{id}", gate: gateMember, handler: http.HandlerFunc(issueHandler.PatchIssue)},
+		{pattern: "GET /api/v1/issues/{id}/changes", gate: gateMember, handler: http.HandlerFunc(issueHandler.IssueChanges)},
 		{pattern: "POST /api/v1/issues/{id}/merge", gate: gateMember, handler: http.HandlerFunc(issueHandler.MergeIssue)},
 		{pattern: "DELETE /api/v1/issues/{id}", gate: gateOwner, handler: http.HandlerFunc(issueHandler.DeleteIssue)},
 		{pattern: "DELETE /api/v1/issues", gate: gateOwner, handler: http.HandlerFunc(issueHandler.DeleteIssues)},
