@@ -102,8 +102,8 @@ into the binary; there is no separate service, queue, or worker to run.
   and resolve, ignore, assign, rename or merge them when you give the connection
   write access; over a separate admin connection, an owner's assistant creates
   projects and sets up filters, scrubbing and alerts
-  (see [MCP](#mcp)). Copyable prompts set up the SDK and fix an issue with a
-  coding assistant (see [AI assistant prompts](#ai-assistant-prompts)).
+  (see [MCP](#mcp)). A copyable prompt sets up the SDK with a coding assistant
+  (see [AI assistant prompts](#ai-assistant-prompts)).
 - **Single sign-on** — any OpenID Connect provider, with Google Workspace and
   Zitadel presets and several providers at once, next to password accounts (see
   [Single sign-on](#single-sign-on-openid-connect)).
@@ -162,7 +162,7 @@ Create the schema and the first account. Neither happens automatically:
 
 ```sh
 docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # expect: 55 clean
+docker compose exec faultline faultline migrate version   # must end with "clean"
 docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
 ```
 
