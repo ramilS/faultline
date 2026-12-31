@@ -18,7 +18,7 @@ func (env escalationEnv) resolveIn(t *testing.T, issueID int64, release string) 
 	if err != nil {
 		t.Fatalf("resolved in: %v", err)
 	}
-	if err := env.repository.ResolveIn(env.ctx, access.Unrestricted(), issueID, resolved); err != nil {
+	if err := env.repository.ResolveIn(env.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, resolved); err != nil {
 		t.Fatalf("resolve in %s: %v", release, err)
 	}
 	clearDeliveries(t, env.ctx, env.pool)
@@ -120,7 +120,7 @@ func TestMergedIssueKeepsTheVersionOfItsTarget(t *testing.T) {
 	env := newEscalationEnv(t)
 	source, sourceID := env.seed(t, "merge source", 1, nil)
 	_, targetID := env.seed(t, "merge target", 1, nil)
-	if _, err := env.repository.MergeIssue(env.ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := env.repository.MergeIssue(env.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge: %v", err)
 	}
 	env.resolveIn(t, targetID, "0.5.2")
@@ -142,7 +142,7 @@ func TestMergedFingerprintsReopenOnTheNewestOfThem(t *testing.T) {
 	second, secondID := env.seed(t, "second source", 1, nil)
 	_, targetID := env.seed(t, "shared target", 1, nil)
 	for _, sourceID := range []int64{firstID, secondID} {
-		if _, err := env.repository.MergeIssue(env.ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+		if _, err := env.repository.MergeIssue(env.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 			t.Fatalf("merge: %v", err)
 		}
 	}
@@ -159,7 +159,7 @@ func TestResolvingAgainWithoutAVersionReopensOnAnyEvent(t *testing.T) {
 	env := newEscalationEnv(t)
 	fingerprint, issueID := env.seed(t, "plain again", 1, nil)
 	env.resolveIn(t, issueID, "0.5.2")
-	if err := env.repository.UpdateStatus(env.ctx, access.Unrestricted(), issueID, issue.StatusResolved); err != nil {
+	if err := env.repository.UpdateStatus(env.ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved); err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
 	if detail := detailOf(t, env.ctx, env.repository, issueID); detail.Issue.ResolvedInRelease != "" {

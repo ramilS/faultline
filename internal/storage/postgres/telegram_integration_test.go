@@ -14,6 +14,7 @@ import (
 
 	"github.com/ramilS/faultline/internal/access"
 	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/notify"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
 	"github.com/ramilS/faultline/internal/telegrambot"
@@ -214,7 +215,7 @@ func TestAssigningAnIssueQueuesAPersonalMessageForTheNewAssignee(t *testing.T) {
 		if assignee != nil {
 			id = &assignee.ID
 		}
-		if err := issues.Assign(ctx, access.Unrestricted(), issueID, id, actor.ID); err != nil {
+		if err := issues.Assign(ctx, access.Unrestricted(), issue.Actor{UserID: actor.ID, Source: issue.SourceDashboard}, issueID, id); err != nil {
 			t.Fatalf("assign: %v", err)
 		}
 	}
@@ -279,7 +280,7 @@ func TestPersonalMessageQueueSendsToTheLinkedAccountAndDropsLostAccess(t *testin
 	persistEvent(t, ctx, sink, projectID, hex64("dm-queue"), "error", "production", time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC))
 	issueID := issueIDFor(t, ctx, pool, projectID, hex64("dm-queue"))
 	for _, user := range []auth.User{member, former} {
-		if err := issues.Assign(ctx, access.Unrestricted(), issueID, &user.ID, 0); err != nil {
+		if err := issues.Assign(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, &user.ID); err != nil {
 			t.Fatalf("assign: %v", err)
 		}
 	}

@@ -99,6 +99,7 @@ type mcpConnection struct {
 	admin      bool
 	credential string
 	tokenID    int64
+	grantID    int64
 }
 
 func (c mcpCaller) instructions() string {
@@ -112,6 +113,10 @@ func (c mcpCaller) instructions() string {
 	default:
 		return mcpFormerOwnerInstructions
 	}
+}
+
+func (c mcpCaller) actor() issue.Actor {
+	return issue.Actor{UserID: c.user.ID, Source: issue.SourceMCP, APITokenID: c.connection.tokenID, OAuthGrantID: c.connection.grantID}
 }
 
 type mcpCallerKey struct{}
@@ -194,6 +199,7 @@ func (h *MCPHandler) authenticate(ctx context.Context, raw string) (auth.User, m
 		canWrite:   granted.CanWrite(),
 		admin:      granted.IsAdmin(),
 		credential: fmt.Sprintf("oauth grant %d", granted.GrantID),
+		grantID:    granted.GrantID,
 	}, err
 }
 
@@ -236,6 +242,7 @@ func (h *MCPHandler) serverFor(r *http.Request) *mcp.Server {
 	if !caller.user.IsAgent() {
 		addIssueWriteTools(server, tools)
 	}
+	server.AddReceivingMiddleware(h.logUnsuccessfulWrites(caller))
 	return server
 }
 
@@ -304,7 +311,7 @@ func addIssueReadTools(server *mcp.Server, tools mcpTools) {
 
 func addIssueWriteTools(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "update_issue",
+		Name:        toolUpdateIssue,
 		Description: updateIssueDescription,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true},
 	}, tools.updateIssue)

@@ -163,7 +163,7 @@ func TestPersistBatchQueuesNotificationsForNewAndRegressedIssues(t *testing.T) {
 	if want := (&issue.Regression{At: base.Add(3 * time.Minute)}); detail.Regression == nil || *detail.Regression != *want {
 		t.Fatalf("regression = %+v, want %+v", detail.Regression, want)
 	}
-	if err := repository.UpdateStatus(ctx, access.Unrestricted(), issueID, issue.StatusResolved); err != nil {
+	if err := repository.UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved); err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
 	if detail, err := repository.Detail(ctx, access.Unrestricted(), issueID); err != nil || detail.Regression != nil {

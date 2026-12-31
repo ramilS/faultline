@@ -37,7 +37,7 @@ func addTagValuesTool(server *mcp.Server, tools mcpTools) {
 
 func addMergeTool(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "merge_issues",
+		Name: toolMergeIssues,
 		Description: "Merge one issue into another of the same project: the source's events, tags and feedback move to the target, " +
 			"its future events are counted there, and the source disappears from the list. This cannot be undone: " +
 			"name both issues to the user and ask first unless they asked for exactly that. Requires a token or connection with read and write access.",
@@ -260,7 +260,7 @@ type mergeIssuesOutput struct {
 
 func (t mcpTools) mergeIssues(ctx context.Context, _ *mcp.CallToolRequest, input mergeIssuesInput) (*mcp.CallToolResult, mergeIssuesOutput, error) {
 	if !t.caller.connection.canWrite {
-		return mcpRefusal[mergeIssuesOutput](readOnlyRefusal("merge_issues"))
+		return mcpRefusal[mergeIssuesOutput](readOnlyRefusal(toolMergeIssues))
 	}
 	if input.SourceIssueID <= 0 || input.TargetIssueID <= 0 {
 		return mcpRefusal[mergeIssuesOutput](errInvalidIssueID)
@@ -288,7 +288,7 @@ func (t mcpTools) mergeIssues(ctx context.Context, _ *mcp.CallToolRequest, input
 	if err := refuseMerge(source.Issue, target.Issue); err != nil {
 		return mcpRefusal[mergeIssuesOutput](err)
 	}
-	merged, err := issues.MergeIssue(ctx, t.caller.scope, input.SourceIssueID, input.TargetIssueID)
+	merged, err := issues.MergeIssue(ctx, t.caller.scope, t.caller.actor(), input.SourceIssueID, input.TargetIssueID)
 	if err != nil {
 		return mcpRefusal[mergeIssuesOutput](t.mergeError(err))
 	}

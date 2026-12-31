@@ -52,7 +52,7 @@ func TestDeleteIssuesRemovesTheIssueItsTombstonesAndItsEvents(t *testing.T) {
 	sourceID := issueIDForFingerprint(t, ctx, pool, hex64("del-source"))
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("del-target"))
 	keepID := issueIDForFingerprint(t, ctx, pool, hex64("del-keep"))
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
 	userID := seedUser(t, ctx, pool, "owner@example.test", "Owner")
@@ -147,7 +147,7 @@ func TestDeleteIssuesSkipsWhatTheScopeCannotReachOrIsAlreadyMerged(t *testing.T)
 	seedIssueAt(t, ctx, pool, projectID, hex64("scope-target"), "Target", nil, now)
 	sourceID := issueIDForFingerprint(t, ctx, pool, hex64("scope-source"))
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("scope-target"))
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
 
@@ -185,7 +185,7 @@ func TestDeleteIssuesKeepsATombstoneWhoseTargetStays(t *testing.T) {
 	sourceID := issueIDForFingerprint(t, ctx, pool, hex64("keep-source"))
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("keep-target"))
 	otherID := issueIDForFingerprint(t, ctx, pool, hex64("keep-other"))
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
 

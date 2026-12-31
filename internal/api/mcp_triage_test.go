@@ -28,6 +28,7 @@ type triageWorld struct {
 	payload json.RawMessage
 	issue.Repository
 	issues    map[int64]issue.Issue
+	actors    []issue.Actor
 	mergeErr  error
 	tagKeys   []issue.TagKey
 	tagValues map[string][]issue.TagValue
@@ -83,15 +84,18 @@ func (w *triageWorld) change(id int64, edit func(*issue.Issue)) error {
 	return nil
 }
 
-func (w *triageWorld) Rename(_ context.Context, _ access.Scope, id int64, title string) error {
+func (w *triageWorld) Rename(_ context.Context, _ access.Scope, actor issue.Actor, id int64, title string) error {
+	w.actors = append(w.actors, actor)
 	return w.change(id, func(target *issue.Issue) { target.CustomTitle = title })
 }
 
-func (w *triageWorld) UpdateStatus(_ context.Context, _ access.Scope, id int64, status issue.Status) error {
+func (w *triageWorld) UpdateStatus(_ context.Context, _ access.Scope, actor issue.Actor, id int64, status issue.Status) error {
+	w.actors = append(w.actors, actor)
 	return w.change(id, func(target *issue.Issue) { target.Status = status })
 }
 
-func (w *triageWorld) MergeIssue(_ context.Context, _ access.Scope, sourceID, targetID int64) (issue.Detail, error) {
+func (w *triageWorld) MergeIssue(_ context.Context, _ access.Scope, actor issue.Actor, sourceID, targetID int64) (issue.Detail, error) {
+	w.actors = append(w.actors, actor)
 	if w.mergeErr != nil {
 		return issue.Detail{}, w.mergeErr
 	}

@@ -108,7 +108,7 @@ func TestIssueListUnseenReturnsOnNewEventsOfAnOpenIssue(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := repository.ResolveIn(ctx, scope, issueID, resolved); err != nil {
+		if err := repository.ResolveIn(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, issueID, resolved); err != nil {
 			t.Fatalf("resolve: %v", err)
 		}
 		if err := repository.RecordView(ctx, scope, viewer, issueID); err != nil {
@@ -121,7 +121,7 @@ func TestIssueListUnseenReturnsOnNewEventsOfAnOpenIssue(t *testing.T) {
 	})
 
 	t.Run("a regression after the view makes it unseen again", func(t *testing.T) {
-		if err := repository.UpdateStatus(ctx, scope, issueID, issue.StatusResolved); err != nil {
+		if err := repository.UpdateStatus(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved); err != nil {
 			t.Fatalf("resolve: %v", err)
 		}
 		later := time.Now().UTC().Add(2 * time.Minute)
@@ -156,7 +156,7 @@ func TestIssueListUnseenReturnsWhenAnUnreadIssueIsMergedIn(t *testing.T) {
 	}
 	seedIssue(t, ctx, pool, projectID, "Source", nil)
 
-	if _, err := repository.MergeIssue(ctx, scope, issueIDForFingerprint(t, ctx, pool, hex64("Source")), targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, issueIDForFingerprint(t, ctx, pool, hex64("Source")), targetID); err != nil {
 		t.Fatalf("merge: %v", err)
 	}
 
@@ -174,7 +174,7 @@ func TestIssueListUnseenReturnsOnEscalation(t *testing.T) {
 	issueID := issueIDForFingerprint(t, ctx, pool, fingerprint)
 	scope := access.Unrestricted()
 	filters := issue.ListFilters{ProjectSlug: testProjectSlug, Scope: scope, ViewerID: viewer}
-	if err := repository.Ignore(ctx, scope, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10}); err != nil {
+	if err := repository.Ignore(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, issueID, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10}); err != nil {
 		t.Fatalf("Ignore: %v", err)
 	}
 	if err := repository.RecordView(ctx, scope, viewer, issueID); err != nil {
@@ -210,7 +210,7 @@ func TestIssueListOnlyUnseenComposesWithStatus(t *testing.T) {
 		t.Fatalf("RecordView: %v", err)
 	}
 	resolved := issueIDForFingerprint(t, ctx, pool, hex64("Unseen resolved"))
-	if err := repository.UpdateStatus(ctx, scope, resolved, issue.StatusResolved); err != nil {
+	if err := repository.UpdateStatus(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, resolved, issue.StatusResolved); err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
 	status := issue.Predicate{Field: issue.FieldStatus, Values: []string{"unresolved"}}
@@ -261,7 +261,7 @@ func TestRecordView(t *testing.T) {
 
 	t.Run("a merged source is not found and nothing is written", func(t *testing.T) {
 		source := seedBareIssue(t, pool, web, strings.Repeat("d", 64), "Merged away")
-		if _, err := repository.MergeIssue(ctx, scope, source, webIssue); err != nil {
+		if _, err := repository.MergeIssue(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, source, webIssue); err != nil {
 			t.Fatalf("MergeIssue: %v", err)
 		}
 		assertNotFound(t, repository.RecordView(ctx, scope, viewer, source))

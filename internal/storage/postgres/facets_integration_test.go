@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/faultline/internal/issue"
 	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
 )
 
@@ -198,7 +199,7 @@ func TestTagValuesExcludeMergedAwayIssueRows(t *testing.T) {
 	sourceID := issueIDForFingerprint(t, ctx, pool, hex64("merge-source"))
 	targetID := issueIDForFingerprint(t, ctx, pool, hex64("merge-target"))
 
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("MergeIssue: %v", err)
 	}
 

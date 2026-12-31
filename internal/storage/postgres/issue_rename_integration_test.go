@@ -29,7 +29,7 @@ func TestRenameOverridesTheDisplayTitleUntilReset(t *testing.T) {
 		return page.Issues
 	}
 
-	if err := repository.Rename(ctx, access.Unrestricted(), issueID, "Checkout fails"); err != nil {
+	if err := repository.Rename(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, "Checkout fails"); err != nil {
 		t.Fatal(err)
 	}
 	if err := repository.RefreshDisplayLabels(ctx, issueID, issue.Labels{Title: "SourceException: Other"}); err != nil {
@@ -52,7 +52,7 @@ func TestRenameOverridesTheDisplayTitleUntilReset(t *testing.T) {
 		}
 	}
 
-	if err := repository.Rename(ctx, access.Unrestricted(), issueID, ""); err != nil {
+	if err := repository.Rename(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, ""); err != nil {
 		t.Fatal(err)
 	}
 	detail, err = repository.Detail(ctx, access.Unrestricted(), issueID)
@@ -69,7 +69,7 @@ func TestRenameRefusesAnIssueOutsideTheScope(t *testing.T) {
 	repository := storagepostgres.NewIssueRepository(pool)
 	issueID := seedBareIssue(t, pool, projectID, hex64("rename-scope"), "boom")
 
-	err := repository.Rename(ctx, access.Limited(nil), issueID, "mine now")
+	err := repository.Rename(ctx, access.Limited(nil), issue.Actor{Source: issue.SourceDashboard}, issueID, "mine now")
 
 	if !errors.Is(err, issue.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -82,7 +82,7 @@ func TestNotificationsCarryTheCustomTitle(t *testing.T) {
 	createChannel(t, ctx, channels, projectID, notify.ChannelInput{Name: "hook", Enabled: true, NotifyNew: true})
 	persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, hex64("notify-rename"), "error", "production", time.Now())
 	issueID := issueIDFor(t, ctx, pool, projectID, hex64("notify-rename"))
-	if err := storagepostgres.NewIssueRepository(pool).Rename(ctx, access.Unrestricted(), issueID, "Checkout fails"); err != nil {
+	if err := storagepostgres.NewIssueRepository(pool).Rename(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, "Checkout fails"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -104,11 +104,11 @@ func TestStatusChangeNotificationsCarryTheCustomTitle(t *testing.T) {
 	issueID := issueIDFor(t, ctx, pool, projectID, fingerprint)
 	clearDeliveries(t, ctx, pool)
 	repository := storagepostgres.NewIssueRepository(pool)
-	if err := repository.Rename(ctx, access.Unrestricted(), issueID, "Checkout fails"); err != nil {
+	if err := repository.Rename(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, "Checkout fails"); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := repository.UpdateStatus(ctx, access.Unrestricted(), issueID, issue.StatusResolved); err != nil {
+	if err := repository.UpdateStatus(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, issueID, issue.StatusResolved); err != nil {
 		t.Fatal(err)
 	}
 

@@ -27,17 +27,18 @@ const issueBodyLimit = 16 << 10
 type IssueService interface {
 	ListIssues(context.Context, issue.ListFilters) (issue.Page, error)
 	IssueDetail(context.Context, access.Scope, int64) (issue.Detail, error)
-	SetStatus(context.Context, access.Scope, int64, issue.Status) error
-	ResolveIn(context.Context, access.Scope, int64, issue.ResolvedIn) error
-	Rename(ctx context.Context, scope access.Scope, id int64, title string) error
-	Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error
-	SetAssignee(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error
+	SetStatus(context.Context, access.Scope, issue.Actor, int64, issue.Status) error
+	ResolveIn(context.Context, access.Scope, issue.Actor, int64, issue.ResolvedIn) error
+	Rename(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, title string) error
+	Ignore(context.Context, access.Scope, issue.Actor, int64, issue.IgnoreCondition) error
+	SetAssignee(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, assigneeID *int64) error
 	IssueEvents(context.Context, access.Scope, issue.EventQuery) (issue.EventPage, error)
 	LatestEvent(context.Context, access.Scope, int64) (issue.EventDetail, error)
 	Event(context.Context, access.Scope, uuid.UUID) (issue.EventDetail, error)
 	IssueStats(context.Context, access.Scope, int64, issue.Period) ([]issue.Bucket, error)
 	Timeline(context.Context, access.Scope, uuid.UUID) ([]issue.Span, error)
-	MergeIssue(context.Context, access.Scope, int64, int64) (issue.Detail, error)
+	MergeIssue(ctx context.Context, scope access.Scope, actor issue.Actor, sourceID, targetID int64) (issue.Detail, error)
+	Changes(ctx context.Context, scope access.Scope, id, before int64) (issue.ChangePage, error)
 	DeleteIssue(context.Context, access.Scope, int64) error
 	DeleteIssues(context.Context, access.Scope, []int64) (int, error)
 	DeleteMatching(context.Context, issue.ListFilters) (issue.DeleteResult, error)
@@ -374,36 +375,33 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	actor := dashboardActor(r)
 	if input.Title != nil {
-		err := h.service.Rename(r.Context(), scope, id, *input.Title)
+		err := h.service.Rename(r.Context(), scope, actor, id, *input.Title)
 		if !h.applyTriageError(w, "rename issue", err) {
 			return
 		}
 	}
 	switch {
 	case condition != nil:
-		err := h.service.Ignore(r.Context(), scope, id, *condition)
+		err := h.service.Ignore(r.Context(), scope, actor, id, *condition)
 		if !h.applyTriageError(w, "ignore issue", err) {
 			return
 		}
 	case resolved != nil:
-		err := h.service.ResolveIn(r.Context(), scope, id, *resolved)
+		err := h.service.ResolveIn(r.Context(), scope, actor, id, *resolved)
 		if !h.applyTriageError(w, "resolve issue in a version", err) {
 			return
 		}
 	case input.Status != nil:
 		status := issue.Status(*input.Status)
-		err := h.service.SetStatus(r.Context(), scope, id, status)
+		err := h.service.SetStatus(r.Context(), scope, actor, id, status)
 		if !h.applyTriageError(w, "set issue status", err) {
 			return
 		}
 	}
 	if input.assigneeSet {
-		var actorID int64
-		if user, ok := UserFromContext(r.Context()); ok {
-			actorID = user.ID
-		}
-		err := h.service.SetAssignee(r.Context(), scope, id, input.AssigneeID, actorID)
+		err := h.service.SetAssignee(r.Context(), scope, actor, id, input.AssigneeID)
 		if !h.applyTriageError(w, "set issue assignee", err) {
 			return
 		}
@@ -413,6 +411,11 @@ func (h *IssueHandler) PatchIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toDetailResponse(detail))
+}
+
+func dashboardActor(r *http.Request) issue.Actor {
+	user, _ := UserFromContext(r.Context())
+	return issue.Actor{UserID: user.ID, Source: issue.SourceDashboard}
 }
 
 func parseResolvedIn(status *string, release string) (issue.ResolvedIn, error) {
@@ -533,7 +536,7 @@ func (h *IssueHandler) MergeIssue(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.MergeIssue(r.Context(), scope, id, input.TargetID)
+	detail, err := h.service.MergeIssue(r.Context(), scope, dashboardActor(r), id, input.TargetID)
 	if !h.applyMergeError(w, err) {
 		return
 	}

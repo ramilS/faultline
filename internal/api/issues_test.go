@@ -33,6 +33,11 @@ func containsPredicate(predicates []issue.Predicate, want issue.Predicate) bool 
 }
 
 type stubIssueService struct {
+	actors            []issue.Actor
+	changes           issue.ChangePage
+	lastChangesScope  access.Scope
+	lastChangesBefore int64
+
 	page        issue.Page
 	detail      issue.Detail
 	lastFilters issue.ListFilters
@@ -93,30 +98,35 @@ func (s *stubIssueService) IssueDetail(_ context.Context, scope access.Scope, _ 
 	s.lastDetailScope = scope
 	return s.detail, s.err
 }
-func (s *stubIssueService) SetStatus(_ context.Context, scope access.Scope, _ int64, status issue.Status) error {
+func (s *stubIssueService) SetStatus(_ context.Context, scope access.Scope, actor issue.Actor, _ int64, status issue.Status) error {
 	s.lastStatus = status
+	s.actors = append(s.actors, actor)
 	s.lastSetStatusScope = scope
 	return s.err
 }
-func (s *stubIssueService) Rename(_ context.Context, _ access.Scope, _ int64, title string) error {
+func (s *stubIssueService) Rename(_ context.Context, _ access.Scope, actor issue.Actor, _ int64, title string) error {
+	s.actors = append(s.actors, actor)
 	s.lastTitle = &title
 	if s.renameErr != nil {
 		return s.renameErr
 	}
 	return s.err
 }
-func (s *stubIssueService) ResolveIn(_ context.Context, _ access.Scope, _ int64, resolved issue.ResolvedIn) error {
+func (s *stubIssueService) ResolveIn(_ context.Context, _ access.Scope, actor issue.Actor, _ int64, resolved issue.ResolvedIn) error {
+	s.actors = append(s.actors, actor)
 	s.lastResolvedIn = &resolved
 	return s.err
 }
-func (s *stubIssueService) Ignore(_ context.Context, _ access.Scope, _ int64, condition issue.IgnoreCondition) error {
+func (s *stubIssueService) Ignore(_ context.Context, _ access.Scope, actor issue.Actor, _ int64, condition issue.IgnoreCondition) error {
+	s.actors = append(s.actors, actor)
 	s.lastIgnore = &condition
 	if s.ignoreErr != nil {
 		return s.ignoreErr
 	}
 	return s.err
 }
-func (s *stubIssueService) SetAssignee(_ context.Context, scope access.Scope, _ int64, assignee *int64, _ int64) error {
+func (s *stubIssueService) SetAssignee(_ context.Context, scope access.Scope, actor issue.Actor, _ int64, assignee *int64) error {
+	s.actors = append(s.actors, actor)
 	s.lastAssign = assignee
 	s.assignSet = true
 	s.lastSetAssigneeScope = scope
@@ -155,7 +165,12 @@ func (s *stubIssueService) IssueUsers(_ context.Context, scope access.Scope, _ i
 	s.lastUserFacetScope = scope
 	return s.userFacet, s.err
 }
-func (s *stubIssueService) MergeIssue(_ context.Context, scope access.Scope, sourceID, targetID int64) (issue.Detail, error) {
+func (s *stubIssueService) Changes(_ context.Context, scope access.Scope, _, before int64) (issue.ChangePage, error) {
+	s.lastChangesScope, s.lastChangesBefore = scope, before
+	return s.changes, s.err
+}
+func (s *stubIssueService) MergeIssue(_ context.Context, scope access.Scope, actor issue.Actor, sourceID, targetID int64) (issue.Detail, error) {
+	s.actors = append(s.actors, actor)
 	s.lastMergeSource, s.lastMergeTarget = sourceID, targetID
 	s.lastMergeScope = scope
 	return s.mergeDetail, s.err

@@ -227,15 +227,15 @@ func TestIssueDetailReadsHonourScope(t *testing.T) {
 		assertNotFound(t, err)
 	})
 	t.Run("UpdateStatus refuses a foreign issue", func(t *testing.T) {
-		err := repository.UpdateStatus(ctx, scope, foreignIssue, issue.StatusResolved)
+		err := repository.UpdateStatus(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, foreignIssue, issue.StatusResolved)
 		assertNotFound(t, err)
 		assertStatusUnchanged(t, pool, foreignIssue, "unresolved")
 	})
 	t.Run("MergeIssue refuses a foreign participant", func(t *testing.T) {
 		local := issueIDForProjectSlug(t, pool, "web")
-		_, err := repository.MergeIssue(ctx, scope, foreignIssue, local)
+		_, err := repository.MergeIssue(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, foreignIssue, local)
 		assertNotFound(t, err)
-		_, err = repository.MergeIssue(ctx, scope, local, foreignIssue)
+		_, err = repository.MergeIssue(ctx, scope, issue.Actor{Source: issue.SourceDashboard}, local, foreignIssue)
 		assertNotFound(t, err)
 	})
 }

@@ -14,16 +14,16 @@ import (
 type Repository interface {
 	List(context.Context, ListFilters) (Page, error)
 	Detail(context.Context, access.Scope, int64) (Detail, error)
-	UpdateStatus(context.Context, access.Scope, int64, Status) error
+	UpdateStatus(context.Context, access.Scope, Actor, int64, Status) error
 	// Rename stores the issue's custom title; "" clears it.
-	Rename(ctx context.Context, scope access.Scope, id int64, title string) error
-	Ignore(context.Context, access.Scope, int64, IgnoreCondition) error
+	Rename(ctx context.Context, scope access.Scope, actor Actor, id int64, title string) error
+	Ignore(context.Context, access.Scope, Actor, int64, IgnoreCondition) error
 	// ResolveIn resolves the issue until an event of that version or a newer one.
-	ResolveIn(context.Context, access.Scope, int64, ResolvedIn) error
+	ResolveIn(context.Context, access.Scope, Actor, int64, ResolvedIn) error
 	// Assign sets or clears the assignee. When it hands the issue to a new
-	// user other than actorID, the user is owed a personal Telegram message
+	// user other than the actor, the user is owed a personal Telegram message
 	// if they asked for one, queued in the same transaction.
-	Assign(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error
+	Assign(ctx context.Context, scope access.Scope, actor Actor, id int64, assigneeID *int64) error
 	// CanBeAssigned reports whether userID may be assigned issueID: the
 	// account exists, is not deactivated, and reaches the issue's project.
 	// The foreign key on issues.assignee_id already proves existence;
@@ -34,7 +34,10 @@ type Repository interface {
 	Event(context.Context, access.Scope, uuid.UUID) (EventDetail, error)
 	Stats(context.Context, access.Scope, int64, Period) ([]Bucket, error)
 	Timeline(context.Context, access.Scope, uuid.UUID) ([]Span, error)
-	MergeIssue(context.Context, access.Scope, int64, int64) (Detail, error)
+	MergeIssue(ctx context.Context, scope access.Scope, actor Actor, sourceID, targetID int64) (Detail, error)
+	// Changes returns up to limit changes of the issue, newest first, that are
+	// older than the change before; 0 starts from the newest.
+	Changes(ctx context.Context, scope access.Scope, issueID, before int64, limit int) (ChangePage, error)
 	// DeleteIssues deletes the live issues among ids that scope reaches, with
 	// the issues merged into them, and queues their events for purging. It
 	// returns how many of ids it deleted.
@@ -175,25 +178,25 @@ func (s *Service) RecordView(ctx context.Context, scope access.Scope, userID, is
 	return nil
 }
 
-func (s *Service) SetStatus(ctx context.Context, scope access.Scope, id int64, status Status) error {
+func (s *Service) SetStatus(ctx context.Context, scope access.Scope, actor Actor, id int64, status Status) error {
 	if !ValidateStatus(status) {
 		return fmt.Errorf("invalid status")
 	}
-	if err := s.repository.UpdateStatus(ctx, scope, id, status); err != nil {
+	if err := s.repository.UpdateStatus(ctx, scope, actor, id, status); err != nil {
 		return fmt.Errorf("set issue status: %w", err)
 	}
 	return nil
 }
 
-func (s *Service) ResolveIn(ctx context.Context, scope access.Scope, id int64, resolved ResolvedIn) error {
-	if err := s.repository.ResolveIn(ctx, scope, id, resolved); err != nil {
+func (s *Service) ResolveIn(ctx context.Context, scope access.Scope, actor Actor, id int64, resolved ResolvedIn) error {
+	if err := s.repository.ResolveIn(ctx, scope, actor, id, resolved); err != nil {
 		return fmt.Errorf("resolve issue in a version: %w", err)
 	}
 	return nil
 }
 
-func (s *Service) Ignore(ctx context.Context, scope access.Scope, id int64, condition IgnoreCondition) error {
-	if err := s.repository.Ignore(ctx, scope, id, condition); err != nil {
+func (s *Service) Ignore(ctx context.Context, scope access.Scope, actor Actor, id int64, condition IgnoreCondition) error {
+	if err := s.repository.Ignore(ctx, scope, actor, id, condition); err != nil {
 		return fmt.Errorf("ignore issue: %w", err)
 	}
 	return nil
@@ -206,7 +209,7 @@ func (s *Service) Ignore(ctx context.Context, scope access.Scope, id int64, cond
 // Deactivation and access changes are never retroactive, so past assignments
 // made while a user qualified stay exactly as they were — this guards the
 // write, not the history.
-func (s *Service) SetAssignee(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error {
+func (s *Service) SetAssignee(ctx context.Context, scope access.Scope, actor Actor, id int64, assigneeID *int64) error {
 	if assigneeID != nil {
 		if *assigneeID <= 0 {
 			return fmt.Errorf("invalid assignee id: %w", ErrInvalidAssignee)
@@ -219,7 +222,7 @@ func (s *Service) SetAssignee(ctx context.Context, scope access.Scope, id int64,
 			return fmt.Errorf("assignee %d is not assignable: %w", *assigneeID, ErrInvalidAssignee)
 		}
 	}
-	if err := s.repository.Assign(ctx, scope, id, assigneeID, actorID); err != nil {
+	if err := s.repository.Assign(ctx, scope, actor, id, assigneeID); err != nil {
 		return fmt.Errorf("set issue assignee: %w", err)
 	}
 	return nil
@@ -314,11 +317,11 @@ func (s *Service) Timeline(ctx context.Context, scope access.Scope, eventID uuid
 // MergeIssue merges sourceID into targetID: future matching events land on
 // targetID via two auto-generated fingerprint-kind grouping rules, and
 // sourceID is tombstoned (merged_into_id set), not deleted.
-func (s *Service) MergeIssue(ctx context.Context, scope access.Scope, sourceID, targetID int64) (Detail, error) {
+func (s *Service) MergeIssue(ctx context.Context, scope access.Scope, actor Actor, sourceID, targetID int64) (Detail, error) {
 	if sourceID == targetID {
 		return Detail{}, fmt.Errorf("merge issue: %w", ErrSameIssue)
 	}
-	detail, err := s.repository.MergeIssue(ctx, scope, sourceID, targetID)
+	detail, err := s.repository.MergeIssue(ctx, scope, actor, sourceID, targetID)
 	if err != nil {
 		return Detail{}, fmt.Errorf("merge issue: %w", err)
 	}

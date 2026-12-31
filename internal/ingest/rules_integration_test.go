@@ -263,7 +263,7 @@ func TestRuleDrivenMergeRoutesFutureEventToTargetIssue(t *testing.T) {
 		t.Fatalf("issue count before merge = %d, want 2", issueCountBeforeMerge)
 	}
 
-	if _, err := issueService.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := issueService.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge issue: %v", err)
 	}
 
@@ -424,7 +424,7 @@ func TestRuleDrivenMergeRuleDerivedSourceSignalRoutesToTargetAfterMerge(t *testi
 		t.Fatalf("source times_seen before merge: %v", err)
 	}
 
-	if _, err := issueService.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := issueService.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge issue: %v", err)
 	}
 
@@ -567,7 +567,7 @@ func TestRuleDrivenMergeRuleDerivedTargetSignalRoutesToTargetNotADuplicate(t *te
 	// grouping.MergeFingerprint(targetID), and the target-side alias rule
 	// (fingerprint:targetFingerprint -> merged,issue-<targetID>) becomes the
 	// only path back to it for a future rule match.
-	if _, err := issueService.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := issueService.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge issue: %v", err)
 	}
 

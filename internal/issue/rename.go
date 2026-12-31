@@ -30,12 +30,12 @@ func NormalizeCustomTitle(title string) (string, error) {
 }
 
 // Rename sets the issue's custom title, or clears it when title is blank.
-func (s *Service) Rename(ctx context.Context, scope access.Scope, id int64, title string) error {
+func (s *Service) Rename(ctx context.Context, scope access.Scope, actor Actor, id int64, title string) error {
 	normalized, err := NormalizeCustomTitle(title)
 	if err != nil {
 		return err
 	}
-	if err := s.repository.Rename(ctx, scope, id, normalized); err != nil {
+	if err := s.repository.Rename(ctx, scope, actor, id, normalized); err != nil {
 		return fmt.Errorf("rename issue: %w", err)
 	}
 	return nil

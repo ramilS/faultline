@@ -412,17 +412,17 @@ func (repository *issueRepository) RecordView(ctx context.Context, scope access.
 	return nil
 }
 
-func (repository *issueRepository) UpdateStatus(ctx context.Context, scope access.Scope, id int64, status issue.Status) error {
-	return repository.setStatus(ctx, scope, id, status, issue.ResolvedIn{})
+func (repository *issueRepository) UpdateStatus(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, status issue.Status) error {
+	return repository.setStatus(ctx, scope, actor, id, status, issue.ResolvedIn{})
 }
 
-func (repository *issueRepository) ResolveIn(ctx context.Context, scope access.Scope, id int64, resolved issue.ResolvedIn) error {
-	return repository.setStatus(ctx, scope, id, issue.StatusResolved, resolved)
+func (repository *issueRepository) ResolveIn(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, resolved issue.ResolvedIn) error {
+	return repository.setStatus(ctx, scope, actor, id, issue.StatusResolved, resolved)
 }
 
 // setStatus queues the channels' status notifications in the same
 // transaction, when the status actually changed.
-func (repository *issueRepository) setStatus(ctx context.Context, scope access.Scope, id int64, status issue.Status, resolved issue.ResolvedIn) error {
+func (repository *issueRepository) setStatus(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, status issue.Status, resolved issue.ResolvedIn) error {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin update issue status: %w", err)
@@ -433,16 +433,19 @@ func (repository *issueRepository) setStatus(ctx context.Context, scope access.S
 	if err != nil {
 		return translateIssueError("update issue status", err)
 	}
-	_, err = tx.Exec(ctx, `
-		UPDATE issues SET status = $2::issue_status,
-		       regressed_at         = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_at END,
-		       regressed_in_release = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_in_release END,
-		       escalated_at         = CASE WHEN $2::issue_status = 'unresolved' THEN escalated_at END,
-		       resolved_in_release  = CASE WHEN $2::issue_status = 'unresolved' THEN resolved_in_release ELSE NULLIF($3, '') END,
-		       resolved_in_version  = CASE WHEN $2::issue_status = 'unresolved' THEN resolved_in_version ELSE $4::text::bigint[] END,
-		       ignored_until = NULL, ignore_until_times_seen = NULL, ignore_until_users_seen = NULL, ignore_threshold = NULL
-		WHERE id = $1
-	`, id, string(status), resolved.Release, versionLiteral(resolved.Version))
+	err = recordIssueChange(ctx, tx, actor, id, issue.ChangeOfStatus, func() error {
+		_, err := tx.Exec(ctx, `
+			UPDATE issues SET status = $2::issue_status,
+			       regressed_at         = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_at END,
+			       regressed_in_release = CASE WHEN $2::issue_status = 'unresolved' THEN regressed_in_release END,
+			       escalated_at         = CASE WHEN $2::issue_status = 'unresolved' THEN escalated_at END,
+			       resolved_in_release  = CASE WHEN $2::issue_status = 'unresolved' THEN resolved_in_release ELSE NULLIF($3, '') END,
+			       resolved_in_version  = CASE WHEN $2::issue_status = 'unresolved' THEN resolved_in_version ELSE $4::text::bigint[] END,
+			       ignored_until = NULL, ignore_until_times_seen = NULL, ignore_until_users_seen = NULL, ignore_threshold = NULL
+			WHERE id = $1
+		`, id, string(status), resolved.Release, versionLiteral(resolved.Version))
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("update issue status: %w", err)
 	}
@@ -457,16 +460,28 @@ func (repository *issueRepository) setStatus(ctx context.Context, scope access.S
 	return nil
 }
 
-func (repository *issueRepository) Rename(ctx context.Context, scope access.Scope, id int64, title string) error {
-	predicate, scopeArgs := scopePredicate(scope, "project_id", 3)
-	args := append([]any{id, title}, scopeArgs...)
-	var updated int64
-	err := repository.pool.QueryRow(ctx, `
-		UPDATE issues SET custom_title = $2
-		WHERE id = $1 AND merged_into_id IS NULL`+predicate+` RETURNING id
-	`, args...).Scan(&updated)
+func (repository *issueRepository) Rename(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, title string) error {
+	tx, err := repository.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin rename issue: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := lockIssueStatus(ctx, tx, scope, id); err != nil {
+		return translateIssueError("rename issue", err)
+	}
+	err = recordIssueChange(ctx, tx, actor, id, issue.ChangeOfTitle, func() error {
+		var updated int64
+		return tx.QueryRow(ctx, `
+			UPDATE issues SET custom_title = $2
+			WHERE id = $1 AND merged_into_id IS NULL RETURNING id
+		`, id, title).Scan(&updated)
+	})
 	if err != nil {
 		return translateIssueError("rename issue", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit rename issue: %w", err)
 	}
 	return nil
 }
@@ -497,7 +512,7 @@ func statusTrigger(status issue.Status) notify.Trigger {
 	return notify.TriggerUnresolved
 }
 
-func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scope, id int64, condition issue.IgnoreCondition) error {
+func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, condition issue.IgnoreCondition) error {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin ignore issue: %w", err)
@@ -510,15 +525,17 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 	}
 	args := []any{id, string(condition.Kind), int64(condition.Duration / time.Second), condition.Count}
 	var usersTarget *int64
-	err = tx.QueryRow(ctx, `
-		UPDATE issues SET status = 'ignored',
-		       regressed_at = NULL, regressed_in_release = NULL, escalated_at = NULL,
-		       ignored_until           = CASE WHEN $2::text = 'duration' THEN now() + $3::bigint * interval '1 second' END,
-		       ignore_until_times_seen = CASE WHEN $2::text = 'events' THEN times_seen + $4::bigint END,
-		       ignore_until_users_seen = CASE WHEN $2::text = 'users' THEN users_seen + $4::bigint END,
-		       ignore_threshold        = CASE WHEN $2::text IN ('events', 'users') THEN $4::bigint END
-		WHERE id = $1 RETURNING ignore_until_users_seen
-	`, args...).Scan(&usersTarget)
+	err = recordIssueChange(ctx, tx, actor, id, issue.ChangeOfStatus, func() error {
+		return tx.QueryRow(ctx, `
+			UPDATE issues SET status = 'ignored',
+			       regressed_at = NULL, regressed_in_release = NULL, escalated_at = NULL,
+			       ignored_until           = CASE WHEN $2::text = 'duration' THEN now() + $3::bigint * interval '1 second' END,
+			       ignore_until_times_seen = CASE WHEN $2::text = 'events' THEN times_seen + $4::bigint END,
+			       ignore_until_users_seen = CASE WHEN $2::text = 'users' THEN users_seen + $4::bigint END,
+			       ignore_threshold        = CASE WHEN $2::text IN ('events', 'users') THEN $4::bigint END
+			WHERE id = $1 RETURNING ignore_until_users_seen
+		`, args...).Scan(&usersTarget)
+	})
 	if err != nil {
 		return translateIssueError("ignore issue", err)
 	}
@@ -542,7 +559,7 @@ func (repository *issueRepository) Ignore(ctx context.Context, scope access.Scop
 // Assign queues the personal Telegram message in the assignment's own
 // transaction, so a message is owed exactly when the assignment committed.
 // Re-assigning the same user, and assigning oneself, owes none.
-func (repository *issueRepository) Assign(ctx context.Context, scope access.Scope, id int64, assigneeID *int64, actorID int64) error {
+func (repository *issueRepository) Assign(ctx context.Context, scope access.Scope, actor issue.Actor, id int64, assigneeID *int64) error {
 	tx, err := repository.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin assign issue: %w", err)
@@ -555,19 +572,23 @@ func (repository *issueRepository) Assign(ctx context.Context, scope access.Scop
 	if err != nil {
 		return translateIssueError("assign issue", err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE issues SET assignee_id = $2 WHERE id = $1`, id, assigneeID); err != nil {
+	err = recordIssueChange(ctx, tx, actor, id, issue.ChangeOfAssignee, func() error {
+		_, err := tx.Exec(ctx, `UPDATE issues SET assignee_id = $2 WHERE id = $1`, id, assigneeID)
+		return err
+	})
+	if err != nil {
 		if pgError, ok := errors.AsType[*pgconn.PgError](err); ok && pgError.Code == "23503" {
 			return fmt.Errorf("assign issue: %w", issue.ErrInvalidAssignee)
 		}
 		return fmt.Errorf("assign issue: %w", err)
 	}
-	newlyAssigned := assigneeID != nil && *assigneeID != actorID && (previous == nil || *previous != *assigneeID)
+	newlyAssigned := assigneeID != nil && *assigneeID != actor.UserID && (previous == nil || *previous != *assigneeID)
 	if newlyAssigned {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO telegram_direct_messages (user_id, issue_id, trigger, assigned_by)
 			SELECT l.user_id, $2, 'assigned', COALESCE((SELECT COALESCE(NULLIF(name, ''), email) FROM users WHERE id = $3), '')
 			FROM telegram_links l WHERE l.user_id = $1 AND l.notify_assigned
-		`, *assigneeID, id, actorID); err != nil {
+		`, *assigneeID, id, actor.UserID); err != nil {
 			return fmt.Errorf("queue telegram assignment message: %w", err)
 		}
 	}
@@ -673,7 +694,7 @@ func (repository *issueRepository) lockMergeParticipants(ctx context.Context, tx
 // to it (skipping any that would be provably unreachable — see the alias
 // insertion step below), reassign events, fold tag facets and counters,
 // tombstone source, and invalidate the target project's rule cache entry.
-func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.Scope, sourceID, targetID int64) (issue.Detail, error) {
+func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.Scope, actor issue.Actor, sourceID, targetID int64) (issue.Detail, error) {
 	// Service.MergeIssue already rejects this, but guard it here too: with
 	// source == target the steps below would fold an issue's tag facets and
 	// counters into itself (doubling both) and then tombstone it onto its own
@@ -827,6 +848,9 @@ func (repository *issueRepository) MergeIssue(ctx context.Context, scope access.
 
 	if _, err := tx.Exec(ctx, `UPDATE issues SET merged_into_id = $2 WHERE id = $1`, sourceID, targetID); err != nil {
 		return issue.Detail{}, fmt.Errorf("merge issue: tombstone source: %w", err)
+	}
+	if err := recordIssueMerge(ctx, tx, actor, sourceID, targetID); err != nil {
+		return issue.Detail{}, fmt.Errorf("merge issue: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -1045,9 +1069,10 @@ func sortCursorValue(sort issue.Sort, listed issue.Issue) string {
 	}
 }
 
-func deref(value *string) string {
+func deref[T any](value *T) T {
 	if value == nil {
-		return ""
+		var zero T
+		return zero
 	}
 	return *value
 }

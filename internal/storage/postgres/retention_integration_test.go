@@ -172,7 +172,7 @@ func TestMergeKeepsAggregateHistoryOlderThanRetainedEvents(t *testing.T) {
 		ReportError:                func(err error) { reportedErr = err },
 		AfterMergeSparklineRefresh: func() { close(refreshDone) },
 	})
-	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), sourceID, targetID); err != nil {
+	if _, err := repository.MergeIssue(ctx, access.Unrestricted(), issue.Actor{Source: issue.SourceDashboard}, sourceID, targetID); err != nil {
 		t.Fatalf("merge issue: %v", err)
 	}
 	select {

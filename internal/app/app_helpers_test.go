@@ -319,19 +319,19 @@ func (*stubIssueService) ListIssues(context.Context, issue.ListFilters) (issue.P
 func (*stubIssueService) IssueDetail(context.Context, access.Scope, int64) (issue.Detail, error) {
 	return issue.Detail{}, nil
 }
-func (*stubIssueService) Rename(context.Context, access.Scope, int64, string) error {
+func (*stubIssueService) Rename(context.Context, access.Scope, issue.Actor, int64, string) error {
 	return nil
 }
-func (*stubIssueService) SetStatus(context.Context, access.Scope, int64, issue.Status) error {
+func (*stubIssueService) SetStatus(context.Context, access.Scope, issue.Actor, int64, issue.Status) error {
 	return nil
 }
-func (*stubIssueService) ResolveIn(context.Context, access.Scope, int64, issue.ResolvedIn) error {
+func (*stubIssueService) ResolveIn(context.Context, access.Scope, issue.Actor, int64, issue.ResolvedIn) error {
 	return nil
 }
-func (*stubIssueService) Ignore(context.Context, access.Scope, int64, issue.IgnoreCondition) error {
+func (*stubIssueService) Ignore(context.Context, access.Scope, issue.Actor, int64, issue.IgnoreCondition) error {
 	return nil
 }
-func (*stubIssueService) SetAssignee(context.Context, access.Scope, int64, *int64, int64) error {
+func (*stubIssueService) SetAssignee(context.Context, access.Scope, issue.Actor, int64, *int64) error {
 	return nil
 }
 func (*stubIssueService) IssueEvents(context.Context, access.Scope, issue.EventQuery) (issue.EventPage, error) {
@@ -349,7 +349,10 @@ func (*stubIssueService) IssueStats(context.Context, access.Scope, int64, issue.
 func (*stubIssueService) Timeline(context.Context, access.Scope, uuid.UUID) ([]issue.Span, error) {
 	return nil, nil
 }
-func (*stubIssueService) MergeIssue(context.Context, access.Scope, int64, int64) (issue.Detail, error) {
+func (*stubIssueService) Changes(context.Context, access.Scope, int64, int64) (issue.ChangePage, error) {
+	return issue.ChangePage{}, nil
+}
+func (*stubIssueService) MergeIssue(context.Context, access.Scope, issue.Actor, int64, int64) (issue.Detail, error) {
 	return issue.Detail{}, nil
 }
 func (*stubIssueService) DeleteIssue(context.Context, access.Scope, int64) error {

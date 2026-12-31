@@ -265,6 +265,43 @@ export interface UserFeedbackPage {
   total: number;
 }
 
+export interface ChangePerson {
+  id: number;
+  name: string;
+  kind: "human" | "agent";
+}
+
+export interface ChangedStatus {
+  status: IssueStatus;
+  resolved_in_release: string | null;
+  ignore_until: { kind: "duration"; until: string; count: null } | { kind: "events" | "users"; until: null; count: number } | null;
+}
+
+interface IssueChangeOf<Kind extends string, Before, After = Before> {
+  id: number;
+  kind: Kind;
+  /** Null once the account is gone. */
+  author: ChangePerson | null;
+  source: "dashboard" | "mcp" | "telegram";
+  api_token_id: number | null;
+  oauth_grant_id: number | null;
+  created_at: string;
+  before: Before;
+  after: After;
+}
+
+export type IssueChange =
+  | IssueChangeOf<"status", ChangedStatus>
+  | IssueChangeOf<"title", { title: string }>
+  | IssueChangeOf<"assignee", { assignee: ChangePerson | null }>
+  | IssueChangeOf<"merge", null, { merged_issue_id: number }>;
+
+export interface IssueChangesPage {
+  changes: IssueChange[];
+  /** Pass it back to read the older changes; null on the last page. */
+  next_before: number | null;
+}
+
 export interface EventSummary {
   event_id: string;
   timestamp: string;
@@ -1177,6 +1214,7 @@ export interface FaultlineApi {
   revokeDigestLinks(id: number): Promise<void>;
   listIssueUsers(id: number): Promise<IssueUsersFacet>;
   listIssueFeedback(id: number): Promise<UserFeedbackPage>;
+  listIssueChanges(id: number, before?: number): Promise<IssueChangesPage>;
   getTimeline(eventId: string): Promise<Span[]>;
   getDataScrubbing(slug: string): Promise<DataScrubbingView>;
   updateDataScrubbing(slug: string, input: DataScrubbing): Promise<DataScrubbing>;
@@ -1486,6 +1524,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     },
     listIssueFeedback: async (id) => {
       return request<UserFeedbackPage>(fetchImpl, `/api/v1/issues/${id}/feedback`, { method: "GET" });
+    },
+    listIssueChanges: async (id, before) => {
+      const query = before === undefined ? "" : `?before=${before}`;
+      return request<IssueChangesPage>(fetchImpl, `/api/v1/issues/${id}/changes${query}`, { method: "GET" });
     },
     getTimeline: async (eventId) => {
       const body = await request<{ spans: Span[] }>(
