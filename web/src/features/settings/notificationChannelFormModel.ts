@@ -427,6 +427,10 @@ export function describeTriggers(channel: NotificationChannel): string {
 }
 
 /** "All projects", the listed slugs, or null for a project's own channel or integration. */
+export function servesProject(shared: { enabled: boolean; all_projects: boolean; projects: readonly string[] }, slug: string): boolean {
+  return shared.enabled && (shared.all_projects || shared.projects.includes(slug));
+}
+
 export function describeProjects(scope: Pick<NotificationChannel, "all_projects" | "projects">): string | null {
   if (scope.all_projects) {
     return "All projects";

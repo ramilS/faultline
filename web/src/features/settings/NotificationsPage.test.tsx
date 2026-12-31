@@ -107,8 +107,12 @@ describe("NotificationsPage", () => {
     renderPage();
 
     expect(await screen.findByText("Backend on-call")).toBeDefined();
-    expect(screen.getByText("New issues and regressions · error and above · production")).toBeDefined();
-    expect(screen.getByText("New issues and regressions · error and above · production · customer=acme")).toBeDefined();
+    const [, everyone, acme] = screen.getAllByRole("row");
+    for (const filter of ["New issues and regressions", "error and above", "production"]) {
+      expect(within(everyone).getByText(filter)).toBeDefined();
+    }
+    expect(within(everyone).queryByText("customer=acme")).toBeNull();
+    expect(within(acme).getByText("customer=acme")).toBeDefined();
     expect(screen.getByText(/bot was kicked from the group chat/)).toBeDefined();
     expect(listChannels).toHaveBeenCalledWith("shop");
   });
@@ -179,12 +183,40 @@ describe("NotificationsPage", () => {
     expect(await screen.findByText("No notification channels yet")).toBeDefined();
   });
 
+  it("shows the channels for all projects that serve this one instead of claiming there are none", async () => {
+    listChannels.mockImplementation(async (slug) =>
+      slug === null
+        ? [
+            { ...telegram, id: 11, name: "Everyone", all_projects: true },
+            { ...telegram, id: 12, name: "Shop team", projects: ["shop"] },
+            { ...telegram, id: 13, name: "Billing team", projects: ["billing"] },
+            { ...telegram, id: 14, name: "Switched off", all_projects: true, enabled: false }
+          ]
+        : []
+    );
+    listAttempts.mockResolvedValue([]);
+
+    renderPage();
+
+    const shared = await screen.findByRole("region", { name: "Also active here, set up in Notifications for all projects" });
+    expect(within(shared).getByText("Everyone")).toBeDefined();
+    expect(within(shared).getByText("Shop team")).toBeDefined();
+    expect(screen.queryByText("Billing team")).toBeNull();
+    expect(screen.queryByText("Switched off")).toBeNull();
+    expect(screen.queryByText("No notification channels yet")).toBeNull();
+    expect(within(shared).getByRole("link").getAttribute("href")).toBe("/settings/notifications");
+    expect(within(shared).queryByRole("button", { name: "Edit Everyone" })).toBeNull();
+
+    fireEvent.click(within(shared).getByRole("button", { name: "Deliveries to Everyone" }));
+    await waitFor(() => expect(listAttempts).toHaveBeenCalledWith(null, 11));
+  });
+
   it("creates a Telegram channel from the form", async () => {
     listChannels.mockResolvedValue([]);
     createChannel.mockResolvedValue(telegram);
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Backend on-call" } });
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
@@ -192,10 +224,10 @@ describe("NotificationsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add tag filter" }));
     fireEvent.change(screen.getByLabelText("Tag filter 1 key"), { target: { value: "customer" } });
     fireEvent.change(screen.getByLabelText("Tag filter 1 value"), { target: { value: "acme-*" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Regressions, when a resolved or ignored issue comes back" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Resolve and Ignore buttons under each message" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Resolved — someone resolved the issue" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "New release — the first event of a release" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Resolved" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "New release" }));
     fireEvent.click(screen.getByRole("button", { name: "Add mute rule" }));
     chooseOption("Mute rule 1 field", "Exception type");
     fireEvent.change(screen.getByLabelText("Mute rule 1 pattern"), { target: { value: " ^ChunkLoadError$ " } });
@@ -224,7 +256,7 @@ describe("NotificationsPage", () => {
       })
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(listChannels).toHaveBeenCalledTimes(2);
+    expect(listChannels.mock.calls.filter(([slug]) => slug === "shop")).toHaveLength(2);
   });
 
   it("creates a frequency-only channel and refuses a window longer than a day", async () => {
@@ -232,13 +264,13 @@ describe("NotificationsPage", () => {
     createChannel.mockResolvedValue({ ...telegram, notify_new: false, notify_regression: false, threshold: { count: 50, window_minutes: 5 } });
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Spikes" } });
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "New issues" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Regressions — a resolved issue seen again, or an ignored one back" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Frequency — an issue receives many events in a short time" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Regressions, when a resolved or ignored issue comes back" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Many events of one issue in a short time" }));
     fireEvent.change(screen.getByLabelText("Events"), { target: { value: "50" } });
     fireEvent.change(screen.getByLabelText("Within (minutes)"), { target: { value: "1441" } });
     fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
@@ -262,7 +294,7 @@ describe("NotificationsPage", () => {
     createChannel.mockResolvedValue({ ...telegram, kind: "webhook" });
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     chooseOption("Type", "Webhook");
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Incident bot" } });
     fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://hooks.example/faultline" } });
@@ -281,7 +313,7 @@ describe("NotificationsPage", () => {
     listChannels.mockResolvedValue([]);
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ops" } });
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-100" } });
     fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
@@ -295,7 +327,7 @@ describe("NotificationsPage", () => {
     createChannel.mockRejectedValue(new ApiError(400, "bot token must look like 123456789:AA... as issued by @BotFather", null));
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ops" } });
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-100" } });
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "nope" } });
@@ -327,7 +359,7 @@ describe("NotificationsPage", () => {
     createChannel.mockResolvedValue(telegram);
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ops" } });
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-100" } });
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });
@@ -379,8 +411,11 @@ describe("NotificationsPage", () => {
   });
 
   it("deletes a channel after confirmation", async () => {
-    listChannels.mockResolvedValueOnce([telegram]).mockResolvedValueOnce([]);
-    deleteChannel.mockResolvedValue(undefined);
+    let stored = [telegram];
+    listChannels.mockImplementation(async (slug) => (slug === "shop" ? stored : []));
+    deleteChannel.mockImplementation(async () => {
+      stored = [];
+    });
 
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Delete Backend on-call" }));
@@ -417,8 +452,8 @@ describe("InstanceNotificationsPage", () => {
 
     renderInstancePage();
 
-    expect(await screen.findByText("All projects · New issues and regressions · error and above · production")).toBeDefined();
-    expect(screen.getByText("billing · New issues and regressions · error and above · production")).toBeDefined();
+    expect(await screen.findByText("All projects")).toBeDefined();
+    expect(screen.getByText("billing")).toBeDefined();
     expect(listChannels).toHaveBeenCalledWith(null);
     expect(getMuteRules).not.toHaveBeenCalled();
   });
@@ -428,7 +463,7 @@ describe("InstanceNotificationsPage", () => {
     createChannel.mockResolvedValue(telegram);
 
     renderInstancePage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first channel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Payments" } });
     fireEvent.change(screen.getByLabelText("Chat ID"), { target: { value: "-1001234567890" } });
     fireEvent.change(screen.getByLabelText("Bot token"), { target: { value: "123456789:token" } });

@@ -247,13 +247,13 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
           />
           <CheckboxField
             id="channel-notify-regression"
-            label="Regressions — a resolved issue seen again, or an ignored one back"
+            label="Regressions, when a resolved or ignored issue comes back"
             checked={values.notifyRegression}
             onChange={(checked) => update({ notifyRegression: checked })}
           />
           <CheckboxField
             id="channel-notify-threshold"
-            label="Frequency — an issue receives many events in a short time"
+            label="Many events of one issue in a short time"
             checked={values.notifyThreshold}
             onChange={(checked) => update({ notifyThreshold: checked })}
           />
@@ -299,31 +299,31 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
           )}
           <CheckboxField
             id="channel-notify-resolved"
-            label="Resolved — someone resolved the issue"
+            label="Resolved"
             checked={values.notifyResolved}
             onChange={(checked) => update({ notifyResolved: checked })}
           />
           <CheckboxField
             id="channel-notify-ignored"
-            label="Ignored — someone ignored the issue"
+            label="Ignored"
             checked={values.notifyIgnored}
             onChange={(checked) => update({ notifyIgnored: checked })}
           />
           <CheckboxField
             id="channel-notify-unresolved"
-            label="Unresolved — someone reopened the issue"
+            label="Reopened"
             checked={values.notifyUnresolved}
             onChange={(checked) => update({ notifyUnresolved: checked })}
           />
           <CheckboxField
             id="channel-notify-release"
-            label="New release — the first event of a release"
+            label="New release"
             checked={values.notifyRelease}
             onChange={(checked) => update({ notifyRelease: checked })}
           />
           <CheckboxField
             id="channel-notify-spike"
-            label="Event spike — spike protection started dropping a project's events"
+            label="Spike protection starts dropping events"
             checked={values.notifySpike}
             onChange={(checked) => update({ notifySpike: checked })}
           />

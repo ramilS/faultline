@@ -100,14 +100,14 @@ export function TrackerForm({ slug, integration, onSaved, onCancel }: TrackerFor
             </Select>
           </div>
 
-          <Field id="tracker-name" label="Name" error={errors.name} hint="Shown on the issue page.">
+          <Field id="tracker-name" label="Name" error={errors.name}>
             <Input
               id="tracker-name"
               value={values.name}
               onChange={(event) => update({ name: event.target.value })}
               placeholder={spec.label}
               aria-invalid={errors.name !== null}
-              aria-describedby={describedBy("tracker-name", errors.name, true)}
+              aria-describedby={describedBy("tracker-name", errors.name, false)}
             />
           </Field>
         </div>

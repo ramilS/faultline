@@ -47,7 +47,6 @@ export function TrackerList({ integrations, onPreview, onEdit, onDelete }: Track
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  className="text-destructive hover:text-destructive"
                   aria-label={`Delete ${integration.name}`}
                   onClick={() => onDelete(integration)}
                 >
@@ -59,6 +58,18 @@ export function TrackerList({ integrations, onPreview, onEdit, onDelete }: Track
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+export function SharedTrackerList({ integrations }: { integrations: readonly TrackerIntegration[] }) {
+  return (
+    <ul className="divide-border divide-y">
+      {integrations.map((integration) => (
+        <li key={integration.id} className="min-w-0 px-2 py-2 text-sm">
+          <TrackerSummary integration={integration} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -80,7 +80,7 @@ describe("TrackersPage", () => {
     create.mockResolvedValueOnce(board);
 
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first tracker" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New tracker" }));
     expect(screen.getByLabelText("Team key")).toBeDefined();
     chooseOption("Type", "Jira Cloud");
     expect(screen.queryByLabelText("Team key")).toBeNull();
@@ -108,6 +108,29 @@ describe("TrackersPage", () => {
       enabled: true,
       settings: { email: "bot@example.com", project: "SHOP", issue_type: "Task", labels: ["bug", "faultline"] }
     });
+  });
+
+  it("shows the trackers for all projects that serve this one instead of claiming there are none", async () => {
+    const shared = { ...board, enabled: true };
+    list.mockImplementation(async (slug) =>
+      slug === null
+        ? [
+            { ...shared, id: 6, name: "Company board", all_projects: true },
+            { ...shared, id: 7, name: "Billing board", projects: ["billing"] },
+            { ...shared, id: 8, name: "Switched off", all_projects: true, enabled: false }
+          ]
+        : []
+    );
+
+    renderPage();
+
+    const section = await screen.findByRole("region", { name: "Also active here, set up in Issue trackers for all projects" });
+    expect(within(section).getByText("Company board")).toBeDefined();
+    expect(screen.queryByText("Billing board")).toBeNull();
+    expect(screen.queryByText("Switched off")).toBeNull();
+    expect(screen.queryByText("No issue trackers yet")).toBeNull();
+    expect(within(section).getByRole("link").getAttribute("href")).toBe("/settings/trackers");
+    expect(screen.getByRole("button", { name: "New tracker" })).toBeDefined();
   });
 
   it("edits a custom tracker without showing or losing its token, headers and icon", async () => {
