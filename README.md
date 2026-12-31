@@ -1,138 +1,72 @@
 # Polundra
 
-**Self-hosted, Sentry-compatible error tracking in one Go binary.** A lightweight
-Sentry alternative: keep your Sentry SDKs, point their `dsn` at Polundra, and
-get issues, stack traces and alerts without running Sentry's stack. Your team
-can sign in with Google Workspace, Zitadel or any OpenID Connect provider, and AI
-assistants read errors over MCP.
+**Self-hosted, Sentry-compatible error tracking in one Go binary.** Keep your Sentry
+SDKs, point their `dsn` at Polundra, and get grouped issues, readable stack traces and
+alerts.
+
+You run one container and a TimescaleDB database. The dashboard is compiled into the
+binary, so there is no separate frontend, queue or worker.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/issues-dark.png">
   <img alt="All issues across projects, with 14-day trends" src="docs/screenshots/issues-light.png">
 </picture>
 
-Polundra speaks the Sentry ingestion protocol, so any Sentry SDK — browser,
-Python, Go, Ruby, PHP, Rust, Java, Scala, Android — reports to it unchanged.
-It groups events into issues, and an embedded dashboard lets you search, triage,
-and drill down to individual events with full stack traces.
-
-The whole deployment is one Go binary plus TimescaleDB. The dashboard is compiled
-into the binary; there is no separate service, queue, or worker to run.
-
 ## What you get
 
-- **Sentry-protocol-compatible ingestion** — a gzip-capable envelope endpoint
-  plus the legacy `store` endpoint for SDKs older than envelopes and a `security`
-  endpoint for browser CSP violation reports (see
-  [CSP reports](#csp-reports)), reachable from
-  any browser origin or only from a project's allowed domains, per-key and
-  per-project rate limits, spike protection (see [Spike protection](#spike-protection)),
-  and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
-  maps directly, authenticated with a per-project artifact token; Polundra's own
-  upload endpoint keeps working alongside them. `sentry-cli upload-proguard` and
-  the Sentry Android Gradle plugin upload ProGuard/R8 mappings the same way (see
-  [Android](#android-readable-stack-traces)). Apple dSYMs upload through the
-  current `sentry-cli debug-files upload` flow (see
-  [Apple native symbols](#apple-native-symbols)). Commit association
-  (`setCommits`) is accepted and discarded — Polundra tracks no repositories.
-- **Deterministic grouping** — events fingerprint into issues across releases, with
-  per-project rules when the default grouping is wrong, plus manual issue merge.
-- **Data scrubbing** — on by default: passwords, tokens, card numbers and user IPs
-  are replaced with `[Filtered]` before an event is stored, plus per-project and
-  regex rules for all projects (see [Data scrubbing](#data-scrubbing)).
-- **Inbound filters** — drop browser noise (cross-origin `Script error.`,
-  extension frames, crawlers and headless browsers) and events matching your own
-  rules before they are stored, with a drop count per filter (see
-  [Inbound filters](#inbound-filters)).
-- **Triage** — resolve, ignore, reopen, assign, rename, and merge, with automatic
-  reopen when a resolved issue recurs. *Resolve in a version* names the one with the fix:
-  events of older versions are counted but keep the issue resolved, and one from that
-  version or a newer one reopens it. Build numbers are not compared, a pre-release is
-  older than its version, and an event whose release holds no version reopens the issue.
-  An open issue you have read becomes unread again on its next event. A renamed issue
-  shows its new title in the list, on its page, in notifications and over MCP until you
-  reset it; search matches both the new and the computed title.
-  *History* on the issue's page lists every change of status, title and assignee and
-  every merge, with the value before and after, who made it, and whether it came through
-  the dashboard, MCP or a Telegram button. `GET /api/v1/issues/<id>/changes` returns the
-  same, 50 changes at a time (`before` takes the answer's `next_before`), with the id of
-  the API token or the connected app behind a change over MCP. A merged issue brings its
-  history along and takes no more changes of its own. What Polundra does on its
-  own, such as reopening a resolved issue, is not listed, nor are changes made before the
-  upgrade.
-  The issue list refreshes itself every 30 seconds while its tab is visible:
-  loaded rows update in place, and issues that rose to the top appear behind an
-  *N new* button rather than reordering the list under the cursor. The
-  *Auto-refresh* toggle is remembered per browser.
-  `filename:cart.js` in the search box (or `filename=` on
-  `GET /api/v1/projects/{slug}/issues` and `/api/v1/issues`) keeps issues whose
-  culprit or a stack frame's file name contains it, case-insensitively; `*` is a
-  wildcard within one file name and `filename:!vendor/` excludes. The file names
-  are those the SDK sent, so minified JavaScript matches its bundle names; an
-  issue created before the upgrade matches by file name from its next event on.
-  *Filters* above the list unfolds the level, *Only unseen*, environment, release,
-  *Device* and *OS* filters and a *More filters* menu with the other fields the
-  project's events carry, so a mobile project sees many and a backend one
-  few: from the event's contexts the device family, manufacturer, architecture,
-  simulator, orientation, connection type, online and low-memory state, locale,
-  OS name and whether it is rooted, app version, build, identifier, build type and
-  foreground state, runtime and browser, plus your own tags. Context fields act
-  as ordinary tags (`tag=app.version:2.4.0` on the same endpoints) in channel tag
-  filters and grouping rules too; a tag the SDK sets under the same name wins,
-  and data scrubbing applies to them. Fields other than the device model and OS
-  are read from events received after the upgrade; earlier events are not
-  backfilled.
-  *Saved filters* name the list's current filters for a project or for *All
-  issues*; a project's saved filter can be shared with everyone who can read the
-  project, and only its author can delete it. *All projects* in the project
-  switcher opens *All issues*, one stream of every project you can access;
-  environment, release, and tag pickers stay per project, because tag values
-  belong to a project. *Projects* shows for each project the unresolved issues seen in
-  14 days and how many of them are new in 24 hours (`GET /api/v1/issues/counts`). Owners can delete issues one at a time, by selection, or every
-  issue matching the list's filters; deletion takes the issue's events with it (they
-  disappear at once and are purged from storage in the background) and cannot be
-  undone. A later event with the same fingerprint opens a new issue.
-- **Notifications** — Telegram, Slack, Discord, Teams, Google Chat, ntfy, Gotify
-  or Zulip messages, or a webhook call, when an issue first appears, a resolved
-  one recurs, or one receives N events in M minutes (see
-  [Notifications](#notifications)), with Resolve and Ignore buttons in Telegram
-  and personal Telegram messages when an issue is assigned to you (see
-  [Telegram buttons and personal messages](#telegram-buttons-and-personal-messages)).
-- **Issue trackers** — create a task from an issue in Linear, GitHub, GitLab, Jira,
-  YouTrack or any tracker with an HTTP API, or attach one that exists (see
-  [Issue trackers](#issue-trackers)).
-- **Issue detail** — occurrence charts, tag facets, event paging, request timelines,
-  http(s) links in event messages and exception values opening in a new tab,
-  browser stack traces symbolicated from uploaded source maps, and Android stack
-  traces retraced from uploaded ProGuard/R8 mappings, and Apple native frames
-  symbolicated from uploaded dSYMs.
-- **User feedback** — what users send through the SDKs' feedback widget or API
-  shows on the issue of the error it names (see [User feedback](#user-feedback)).
-- **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
-  read issues through `/mcp`, with the same project access as the signed-in user,
-  and resolve, ignore, assign, rename or merge them when you give the connection
-  write access; an agent that works unattended gets an account of its own, read-only by default; over a separate admin connection, an owner's assistant creates
-  projects and sets up filters, scrubbing and alerts
-  (see [MCP](#mcp)). A copyable prompt sets up the SDK with a coding assistant
-  (see [AI assistant prompts](#ai-assistant-prompts)).
-- **Single sign-on** — any OpenID Connect provider, with Google Workspace and
-  Zitadel presets and several providers at once, next to password accounts (see
-  [Single sign-on](#single-sign-on-openid-connect)).
-- **Two-factor authentication** — authenticator-app codes and recovery codes for
-  password accounts (see [Two-factor authentication](#two-factor-authentication)).
-- **Explicit operations** — no implicit migrations, no implicit accounts.
-- **Prometheus metrics** — ingest, spill, notification and pool metrics on a
-  separate, opt-in listener (see [Metrics](#metrics)).
+- **Any Sentry SDK**: browser, Python, Go, Ruby, PHP, Rust, Java, Scala, Android and
+  others report unchanged. [CSP violation reports](#csp-reports) are accepted too.
+- **Issues**: events are grouped by fingerprint, with your own grouping rules when the
+  default is wrong. Search, assign, resolve, ignore and merge them
+  ([Issues](#issues)).
+- **Readable stack traces**: [source maps](#source-maps),
+  [ProGuard/R8 mappings](#android-readable-stack-traces) and
+  [Apple dSYMs](#apple-native-symbols), uploaded with `sentry-cli` or the Sentry
+  build plugins.
+- **Alerts** in Telegram, Slack, Discord, Teams, Google Chat, ntfy, Gotify, Zulip or a
+  webhook ([Notifications](#notifications)).
+- **Tasks** in Linear, GitHub, GitLab, Jira, YouTrack or any tracker with an HTTP API,
+  created from an issue ([Issue trackers](#issue-trackers)).
+- **AI assistants** that read and triage issues over [MCP](#mcp), limited to the
+  projects you can see.
+- **[User feedback](#user-feedback)** from the SDKs' widget, shown on the issue it is
+  about.
+- **Sign-in** with a password and [two-factor authentication](#two-factor-authentication),
+  or through any [OpenID Connect provider](#single-sign-on-openid-connect).
+- **Control over what is stored**: [data scrubbing](#data-scrubbing) is on by default,
+  and [inbound filters](#inbound-filters), [allowed domains](#allowed-domains),
+  [rate limits](#project-rate-limit) and [spike protection](#spike-protection) keep
+  noise out.
+- **Durable ingestion**, optional: an event is written to a log on disk before the SDK
+  gets its `200`, and stored from there (`POLUNDRA_SPILL_ENABLED=true`).
+- **[Prometheus metrics](#metrics)** on a separate listener, off by default.
+
+Polundra never migrates the schema or creates an account on its own: both are commands
+you run.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/issue-detail-dark.png">
   <img alt="Issue detail: stack trace, breadcrumbs, events over time and affected users" src="docs/screenshots/issue-detail-light.png">
 </picture>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-keys-dark.png">
-  <img alt="Project ingest key with its DSN and the SDK snippet" src="docs/screenshots/project-keys-light.png">
-</picture>
+## Contents
+
+- **Start**: [How Polundra compares](#how-polundra-compares) · [Quickstart](#quickstart) ·
+  [SDK setup](#sdk-setup) · [CSP reports](#csp-reports)
+- **Issues**: [Issues](#issues) · [User feedback](#user-feedback) ·
+  [Notifications](#notifications) · [Issue trackers](#issue-trackers)
+- **Stack traces**: [Source maps](#source-maps) ·
+  [Android](#android-readable-stack-traces) · [Apple](#apple-native-symbols)
+- **What is stored**: [Data scrubbing](#data-scrubbing) ·
+  [Data retention](#data-retention) · [Allowed domains](#allowed-domains) ·
+  [Project rate limit](#project-rate-limit) · [Spike protection](#spike-protection) ·
+  [Inbound filters](#inbound-filters)
+- **AI**: [AI assistant prompts](#ai-assistant-prompts) · [MCP](#mcp)
+- **Accounts**: [Invites](#inviting-users-by-link) · [My account](#my-account) ·
+  [Two-factor authentication](#two-factor-authentication) ·
+  [Single sign-on](#single-sign-on-openid-connect)
+- **Operation and code**: [Metrics](#metrics) · [Repository layout](#repository-layout) ·
+  [Development](#development)
 
 ## How Polundra compares
 
@@ -162,14 +96,14 @@ if you need:
 
 ## Quickstart
 
-Needs only Docker. Five minutes to a first issue in the dashboard.
+You need only Docker.
 
 ```sh
 cp .env.example .env
 docker compose up --build -d
 ```
 
-Create the schema and the first account. Neither happens automatically:
+Create the schema and the first account:
 
 ```sh
 docker compose exec polundra polundra migrate up
@@ -178,16 +112,19 @@ docker compose exec polundra polundra user create --email admin@example.com --na
 ```
 
 The last command prompts for a password (12 characters minimum) without echoing
-it. This account is an **owner**, so it reaches every project unconditionally.
-Now sign in at **http://localhost:8080**, create a project, and create an
-ingest key under its **Settings → SDK setup & keys** — the dashboard shows that key's DSN
-right next to it.
+it. This account is an **owner** and reaches every project.
+Sign in at **http://localhost:8080**, create a project, and create an ingest key under
+its **Settings → SDK setup & keys**. The dashboard shows the key's DSN next to it.
 
-A **member** account is different: it reaches a project only through a group
-that has been granted it, and there is no seed group, so a member with no
-group sees no projects. `polundra user create` only ever produces an owner —
-create a member from the dashboard's **Administration → Users** screen (or
-[invite one by link](#inviting-users-by-link)), then grant it a project:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-keys-dark.png">
+  <img alt="Project ingest key with its DSN and the SDK snippet" src="docs/screenshots/project-keys-light.png">
+</picture>
+
+A **member** account reaches a project only through a group that has been granted it. No
+group exists at first, so a new member sees no projects. `polundra user create` creates
+only an owner: add members under **Administration → Users** or
+[invite them by link](#inviting-users-by-link), then grant them a project:
 
 ```sh
 docker compose exec polundra polundra group create --name backend
@@ -204,7 +141,7 @@ curl -i "http://localhost:8080/api/1/envelope/?sentry_key=$POLUNDRA_KEY" \
 
 Replace `1` with your project's numeric id (the last segment of the DSN) and
 `$POLUNDRA_KEY` with the key's public value. A `200` with `{"id":"…"}` means it
-was accepted. This same DSN is what you paste into any Sentry SDK's `init` call.
+was accepted. Paste the same DSN into any Sentry SDK's `init` call.
 
 The key is read from the `X-Sentry-Auth` header first, then from the
 `sentry_key` query parameter. A request with neither, which is what an SDK
@@ -279,6 +216,90 @@ in the Go tests; see
 [internal/ingest/testdata/sdk/README.md](internal/ingest/testdata/sdk/README.md)
 for how that works and what it does not cover, notably framework-specific payloads.
 
+## Issues
+
+Events with the same fingerprint form one issue, across releases. When the default
+grouping is wrong, add grouping rules to the project or merge issues by hand.
+
+### Triage
+
+Resolve, ignore, reopen, assign, rename or merge an issue. A resolved issue reopens when
+it recurs, and an open issue you have read becomes unread again on its next event. A
+renamed issue shows its new title everywhere, notifications and MCP included, until you
+reset it; search matches both the new and the computed title.
+
+*Resolve in a version* names the version with the fix. Events of older versions are
+counted but keep the issue resolved; one from that version or a newer one reopens it.
+Build numbers are not compared, a pre-release is older than its version, and an event
+whose release holds no version reopens the issue.
+
+*History* on the issue's page lists every change of status, title and assignee and every
+merge: the value before and after, who made it, and whether it came through the
+dashboard, MCP or a Telegram button. `GET /api/v1/issues/<id>/changes` returns the same,
+50 changes at a time (`before` takes the answer's `next_before`), with the id of the API
+token or connected app behind a change over MCP. A merged issue brings its history along
+and takes no more changes of its own. Polundra's own actions, such as reopening a
+resolved issue, are not listed, nor are changes made before the version that added
+*History*.
+
+Owners can delete issues one at a time, by selection, or every issue matching the list's
+filters. An issue's events go with it: they disappear at once and are purged from storage
+in the background. Deletion cannot be undone. A later event with the same fingerprint
+opens a new issue.
+
+### Issue list
+
+*All projects* in the project switcher opens *All issues*, one stream of every project
+you can access. Environment, release and tag pickers stay per project, because tag values
+belong to a project. *Projects* shows, for each project, the unresolved issues seen in 14
+days and how many of them are new in 24 hours (`GET /api/v1/issues/counts`).
+
+The list refreshes every 30 seconds while its tab is visible. Loaded rows update in
+place, and issues that rose to the top wait behind an *N new* button, so the list does
+not move under the cursor. The *Auto-refresh* toggle is remembered per browser.
+
+*Saved filters* name the list's current filters, for a project or for *All issues*. A
+project's saved filter can be shared with everyone who can read the project; only its
+author can delete it.
+
+### Filters
+
+*Filters* above the list holds the level, *Only unseen*, environment, release, *Device*
+and *OS*. *More filters* lists the other fields the project's events carry, so a mobile
+project sees many and a backend one few:
+
+- device: family, manufacturer, architecture, simulator, orientation, connection type,
+  online and low-memory state, locale;
+- system: OS name and whether it is rooted;
+- app: version, build, identifier, build type and foreground state;
+- runtime and browser;
+- your own tags.
+
+These fields act as ordinary tags (`tag=app.version:2.4.0` on the endpoints below) in
+channel tag filters and grouping rules too. A tag the SDK sets under the same name wins,
+and data scrubbing applies to them. Except for the device model and OS, they are read
+only from events received since the version that added them.
+
+`filename:cart.js` in the search box, or `filename=` on
+`GET /api/v1/projects/{slug}/issues` and `/api/v1/issues`, keeps issues whose culprit or
+a stack frame's file name contains it, case-insensitively. `*` is a wildcard within one
+file name, and `filename:!vendor/` excludes. The names are those the SDK sent, so
+minified JavaScript matches its bundle names. An issue older than this filter matches
+from its next event on.
+
+### Issue page
+
+The page shows occurrence charts, tag facets, request timelines and the stack trace, and
+pages through the issue's events. http(s) links in event messages and exception values
+open in a new tab.
+
+## Source maps
+
+`sentry-cli` and the `@sentry/*` bundler plugins upload source maps directly,
+authenticated with a per-project [artifact token](#android-readable-stack-traces).
+Polundra's own upload endpoint works alongside them. Commit association (`setCommits`)
+is accepted and discarded: Polundra tracks no repositories.
+
 ## Data scrubbing
 
 Scrubbing is on by default for every project: before an event is stored, values
@@ -328,6 +349,7 @@ An issue outlives its events. Its status, assignee, tag counts and event total
 stay, and the occurrence charts keep their hourly counts for the full 90 days
 even when events expire sooner. Once every event of an issue has expired, its
 page says it has no stored events.
+
 ## Allowed domains
 
 Owners can list the sites a project accepts browser events from, under
@@ -336,7 +358,7 @@ Owners can list the sites a project accepts browser events from, under
 another site that copied the DSN from your page source cannot send events with
 it. Each entry is a
 host (`app.example.com`, `localhost`, an IPv4 address) or `*.example.com` for
-every subdomain of example.com — but not example.com itself; ports are ignored,
+every subdomain of example.com, but not example.com itself; ports are ignored,
 and a pasted URL is reduced to its host. An empty list, the default, accepts
 every site.
 
@@ -417,14 +439,14 @@ a project's settings. The SDK still gets the same `200` and event id as for a
 stored event, so it does not retry. Three built-in filters are off until an owner
 turns them on:
 
-- **Cross-origin script errors** — `Script error.` (or `Script error`) with no
+- **Cross-origin script errors**: `Script error.` (or `Script error`) with no
   stack trace, which the browser sends in place of an error from a script on
   another origin.
-- **Browser extensions** — the frame an exception was thrown from is in
+- **Browser extensions**: the frame an exception was thrown from is in
   `chrome-extension://`, `moz-extension://`, `safari-extension://`,
   `safari-web-extension://`, `ms-browser-extension://`, `edge-extension://`,
   `chrome://` or `resource://` code.
-- **Bots, crawlers and headless browsers** — the event's `request.headers`
+- **Bots, crawlers and headless browsers**: the event's `request.headers`
   `User-Agent` names a known search, AI or social crawler, an uptime or
   performance checker (Pingdom, Lighthouse), `HeadlessChrome` or PhantomJS, or
   reads `(compatible; …bot…)`. HTTP libraries such as `curl` or `okhttp` are not
@@ -578,10 +600,10 @@ its service asks for:
 - **Zulip**: the server URL, a bot's email and API key, and the stream and topic
   to post to.
 
-Every type except the webhook sends a ready-made message: the trigger, the
-project, the issue title and location, its level and environment, the threshold
-for a frequency alert, and a link to the issue. Text from the issue cannot mention everyone: Slack's `<` and `>` are
-escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
+Every type except the webhook sends a ready-made message: the trigger, the project, the
+issue title and location, its level and environment, the threshold for a frequency
+alert, and a link to the issue. Text from the issue cannot mention everyone: Slack's `<`
+and `>` are escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
 An owner can also add channels for all projects under *For all projects →
@@ -632,16 +654,16 @@ changing the channel's last delivery; the rules in force then decide, so a rule
 added later also silences what is still queued. Test messages are never muted.
 Up to 20 rules per channel and per project, each up to 500 characters.
 
-A channel can also send a frequency alert: when an unresolved issue receives a
-set number of events (1 to 100,000) within a window of 1 to 1,440 minutes. Only
-events in the channel's environments count, and the issue must meet its minimum
-level. After an alert, the same issue does not alert that channel again until a
-window has passed, however long the burst lasts. An ignored issue never alerts.
-The window is measured by when the server received each event, so a burst
-replayed from the durable ingestion spill log after an outage still alerts. The count is taken from the stored events when a
-batch is written, so it is exact across restarts and several instances; the
-message says the threshold was reached ("100 events in 10 minutes"), not how far
-past it the issue went.
+A channel can also send a frequency alert: when an unresolved issue receives a set
+number of events (1 to 100,000) within a window of 1 to 1,440 minutes. Only events in
+the channel's environments count, and the issue must meet its minimum level. After an
+alert, the same issue does not alert that channel again until a window has passed,
+however long the burst lasts. An ignored issue never alerts. The window is measured by
+when the server received each event, so a burst replayed from the durable ingestion
+spill log after an outage still alerts. The count is taken from the stored events when a
+batch is written, so it is exact across restarts and several instances; the message says
+the threshold was reached ("100 events in 10 minutes"), not how far past it the issue
+went.
 
 The environment filter is judged on the events that created or reopened the
 issue: an issue first seen in `staging` does not notify a `production`-only
@@ -663,21 +685,22 @@ Set `POLUNDRA_PUBLIC_URL` (for example `https://polundra.example.com`) to put a
 link to the issue in each message; without it messages carry no link. The same
 setting turns on OAuth sign-in for MCP clients (see [MCP](#mcp)).
 
-Delivery is at least once. The notification is queued in the same transaction
-that creates or reopens the issue, or stores the events that reach a threshold, then sent in the background and retried with
-backoff (30s doubling to an hour, or longer if the destination's `Retry-After`
-asks for it) for up to 8 attempts. A rejection that retrying cannot fix, such as
-a bad token or a 404, is not retried. The latest failure is shown on the
-channel, and *Deliveries* on a channel lists its last 100 send attempts, test
-messages included: when, which event, the HTTP status, the first 2 KiB of the
-reply and the error, and whether it was delivered, will be retried or was given
-up. A reply that echoes the request back has the channel's secret, URL, header
-values and proxy password blanked; each new attempt drops the oldest beyond 100. Bot tokens, signing secrets, access tokens, API keys and webhook header
-values are stored in the database in plain text and are never returned by the
-API: a channel only says whether a secret is set and names its headers. Changing
-a Gotify, ntfy or Zulip channel's URL needs the token entered again, and a
-webhook's URL its header values, so a stored credential is never sent to an
-address it was not saved for.
+Delivery is at least once. The notification is queued in the same transaction that
+creates or reopens the issue, or stores the events that reach a threshold, then sent in
+the background and retried with backoff (30s doubling to an hour, or longer if the
+destination's `Retry-After` asks for it) for up to 8 attempts. A rejection that retrying
+cannot fix, such as a bad token or a 404, is not retried. The latest failure is shown on
+the channel, and *Deliveries* on a channel lists its last 100 send attempts, test
+messages included: when, which event, the HTTP status, the first 2 KiB of the reply and
+the error, and whether it was delivered, will be retried or was given up. A reply that
+echoes the request back has the channel's secret, URL, header values and proxy password
+blanked; each new attempt drops the oldest beyond 100.
+
+Bot tokens, signing secrets, access tokens, API keys and webhook header values are
+stored in the database in plain text and are never returned by the API: a channel only
+says whether a secret is set and names its headers. Changing a Gotify, ntfy or Zulip
+channel's URL needs the token entered again, and a webhook's URL its header values, so a
+stored credential is never sent to an address it was not saved for.
 
 ### Telegram buttons and personal messages
 
@@ -741,24 +764,23 @@ A webhook receives `POST` with a JSON body:
 }
 ```
 
-`event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
-is back), `issue.threshold`, `issue.resolved`, `issue.ignored`,
-`issue.unresolved`, `release.new` or `project.spike`, also sent as the `X-Polundra-Event` header;
-`release` names the release of a `release.new` event and is `null` otherwise;
-`issue.url` is `null` without a public URL. An `issue.threshold` delivery
-carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
-its `event_id` is the newest event of the batch that reached it, and
-`environment` is that event's; every other event sends `"threshold": null`.
-`event_id` is the event that created or reopened the issue, and `issue.url`
-opens the dashboard on that event under that environment; it is `null` for a
-delivery queued before the server recorded it. A `project.spike` delivery has
-`"issue": null` and `"spike": {"limit_per_hour": 870, "baseline_per_hour": 87, "url": "…/shop/settings/filters#spike-protection"}`,
-where `baseline_per_hour` is `null` while the project has less than a day of
-history; every other event sends `"spike": null`. A retry
-repeats the same `X-Polundra-Delivery` id, so a receiver can drop duplicates.
-With a signing secret set, `X-Polundra-Timestamp` carries Unix seconds and
-`X-Polundra-Signature` is `sha256=` followed by the hex HMAC-SHA256, under the
-secret, of the timestamp, a `.`, and the raw body. Redirects are not followed.
+`event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue is
+back), `issue.threshold`, `issue.resolved`, `issue.ignored`, `issue.unresolved`,
+`release.new` or `project.spike`, also sent as the `X-Polundra-Event` header; `release`
+names the release of a `release.new` event and is `null` otherwise; `issue.url` is
+`null` without a public URL. An `issue.threshold` delivery carries the rule it reached,
+`"threshold": {"count": 100, "window_minutes": 10}`, its `event_id` is the newest event
+of the batch that reached it, and `environment` is that event's; every other event sends
+`"threshold": null`. `event_id` is the event that created or reopened the issue, and
+`issue.url` opens the dashboard on that event under that environment; it is `null` for a
+delivery queued before the server recorded it. A `project.spike` delivery has `"issue":
+null` and `"spike": {"limit_per_hour": 870, "baseline_per_hour": 87, "url":
+"…/shop/settings/filters#spike-protection"}`, where `baseline_per_hour` is `null` while
+the project has less than a day of history; every other event sends `"spike": null`. A
+retry repeats the same `X-Polundra-Delivery` id, so a receiver can drop duplicates. With
+a signing secret set, `X-Polundra-Timestamp` carries Unix seconds and
+`X-Polundra-Signature` is `sha256=` followed by the hex HMAC-SHA256, under the secret,
+of the timestamp, a `.`, and the raw body. Redirects are not followed.
 
 To feed a service that expects its own format, give the webhook a body template
 and custom headers. Headers (up to 10, for example `Authorization: Bearer …`)
@@ -1019,12 +1041,12 @@ afterwards.
 Access is chosen per connection, under *Access* when you create a personal API token
 and on the consent page of an OAuth client:
 
-- *Read only* (the default; `mcp:read`) — an issue connection with the reading tools.
+- *Read only* (the default; `mcp:read`): an issue connection with the reading tools.
   It still lists `update_issue`, `merge_issues` and `create_issue_task`, and calling them
   returns an error that says how to get write access.
-- *Read and write* (`mcp:read mcp:write`) — also `update_issue`, `merge_issues` and
+- *Read and write* (`mcp:read mcp:write`): also `update_issue`, `merge_issues` and
   `create_issue_task`. The consent page preselects it when the client asks for `mcp:write`.
-- *Admin* (`mcp:admin`) — an admin connection. Only an owner can grant it, and the
+- *Admin* (`mcp:admin`): an admin connection. Only an owner can grant it, and the
   consent page never preselects it. The owner role is checked on every request: after a
   demotion the connection lists only the projects that user can read. Each tool
   call writes a `polundra: audit:` line to the server log with the user, the token
@@ -1035,7 +1057,7 @@ and apps connected before write access existed stay read-only.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
-  <img alt="AI assistants page: personal tokens and MCP client setup" src="docs/screenshots/mcp-light.png">
+  <img alt="AI assistants page: personal tokens, connected apps and agents" src="docs/screenshots/mcp-light.png">
 </picture>
 
 ### Sign in with the browser (OAuth)
@@ -1057,8 +1079,8 @@ itself with a metadata document or registered itself. Nothing is issued without
 your click, and the page is shown on every authorization. The client gets an
 access token for one hour, with the access you chose, and a refresh token it
 rotates on every use, which keeps that access; a grant left unused for 30 days
-expires. Tokens act as you, like a personal token, and stop working when you revoke the app under *AI
-assistants → Your connected apps* or your account is deactivated.
+expires. Tokens act as you, like a personal token, and stop working when you revoke the
+app under *AI assistants → Your connected apps* or your account is deactivated.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/oauth-consent-dark.png">
@@ -1078,12 +1100,13 @@ startup, and clients connect with a personal API token.
 
 ### Personal API tokens
 
-A client can also authenticate with a personal API token. Create one on the
-*AI assistants* page, valid for 30 days, 90 days (the default), a year, or without expiry,
-read-only (the default), read and write, or admin for an owner; it is shown once.
-The token acts as you: it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
-deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
-the same page shows the settings below for your instance. For Claude Code:
+A client can also authenticate with a personal API token. Create one on the *AI
+assistants* page, valid for 30 days, 90 days (the default), a year, or without expiry,
+read-only (the default), read and write, or admin for an owner; it is shown once. The
+token acts as you: it reaches exactly the projects your role and groups give you, stops
+working when it expires, is revoked or your account is deactivated, and cannot sign in
+to the dashboard. *Connect an AI assistant* on the same page shows the settings below
+for your instance. For Claude Code:
 
 ```bash
 claude mcp add --transport http polundra https://polundra.example.com/mcp --header "Authorization: Bearer fl_pat_…"
@@ -1139,8 +1162,9 @@ A token with *Read and write* access adds only `update_issue`, which changes the
 assignee and title of an issue. An agent never merges issues or creates tracker tasks:
 Polundra could not take that back. It has no password, no single sign-on, no two-factor
 authentication and no role to change. People can assign it an issue of a project it reads;
-the list of assignees marks it *Agent*. `get_event` leaves out the payload
-and the stack trace of an event larger than 256 KB, and a token gets HTTP 429 after 120 requests in a minute.
+the list of assignees marks it *Agent*. `get_event` leaves out the payload and the stack
+trace of an event larger than 256 KB, and a token gets HTTP 429 after 120 requests in a
+minute.
 
 Give write access only to an agent whose job needs it: text planted in an event can make
 the model resolve or hide an issue it should not. An agent may make 30 changes at once and
@@ -1259,20 +1283,18 @@ What it does not cover:
   not two-factor authentication is on; the browser consent for an MCP client
   happens in a signed-in dashboard session, which already passed it.
 - **The TOTP secret is stored in the database in plain text**, like notification
-  credentials: polundra has no encryption key for stored secrets. Anyone who can
+  credentials: Polundra has no encryption key for stored secrets. Anyone who can
   read the database can generate codes, so protect it and its backups as you would
   the password hashes next to it. Recovery codes are stored only as SHA-256 hashes.
 
 ## Single sign-on (OpenID Connect)
 
-Optional. Members sign in through any OpenID Connect provider — Google
-Workspace, Zitadel, Okta, Keycloak, Microsoft Entra, Authentik and so on — and
-an account is created on their first sign-in. Several providers can be on at
-once: the sign-in page shows a button for each. A provider comes from one of two
-places:
+Members can sign in through any OpenID Connect provider, such as Google Workspace,
+Zitadel, Okta, Keycloak, Microsoft Entra or Authentik. An account is created on their
+first sign-in. Several providers can be on at once: the sign-in page shows a button for
+each. A provider comes from one of two places:
 
-- **The environment**: one provider, read at startup. Existing Google and
-  Zitadel configurations keep working unchanged.
+- **The environment**: one provider, read at startup.
 - **The dashboard or the API**: any number, added by the owner under
   **Administration → Single sign-on** (`/api/v1/settings/sso-providers`), effective
   immediately.
@@ -1298,7 +1320,7 @@ each provider. Without either, providers cannot be added through the API.
   subject). Map only claims the provider itself verifies: a claim the user can
   edit lets them choose their own email or groups.
 - **Allowed domains and allowed groups**: at least one entry in either list is
-  required — Polundra never admits everyone a provider knows. Both are matched
+  required: Polundra never admits everyone a provider knows. Both are matched
   **exactly**: `company.com` admits that domain only, not `evil-company.com` or
   `eu.company.com`, and the group `eng` is not `engineering`. With both lists
   set an account needs both. The email must be present and `email_verified`
@@ -1306,14 +1328,13 @@ each provider. Without either, providers cannot be added through the API.
 - **Link by email**: whether a first sign-in may attach to an existing member
   account with the same email (see [below](#linking-existing-accounts)).
 
-The issuer and the slug — the short name in the provider's URL, which also keys
-its linked accounts — cannot change after a provider is added; delete it and
-add it again. **Deleting a provider unlinks every account linked through it**:
-the accounts stay, and their members sign in another way. The client secret is
-stored in the database in plain text, like notification credentials, and is
-never returned by the API: leave it empty when editing to keep it. Before
-saving, Polundra runs discovery against the issuer, so a typo is refused
-instead of breaking the sign-in page.
+The issuer and the slug (the short name in the provider's URL, which also keys its
+linked accounts) cannot change after a provider is added; delete it and add it again.
+**Deleting a provider unlinks every account linked through it**: the accounts stay, and
+their members sign in another way. The client secret is stored in the database in plain
+text, like notification credentials, and is never returned by the API: leave it empty
+when editing to keep it. Before saving, Polundra runs discovery against the issuer, so a
+typo is refused instead of breaking the sign-in page.
 
 ### Environment variables
 
@@ -1333,7 +1354,7 @@ instead of breaking the sign-in page.
 | `POLUNDRA_OIDC_USERINFO` | `generic` only, `false` by default. `true` also reads claims from the userinfo endpoint. |
 | `POLUNDRA_OIDC_EMAIL_CLAIM`, `POLUNDRA_OIDC_EMAIL_VERIFIED_CLAIM`, `POLUNDRA_OIDC_NAME_CLAIM`, `POLUNDRA_OIDC_DOMAIN_CLAIM`, `POLUNDRA_OIDC_GROUPS_CLAIM` | `generic` only. Claim names, when they differ from the defaults above. |
 | `POLUNDRA_OIDC_NAME` | Optional. The button label: `Google`, `Zitadel` or `SSO` by default. |
-| `POLUNDRA_OIDC_LINK_BY_EMAIL` | Optional, `true` by default, as before this switch existed. `false` refuses a first sign-in whose email belongs to an existing account. |
+| `POLUNDRA_OIDC_LINK_BY_EMAIL` | Optional, `true` by default. `false` refuses a first sign-in whose email belongs to an existing account. |
 | `POLUNDRA_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Takes effect only if a provider exists at startup. |
 
 Once `POLUNDRA_OIDC_CLIENT_ID` is set, the issuer, secret, redirect URL and the
@@ -1344,9 +1365,8 @@ the API has the environment provider's slug.
 
 `POLUNDRA_OIDC_ALLOWED_HD` is matched exactly, case-insensitively, against
 the `hd` claim inside the verified ID token. It is not the email domain:
-configuring `company.com` admits `hd == "company.com"` and nothing else — not
-somebody whose address merely ends in `@company.com`. A personal Google account
-carries no `hd` claim at all, so it can never pass, whatever its address. In the
+`company.com` admits `hd == "company.com"`, not everybody whose address ends in
+`@company.com`. A personal Google account carries no `hd` claim, so it never passes. In the
 dashboard, the *Google Workspace* preset sets the domain claim to `hd` for the
 same effect.
 
@@ -1355,8 +1375,8 @@ URI above. Polundra requests the `urn:zitadel:iam:user:resourceowner` scope
 and reads the profile from the userinfo endpoint, so the application's "User
 Info inside ID Token" option is not needed. `POLUNDRA_OIDC_ALLOWED_ORGS` is
 matched exactly against `urn:zitadel:iam:user:resourceowner:id`, the id of
-the organization that owns the user — the organization id from the Zitadel
-console, not its name or domain. A user of another organization on the same
+the organization that owns the user. Take the id from the Zitadel console, not the
+organization's name or domain. A user of another organization on the same
 instance cannot pass, and neither can one whose email Zitadel has not
 verified. The dashboard's *Zitadel* preset sets the same scope, userinfo and
 groups claim; put the organization ids in *Allowed groups*.
@@ -1368,45 +1388,39 @@ otherwise every sign-in is refused.
 What a first sign-in produces:
 
 - A **member** account with no group membership. Members reach projects only
-  through groups, and there is no seed group, so a new member sees no projects
-  until an owner adds them to one (**Administration → Groups**, or `polundra group
-  members --add`). This is deliberate: no IdP attribute is mapped to a
-  polundra role, so signing in cannot grant access to anything.
+  through groups, so a new member sees none until an owner adds them to one
+  (**Administration → Groups**, or `polundra group members --add`). No IdP attribute
+  is mapped to a Polundra role: signing in alone grants access to nothing.
 - No [two-factor](#two-factor-authentication) step: the identity provider
   owns it.
 - A session that lasts **12 hours**, against 7 days for a password session.
-  Polundra speaks no SCIM, so it never learns that an IdP account was
-  disabled; session expiry is its only revocation mechanism, and the shorter
-  lifetime is what bounds how long a disabled IdP account keeps working.
+  Polundra does not support SCIM, so it never learns that an IdP account was
+  disabled: such an account keeps working until its session expires.
 
 ### Linking existing accounts
 
 A returning identity is found by its provider and subject. A first sign-in
 whose verified email belongs to an existing account is linked to it only when
-the provider has **link by email** on — off by default for providers added
-through the API, on by default for the environment's provider. With several
+the provider has **link by email** on. It is off by default for providers added through
+the API and on by default for the environment's provider. With several
 providers, link by email means trusting each of them with every address it can
 mark verified: whoever it vouches for gets that member's account. Off, such a
 sign-in is refused with the same message as any other refusal, and the operator
 log says why; invite the person or turn the option on.
 
-**An owner account is never linked by SSO.** Linking matches on the `email`
-claim, which providers such as Google document as neither unique to an account
-nor stable over time — for an owner that would hand control of the whole
-deployment to whoever holds that mailbox. Owners sign in with a password, which
-is retained precisely so the team can still reach its own error tracker when the
-identity provider is unreachable. Members are linked as normal, which is how an
-existing team migrates to SSO — or from Google to Zitadel: identities are stored
-per provider, so after the switch each member is linked again by email on their
-first Zitadel sign-in.
+**An owner account is never linked by SSO.** Linking matches on the `email` claim, which
+providers such as Google document as neither unique to an account nor stable over time,
+so whoever holds an owner's mailbox would control the whole deployment. Owners sign in
+with a password, which also works when the identity provider is unreachable. Members are
+linked as normal, which is how an existing team moves to SSO, or from Google to Zitadel:
+identities are stored per provider, so after the switch each member is linked again by
+email on their first Zitadel sign-in.
 
 The sign-in callback is rate-limited **per source address**, not per account,
-because at that point in the flow there is no account yet to key on. If you
-terminate TLS at a reverse proxy, polundra sees the proxy's address for
-everyone, so the limit becomes deployment-wide: five sign-ins burst, then one
-every twelve seconds. A team arriving together drains that in about two
-minutes — a refused caller re-clicks the sign-in button — but it is worth
-knowing before you conclude SSO is broken.
+because no account is known yet at that point. Behind a reverse proxy Polundra sees the
+proxy's address for everyone, so the limit covers the whole deployment: five sign-ins in
+a burst, then one every twelve seconds. When a team signs in all at once, some are
+refused and have to click the sign-in button again.
 
 ### Password sign-in only for the owner
 
@@ -1425,7 +1439,6 @@ identity provider:
   on), so the deployment stays reachable when the identity provider is down.
   The login page leads with the SSO button and keeps the password form behind
   *Owner? Sign in with a password*.
-
 - Sessions members opened with a password before the switch keep working
   until they expire (up to 7 days): a session does not record how it was
   signed in. To end them at once, have members use *Sign out of all other sessions*
@@ -1434,11 +1447,9 @@ identity provider:
 `GET /api/v1/auth/providers` reports the switch as `sso.required_for_members`,
 next to `sso.providers`, the slug and name of each provider.
 
-> **Before enabling this in production, complete one manual sign-in against
-> the real provider.** The automated tests verify polundra's own OIDC handling
-> against a locally signed token, with real signatures and real discovery — but
-> a test IdP cannot reproduce a provider-specific quirk. That gap is known and
-> accepted; the manual sign-in is what closes it.
+> **Before enabling this in production, sign in once by hand against the real
+> provider.** The automated tests use a test provider, which does not reproduce the quirks
+> of a real one.
 
 ## Metrics
 
@@ -1472,28 +1483,28 @@ published and the number of series is fixed:
 - `polundra_ingest_envelopes_accepted_total`, and
   `polundra_ingest_envelopes_rejected_total{reason}` with `reason` one of
   `auth`, `origin`, `size`, `parse`, `rate_limit`, `spike_protection`, `spill_full`, `internal`.
-- `polundra_ingest_events_accepted_total` — error events in accepted
+- `polundra_ingest_events_accepted_total`: error events in accepted
   envelopes, counted before deduplication.
-- `polundra_ingest_envelope_items_total{type,outcome}` — items of accepted
+- `polundra_ingest_envelope_items_total{type,outcome}`: items of accepted
   envelopes. `outcome` is `stored` for `event`, `transaction`, `feedback` and
   `user_report`, and `dropped`
   for every other type (sessions, client reports, attachments…); a type outside
   Sentry's documented list is counted as `other`.
-- `polundra_ingest_request_duration_seconds{outcome}` — a histogram of the
+- `polundra_ingest_request_duration_seconds{outcome}`: a histogram of the
   ingest endpoint's own time per request, `accepted` or `rejected`.
 - `polundra_spill_sealed_segments`, `polundra_spill_bytes`,
-  `polundra_spill_max_bytes` — the durable spill log's replay backlog, present
+  `polundra_spill_max_bytes`: the durable spill log's replay backlog, present
   only with `POLUNDRA_SPILL_ENABLED=true`. Ingest answers `429` once
   `polundra_spill_bytes` would pass the maximum.
-- `polundra_notification_deliveries_total{outcome}` — deliveries that were
+- `polundra_notification_deliveries_total{outcome}`: deliveries that were
   `sent`, `retried`, `abandoned`, or `muted` by a mute rule and dropped unsent,
-  and `polundra_notification_deliveries_pending`
-  — the outbox size, read from the database on each scrape.
-- `polundra_tracker_create_total{kind,outcome}` — tasks asked of issue trackers:
+  and `polundra_notification_deliveries_pending`,
+  the outbox size, read from the database on each scrape.
+- `polundra_tracker_create_total{kind,outcome}`: tasks asked of issue trackers:
   `linked`, `failed`, or `conflict` when the issue already had one, and
-  `polundra_tracker_create_duration_seconds{kind}` — a histogram of the time the
+  `polundra_tracker_create_duration_seconds{kind}`, a histogram of the time the
   tracker took.
-- `polundra_db_pool_*` — the connection pool: connections in use, idle and in
+- `polundra_db_pool_*`: the connection pool: connections in use, idle and in
   total against the limit, and how often and how long acquires waited.
 - The standard `go_*` and `process_*` collectors.
 
@@ -1503,24 +1514,18 @@ address cannot be bound, the process stops instead of running without it.
 
 ## Repository layout
 
-- `cmd/polundra` — the single server process entrypoint
-- `internal` — backend module boundaries and infrastructure
-- `web` — the embedded React dashboard
-- `migrations` — PostgreSQL and TimescaleDB migrations
-- `skills` — agent skills for assistants connected over [MCP](#mcp)
-- `e2e` — real Sentry SDKs run against a disposable Polundra; see
+- `cmd/polundra`: the single server process entrypoint
+- `internal`: backend module boundaries and infrastructure
+- `web`: the embedded React dashboard
+- `migrations`: PostgreSQL and TimescaleDB migrations
+- `skills`: agent skills for assistants connected over [MCP](#mcp)
+- `e2e`: real Sentry SDKs run against a disposable Polundra; see
   [e2e/README.md](e2e/README.md) for why unit tests cannot replace it
 
 ## Development
 
-Building from source needs Go 1.27+ and Node.js 22+, matching the `go`
-directive in `go.mod`. That floor already clears the 1.25.0 minimum
-`github.com/coreos/go-oidc/v3` declares for the ID-token verification the SSO
-sign-in path depends on. The Docker image builds the shipped binary on the
-toolchain pinned in `go.mod`'s `toolchain` line, one patch release ahead of
-the floor, to get current compiler and runtime fixes.
-
-`make help` lists every target. The ones you will use:
+Building from source needs Go (the version in `go.mod`) and Node.js 22+.
+`make help` lists every target. The main ones:
 
 ```sh
 make install           # npm ci
@@ -1534,19 +1539,14 @@ make test-e2e          # real Sentry SDKs against a disposable stack; needs Dock
 
 `make test-integration` runs every package against a single TimescaleDB
 container, started on first use and removed when the last test binary exits.
-Each test still gets its own database inside it, so tests stay isolated
-without paying for a container each. Kill a run hard enough to skip that
-teardown (`kill -9`, a crashed IDE) and the container survives — the next run
-reuses it, and `make test-integration-clean` removes it now.
+Each test gets its own database inside it. A container left by a killed run is reused by
+the next one; `make test-integration-clean` removes it.
 
-Run `make test-e2e` after touching anything on the ingest path. The unit and
-integration suites assert against our own reading of the Sentry protocol, so a
-misreading is shared by the code and the tests that cover it — only a real SDK
-talking to a real server catches that class of bug.
+Run `make test-e2e` after changing the ingest path. The other suites check our own
+reading of the Sentry protocol; only a real SDK catches a misreading.
 
-Building the dashboard before the binary matters: the dashboard is embedded at
-compile time and build output is not tracked. `make build` does this in the right
-order.
+The dashboard is embedded in the binary at compile time, so build it first.
+`make build` does both in the right order.
 
 ## License
 
