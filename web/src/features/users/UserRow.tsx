@@ -1,4 +1,4 @@
-import { Ban, CircleCheck } from "lucide-react";
+import { Ban } from "lucide-react";
 
 import type { ListedUser, ManagedUser } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -43,7 +43,7 @@ export function UserRow({
       <TableCell className="capitalize">{user.role}</TableCell>
 
       <TableCell>
-        {deactivatedAt !== null ? (
+        {deactivatedAt !== null && (
           <span className="flex items-center gap-2">
             <Badge variant="outline">
               <Ban aria-hidden="true" />
@@ -51,11 +51,6 @@ export function UserRow({
             </Badge>
             <RelativeTime iso={deactivatedAt} className="text-muted-foreground text-xs" />
           </span>
-        ) : (
-          <Badge variant="outline">
-            <CircleCheck className="text-status-resolved" aria-hidden="true" />
-            Active
-          </Badge>
         )}
       </TableCell>
 
@@ -104,7 +99,6 @@ export function UserRow({
               type="button"
               variant="outline"
               size="sm"
-              className="text-destructive hover:text-destructive"
               onClick={() => onDeactivateRequested(user)}
               aria-label={`Deactivate ${user.email}`}
             >

@@ -55,13 +55,17 @@ export function GroupsPage() {
     void reload({ silent: true });
   }, [reload]);
 
+  const newGroupButton = (
+    <Button size="sm" onClick={() => setFormTarget({ group: null })}>
+      <Plus className="size-4" aria-hidden="true" />
+      New group
+    </Button>
+  );
+
   return (
     <>
       <PageHeader title="Groups" description="A group grants its members access to every project it covers.">
-        <Button size="sm" onClick={() => setFormTarget({ group: null })}>
-          <Plus className="size-4" aria-hidden="true" />
-          New group
-        </Button>
+        {state.status === "ready" && state.value.length > 0 && newGroupButton}
       </PageHeader>
 
       <div className="space-y-4 p-4 sm:p-6">
@@ -80,12 +84,7 @@ export function GroupsPage() {
             icon={UsersRound}
             title="No groups yet"
             description="Create a group, then add members and projects to it so those members can reach them."
-            action={
-              <Button size="sm" onClick={() => setFormTarget({ group: null })}>
-                <Plus className="size-4" aria-hidden="true" />
-                New group
-              </Button>
-            }
+            action={newGroupButton}
           />
         )}
 
@@ -134,7 +133,6 @@ export function GroupsPage() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="text-destructive hover:text-destructive"
                         onClick={() => setDeleteTarget(group)}
                         aria-label={`Delete ${group.name}`}
                       >

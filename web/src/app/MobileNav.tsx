@@ -1,7 +1,9 @@
 import { Menu } from "lucide-react";
+import { Fragment } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { administrationNavItems, globalNavItems, projectNavItems, type NavItem } from "@/app/navItems";
+import type { Project } from "@/api";
+import { administrationNavGroups, globalNavItems, projectNavItems, type NavItem } from "@/app/navItems";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,7 +17,7 @@ import {
 import { useSession } from "@/features/auth/SessionProvider";
 
 interface MobileNavProps {
-  readonly slug: string | null;
+  readonly project: Project | undefined;
 }
 
 interface MenuGroupProps {
@@ -40,10 +42,10 @@ function MenuGroup({ label, items }: MenuGroupProps) {
   );
 }
 
-export function MobileNav({ slug }: MobileNavProps) {
+export function MobileNav({ project }: MobileNavProps) {
   const { session } = useSession();
-  const scoped = slug === null ? [] : projectNavItems(slug);
-  const administration = session.state === "authenticated" ? administrationNavItems(session.user.role) : [];
+  const scoped = project === undefined ? [] : projectNavItems(project.slug);
+  const administration = session.state === "authenticated" ? administrationNavGroups(session.user.role) : [];
 
   return (
     <DropdownMenu>
@@ -52,20 +54,20 @@ export function MobileNav({ slug }: MobileNavProps) {
           <Menu className="size-4" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="max-h-(--radix-dropdown-menu-content-available-height) w-56 overflow-y-auto">
         <MenuGroup items={globalNavItems()} />
         {scoped.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <MenuGroup label="Project" items={scoped} />
+            <MenuGroup label={project?.name} items={scoped} />
           </>
         )}
-        {administration.length > 0 && (
-          <>
+        {administration.map((group) => (
+          <Fragment key={group.label}>
             <DropdownMenuSeparator />
-            <MenuGroup label="Administration" items={administration} />
-          </>
-        )}
+            <MenuGroup label={group.label ?? undefined} items={group.items} />
+          </Fragment>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

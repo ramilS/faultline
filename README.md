@@ -287,7 +287,7 @@ it off per project under *Data scrubbing*.
 Owners can also add regex rules that replace matches in any string (a bot token
 in a URL, an account number in a message), from a preset gallery or as a custom
 pattern, previewed through the server's own scrubber: per project under *Data
-scrubbing*, or for every project under *Administration →
+scrubbing*, or for every project under *For all projects →
 Data scrubbing*. Rules for all projects still apply to a project that turns scrubbing off.
 
 Rules added in the dashboard run before the built-in scrubbing, so they see the
@@ -581,7 +581,7 @@ for a frequency alert, and a link to the issue. Text from the issue cannot menti
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
-An owner can also add channels for the whole instance under *Administration →
+An owner can also add channels for the whole instance under *For all projects →
 Notifications*: each serves every project, including ones created later, or the
 projects it lists, with the same types, triggers and filters as a project's own
 channel. A project's mute rules apply to these channels too, and their messages

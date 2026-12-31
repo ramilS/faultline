@@ -58,7 +58,7 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title="Users" description="Manage who can sign in and what they can do.">
+      <PageHeader title="Users">
         <CreateInviteDialog onCreated={() => void invites.reload({ silent: true })} />
         {!membersUseSSOOnly && <CreateUserDialog onCreated={() => void reload({ silent: true })} />}
       </PageHeader>

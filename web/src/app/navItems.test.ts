@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { administrationNavItems, globalNavItems, projectNavItems, projectSettingsNavGroups } from "./navItems.ts";
+import { administrationNavGroups, globalNavItems, projectNavItems, projectSettingsNavGroups } from "./navItems.ts";
 
 test("everyday navigation is the same for both roles", () => {
   assert.deepEqual(
@@ -14,10 +14,13 @@ test("everyday navigation is the same for both roles", () => {
 // builds one for them — so a member must never see a link to the one screen
 // that builds them (no link to a screen the server will 403).
 test("administration is owner-only", () => {
-  assert.deepEqual(administrationNavItems("member"), []);
+  assert.deepEqual(administrationNavGroups("member"), []);
   assert.deepEqual(
-    administrationNavItems("owner").map((item) => item.to),
-    ["/settings/users", "/settings/groups", "/settings/data-scrubbing", "/settings/notifications", "/settings/trackers", "/settings/sso"]
+    administrationNavGroups("owner").map((group) => [group.label, group.items.map((item) => item.to)]),
+    [
+      ["Administration", ["/settings/users", "/settings/groups", "/settings/sso"]],
+      ["For all projects", ["/settings/data-scrubbing", "/settings/notifications", "/settings/trackers"]]
+    ]
   );
 });
 

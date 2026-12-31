@@ -19,7 +19,7 @@ interface RequireOwnerProps {
  *
  * A member who follows a shared link to an owner-only screen must
  * see why, not bounce silently to /projects — that reads as a broken link.
- * The nav entry is filtered separately (`globalNavItems`) so a member never
+ * The nav entry is filtered separately (`administrationNavGroups`) so a member never
  * finds this screen by clicking; this guard exists for the member who
  * arrives anyway, by URL or bookmark.
  *

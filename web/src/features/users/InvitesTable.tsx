@@ -75,7 +75,6 @@ export function InvitesTable({ invites, groups, onChanged }: InvitesTableProps) 
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="text-destructive hover:text-destructive"
                   disabled={revoking === invite.id}
                   onClick={() => void revoke(invite)}
                 >

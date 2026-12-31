@@ -47,7 +47,7 @@ export function ProjectSettingsLayout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Outlet />
+        <Outlet key={slug} />
       </div>
     </div>
   );

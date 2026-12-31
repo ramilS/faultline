@@ -18,6 +18,7 @@ import { useAutoRefresh, useAutoRefreshPreference } from "@/features/issues/useA
 import { useBulkTriage } from "@/features/issues/useBulkTriage";
 import { useIssueStream } from "@/features/issues/useIssueStream";
 import { useUrlFilters } from "@/features/issues/useUrlFilters";
+import { projectsEmptyState } from "@/features/projects/projectsEmptyState";
 import { useProjects } from "@/features/projects/ProjectsProvider";
 import type { IssueDeletion } from "@/features/issues/issueDeletion";
 import { hasFiltersToClear, isFilteredEmptyState, issueRequestFrom, streamKey, windowColumnLabel } from "@/lib/issueFilters";
@@ -85,7 +86,7 @@ function IssueStreamView({ slug }: { slug: string | null }) {
             {newCount} new
           </Button>
         )}
-        <SavedFiltersMenu slug={slug} filters={filters} />
+        <SavedFiltersMenu key={slug} slug={slug} filters={filters} />
         {autoRefresh.enabled && refreshError !== null && (
           <span role="status" className="text-level-error text-xs" title={refreshError}>
             Refresh failed
@@ -112,6 +113,8 @@ function IssueStreamView({ slug }: { slug: string | null }) {
       {phase.kind === "ready" && issues.length === 0 && (
         <StreamEmptyState
           slug={slug}
+          isOwner={isOwner}
+          hasNoProjects={projects.status === "ready" && projects.projects.length === 0}
           filtered={isFilteredEmptyState(filters)}
           canClearFilters={hasFiltersToClear(filters)}
           onClearFilters={controls.clear}
@@ -192,12 +195,14 @@ function IssueStreamView({ slug }: { slug: string | null }) {
 
 interface StreamEmptyStateProps {
   slug: string | null;
+  isOwner: boolean;
+  hasNoProjects: boolean;
   filtered: boolean;
   canClearFilters: boolean;
   onClearFilters: () => void;
 }
 
-function StreamEmptyState({ slug, filtered, canClearFilters, onClearFilters }: StreamEmptyStateProps) {
+function StreamEmptyState({ slug, isOwner, hasNoProjects, filtered, canClearFilters, onClearFilters }: StreamEmptyStateProps) {
   if (filtered) {
     return (
       <EmptyState
@@ -220,6 +225,23 @@ function StreamEmptyState({ slug, filtered, canClearFilters, onClearFilters }: S
   }
 
   if (slug === null) {
+    if (hasNoProjects) {
+      const { title, description } = projectsEmptyState(isOwner ? "owner" : "member");
+      return (
+        <EmptyState
+          icon={Bug}
+          title={title}
+          description={description}
+          action={
+            isOwner ? (
+              <Button asChild size="sm">
+                <Link to="/projects">View projects</Link>
+              </Button>
+            ) : undefined
+          }
+        />
+      );
+    }
     return (
       <EmptyState
         icon={Bug}

@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Project } from "@/api";
 
@@ -16,6 +16,7 @@ const projects: Project[] = [
     created_at: "2026-09-01T00:00:00Z"
   }
 ];
+projects.push({ ...projects[0], id: 2, slug: "shop", name: "Shop" });
 
 vi.mock("@/features/projects/ProjectsProvider", () => ({
   useProjects: () => ({ state: { status: "ready", projects }, reload: vi.fn() })
@@ -35,6 +36,41 @@ vi.mock("@/features/theme/ThemeProvider", () => ({
 import { AppShell } from "./AppShell";
 
 describe("AppShell", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("keeps the last opened project's links on a page that belongs to no project", () => {
+    const opened = render(
+      <MemoryRouter initialEntries={["/shop/issues"]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+    opened.unmount();
+    render(
+      <MemoryRouter initialEntries={["/settings/users"]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(nav.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/shop/settings");
+    expect(screen.getByRole("combobox", { name: "Switch project" }).textContent).toBe("All projects");
+  });
+
+  it.each([
+    ["before any project was opened", "/issues"],
+    ["for a project that does not exist", "/bogus/issues", "shop"]
+  ])("offers no project links %s", (_, address, lastProject = "") => {
+    window.localStorage.setItem("faultline.lastProject", lastProject);
+    render(
+      <MemoryRouter initialEntries={[address]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(nav.queryByRole("link", { name: "Settings" })).toBeNull();
+  });
+
   it("heads the project's navigation with its name, not its slug", () => {
     render(
       <MemoryRouter initialEntries={["/muslicast-ios/issues"]}>
@@ -59,7 +95,7 @@ describe("AppShell", () => {
     expect(screen.getByRole("button", { name: /Owner/ })).toBeDefined();
   });
 
-  it("groups an owner's instance-wide screens under Administration", () => {
+  it("separates who has access from the settings of all projects", () => {
     render(
       <MemoryRouter initialEntries={["/issues"]}>
         <AppShell />
@@ -70,6 +106,8 @@ describe("AppShell", () => {
     const heading = within(nav).getByText("Administration");
     const group = within(heading.parentElement ?? nav);
     expect(group.getByRole("link", { name: "Users" }).getAttribute("href")).toBe("/settings/users");
-    expect(group.getByRole("link", { name: "Data scrubbing" }).getAttribute("href")).toBe("/settings/data-scrubbing");
+    expect(group.queryByRole("link", { name: "Data scrubbing" })).toBeNull();
+    const shared = within(within(nav).getByText("For all projects").parentElement ?? nav);
+    expect(shared.getByRole("link", { name: "Data scrubbing" }).getAttribute("href")).toBe("/settings/data-scrubbing");
   });
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { projectSlugFromPath, slugFromName } from "./projectSlug.ts";
+import { pathInProject, projectSlugFromPath, slugFromName } from "./projectSlug.ts";
 
 const cases: ReadonlyArray<[string, string | null, string]> = [
   ["/faultline/issues", "faultline", "stream"],
@@ -25,13 +25,20 @@ for (const [path, expected, reason] of cases) {
 test("reserved segments never resolve to a project", () => {
   // Otherwise the shell would show "Ingest keys" for /projects and link to
   // /projects/settings/keys, which does not exist.
-  for (const reserved of ["/projects", "/projects/", "/login", "/login?next=/x"]) {
+  for (const reserved of ["/projects", "/projects/", "/login", "/login?next=/x", "/settings/account"]) {
     assert.equal(projectSlugFromPath(reserved), null, reserved);
   }
 });
 
 test("a trailing slash does not change the slug", () => {
   assert.equal(projectSlugFromPath("/faultline/"), "faultline");
+});
+
+test("switching the project keeps the settings section and nothing else", () => {
+  assert.equal(pathInProject("/shop/settings/filters", "billing"), "/billing/settings/filters");
+  assert.equal(pathInProject("/shop/issues/7", "billing"), "/billing/issues");
+  assert.equal(pathInProject("/settings/users", "billing"), "/billing/issues");
+  assert.equal(pathInProject("/projects", "billing"), "/billing/issues");
 });
 
 const slugCases: ReadonlyArray<[string, string, string]> = [

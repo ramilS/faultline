@@ -53,7 +53,7 @@ export function SsoProvidersPage() {
         title={SSO_SETTINGS_LABEL}
         description="OpenID Connect providers members can sign in with. Each one gets its own button on the sign-in page."
       >
-        {addButton}
+        {state.status === "ready" && state.value.providers.length > 0 && addButton}
       </PageHeader>
 
       <div className="space-y-4 p-4 sm:p-6">
@@ -80,14 +80,7 @@ export function SsoProvidersPage() {
             icon={KeyRound}
             title="No identity providers yet"
             description="Add Google Workspace, Zitadel, Okta, Keycloak, Microsoft Entra or any other OpenID Connect provider. Access is limited to the domains or groups you allow."
-            action={
-              canAdd ? (
-                <Button size="sm" onClick={() => openForm(null)}>
-                  <Plus aria-hidden="true" />
-                  Add the first provider
-                </Button>
-              ) : undefined
-            }
+            action={canAdd ? addButton : undefined}
           />
         )}
 

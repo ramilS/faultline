@@ -79,7 +79,7 @@ describe("SsoProvidersPage", () => {
     createProvider.mockResolvedValue(corp);
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first provider" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     fireEvent.click(screen.getByRole("button", { name: "Google Workspace" }));
     fireEvent.change(screen.getByLabelText("Client id"), { target: { value: "google-client" } });
     fireEvent.change(screen.getByLabelText("Client secret"), { target: { value: "google-secret" } });
@@ -103,7 +103,7 @@ describe("SsoProvidersPage", () => {
     listProviders.mockResolvedValue({ callback_url: callbackURL, providers: [] });
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add the first provider" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     fireEvent.change(screen.getByLabelText("Button name"), { target: { value: "Corp" } });
     fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "corp" } });
     fireEvent.change(screen.getByLabelText("Issuer URL"), { target: { value: "https://idp.corp.example" } });
@@ -133,6 +133,6 @@ describe("SsoProvidersPage", () => {
     renderPage();
 
     expect(await screen.findByText(/to add providers/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Add provider" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Add provider" })).toBeNull();
   });
 });

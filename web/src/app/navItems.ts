@@ -4,6 +4,7 @@ import {
   Bug,
   Boxes,
   Filter,
+  Inbox,
   KeyRound,
   LayoutGrid,
   ListFilter,
@@ -28,29 +29,44 @@ export interface NavItem {
   readonly end?: boolean;
 }
 
+export interface NavGroup {
+  readonly label: string | null;
+  readonly items: readonly NavItem[];
+}
+
 export function globalNavItems(): readonly NavItem[] {
   return [
-    { to: "/issues", label: "All issues", icon: Bug, end: true },
+    { to: "/issues", label: "All issues", icon: Inbox, end: true },
     { to: "/projects", label: "Projects", icon: LayoutGrid, end: true },
     { to: "/settings/assistants", label: "AI assistants", icon: Bot }
   ];
 }
 
 /**
- * Instance-wide screens. Filtered by role rather than left to a failed
+ * Owner-only screens. Filtered by role rather than left to a failed
  * request: a member must never see a link to a screen the server will 403.
  */
-export function administrationNavItems(role: UserRole): readonly NavItem[] {
+export function administrationNavGroups(role: UserRole): readonly NavGroup[] {
   if (role !== "owner") {
     return [];
   }
   return [
-    { to: "/settings/users", label: "Users", icon: Users },
-    { to: "/settings/groups", label: "Groups", icon: UsersRound },
-    { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck },
-    { to: "/settings/notifications", label: "Notifications", icon: BellRing },
-    { to: "/settings/trackers", label: "Issue trackers", icon: Ticket },
-    { to: "/settings/sso", label: "Single sign-on", icon: KeyRound }
+    {
+      label: "Administration",
+      items: [
+        { to: "/settings/users", label: "Users", icon: Users },
+        { to: "/settings/groups", label: "Groups", icon: UsersRound },
+        { to: "/settings/sso", label: "Single sign-on", icon: KeyRound }
+      ]
+    },
+    {
+      label: "For all projects",
+      items: [
+        { to: "/settings/data-scrubbing", label: "Data scrubbing", icon: ShieldCheck },
+        { to: "/settings/notifications", label: "Notifications", icon: BellRing },
+        { to: "/settings/trackers", label: "Issue trackers", icon: Ticket }
+      ]
+    }
   ];
 }
 
@@ -63,11 +79,6 @@ export function projectNavItems(slug: string): readonly NavItem[] {
     { to: `/${slug}/issues`, label: "Issues", icon: Bug },
     { to: `/${slug}/settings`, label: "Settings", icon: Settings }
   ];
-}
-
-export interface NavGroup {
-  readonly label: string | null;
-  readonly items: readonly NavItem[];
 }
 
 /**

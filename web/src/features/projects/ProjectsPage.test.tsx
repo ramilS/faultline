@@ -63,7 +63,7 @@ function openCreateDialog() {
       <ProjectsPage />
     </MemoryRouter>
   );
-  fireEvent.click(screen.getAllByRole("button", { name: "New project" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "New project" }));
 }
 
 function openPlatformPicker() {
@@ -213,7 +213,7 @@ describe("ProjectsPage create-project slug", () => {
         </Routes>
       </MemoryRouter>
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "New project" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Shop App" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Create project" }));

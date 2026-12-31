@@ -1,22 +1,21 @@
 import type { ReactNode } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 
 import { MobileNav } from "@/app/MobileNav";
-import { administrationNavItems, globalNavItems, projectNavItems, type NavItem } from "@/app/navItems";
+import { administrationNavGroups, globalNavItems, projectNavItems, type NavItem } from "@/app/navItems";
 import { UserMenu } from "@/app/UserMenu";
 import { Toaster } from "@/components/ui/sonner";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher";
-import { useProjects } from "@/features/projects/ProjectsProvider";
+import { useNavigationProject } from "@/features/projects/useNavigationProject";
 import { useTheme } from "@/features/theme/ThemeProvider";
-import { projectSlugFromPath } from "@/lib/projectSlug";
 import { cn } from "@/lib/utils";
 
 function navClasses({ isActive }: { isActive: boolean }): string {
   return cn(
     "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors",
     isActive
-      ? "bg-accent text-accent-foreground font-medium"
+      ? "bg-accent text-accent-foreground"
       : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
   );
 }
@@ -39,22 +38,12 @@ function NavLinks({ items }: { items: readonly NavItem[] }) {
 }
 
 export function AppShell() {
-  const candidateSlug = projectSlugFromPath(useLocation().pathname);
   const { session } = useSession();
-  const { state: projects } = useProjects();
   const { resolved } = useTheme();
 
-  // A path segment is not proof a project exists: /nonexistent-route parses as
-  // a slug and would otherwise render Issues and settings links for nothing.
-  // Scoped navigation waits until the project list confirms the slug.
-  const project =
-    candidateSlug !== null && projects.status === "ready"
-      ? projects.projects.find((candidate) => candidate.slug === candidateSlug)
-      : undefined;
-  const slug = project?.slug ?? null;
-
-  const scoped = slug === null ? [] : projectNavItems(slug);
-  const administration = session.state === "authenticated" ? administrationNavItems(session.user.role) : [];
+  const project = useNavigationProject();
+  const scoped = project === undefined ? [] : projectNavItems(project.slug);
+  const administration = session.state === "authenticated" ? administrationNavGroups(session.user.role) : [];
 
   return (
     <div className="flex min-h-dvh">
@@ -72,9 +61,13 @@ export function AppShell() {
             </>
           )}
           {administration.length > 0 && (
-            <div className="mt-auto flex flex-col gap-0.5 pt-4">
-              <NavGroupHeading>Administration</NavGroupHeading>
-              <NavLinks items={administration} />
+            <div className="mt-auto pt-4">
+              {administration.map((group) => (
+                <div key={group.label} className="flex flex-col gap-0.5">
+                  <NavGroupHeading>{group.label}</NavGroupHeading>
+                  <NavLinks items={group.items} />
+                </div>
+              ))}
             </div>
           )}
         </nav>
@@ -89,7 +82,7 @@ export function AppShell() {
           <div className="ml-auto flex items-center gap-2">
             <UserMenu />
             <div className="lg:hidden">
-              <MobileNav slug={slug} />
+              <MobileNav project={project} />
             </div>
           </div>
         </div>
