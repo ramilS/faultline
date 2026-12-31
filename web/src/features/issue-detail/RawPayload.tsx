@@ -50,7 +50,7 @@ export function RawPayload({ payload }: RawPayloadProps) {
         {open && <CopyButton value={serialised} label="Raw payload" />}
       </div>
       <CollapsibleContent>
-        <div className="mx-4 mb-4 max-h-96 overflow-auto rounded-md border p-3">
+        <div className="mx-4 mb-4 max-h-96 overflow-auto">
           <JsonTree value={payload} />
         </div>
       </CollapsibleContent>

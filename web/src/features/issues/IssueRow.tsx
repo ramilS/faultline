@@ -1,5 +1,4 @@
-import type { MouseEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import type { ListedIssue } from "@/api";
 import { LevelBadge } from "@/components/LevelBadge";
@@ -8,6 +7,7 @@ import { Sparkline } from "@/components/Sparkline";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { useRowNavigation } from "@/hooks/useRowNavigation";
 import { eventCount, eventCountTitle, sparklineCounts, sparklineWindow } from "@/lib/issueFilters";
 import { issueCulprit, issueTitle } from "@/lib/issueLabels";
 import { cn } from "@/lib/utils";
@@ -22,26 +22,9 @@ export interface IssueRowProps {
 }
 
 export function IssueRow({ issue, projectName, selected, showStatus, onSelectedChange }: IssueRowProps) {
-  const navigate = useNavigate();
   const to = `/${issue.project_slug}/issues/${issue.id}`;
 
-  const openIssue = (event: MouseEvent<HTMLTableRowElement>) => {
-    // The title link and the checkbox handle their own clicks; a row-level
-    // navigation on top of them would fight the control the user aimed at.
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    if (event.target instanceof Element && event.target.closest("a, button, input, label") !== null) {
-      return;
-    }
-    // Culprits are the thing people copy out of this table; navigating away on
-    // the mouse-up that ends a text selection would make that impossible.
-    const selection = document.getSelection();
-    if (selection !== null && !selection.isCollapsed) {
-      return;
-    }
-    void navigate(to);
-  };
+  const openIssue = useRowNavigation(to);
 
   return (
     <TableRow

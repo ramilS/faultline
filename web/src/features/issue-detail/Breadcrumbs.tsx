@@ -114,7 +114,7 @@ function AllBreadcrumbsDialog({ open, onOpenChange, rows, eventTimestamp }: AllB
 
 function BreadcrumbList({ rows, eventTimestamp }: { rows: readonly BreadcrumbRow[]; eventTimestamp: string }) {
   return (
-    <ol className="overflow-hidden rounded-md border">
+    <ol>
       {rows.map((row) => (
         <BreadcrumbListItem key={row.key} row={row} eventTimestamp={eventTimestamp} />
       ))}
@@ -165,7 +165,7 @@ function BreadcrumbListItem({ row, eventTimestamp }: { row: BreadcrumbRow; event
         )}
       </div>
       {hasData && open && (
-        <div className="mx-3 mb-2 max-h-64 overflow-auto rounded-md border p-2">
+        <div className="mx-3 mb-2 bg-muted/30 max-h-64 overflow-auto rounded-md p-2">
           <JsonTree value={row.data} />
         </div>
       )}

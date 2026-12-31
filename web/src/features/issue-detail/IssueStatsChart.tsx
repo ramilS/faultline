@@ -1,6 +1,6 @@
 import { ChartColumn } from "lucide-react";
-import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
 import type { StatsPeriod } from "@/api";
 import { api } from "@/apiClient";
@@ -26,16 +26,28 @@ const PERIODS: ReadonlyArray<{ value: StatsPeriod; label: string; window: Bucket
   { value: "90d", label: "90d", window: "day", bucketWidthMs: DAY_MS }
 ];
 
+const PERIOD_PARAM = "chart";
+
 interface IssueStatsChartProps {
   slug: string;
   issueId: number;
 }
 
 export function IssueStatsChart({ slug, issueId }: IssueStatsChartProps) {
-  const [period, setPeriod] = useState<StatsPeriod>("24h");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedPeriod = PERIODS.find((entry) => entry.value === searchParams.get(PERIOD_PARAM)) ?? PERIODS[0];
+  const period = selectedPeriod.value;
+  const setPeriod = (next: StatsPeriod) =>
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        params.set(PERIOD_PARAM, next);
+        return params;
+      },
+      { replace: true }
+    );
   const load = useCallback(() => api.getIssueStats(issueId, period), [issueId, period]);
   const { state, reload } = useAsyncResource(load);
-  const selectedPeriod = PERIODS.find((entry) => entry.value === period) ?? PERIODS[0];
 
   return (
     <DetailSection
@@ -132,7 +144,7 @@ function BarChart({ slug, layout, bucketWindow }: BarChartProps) {
       </div>
 
       <p className="text-muted-foreground mt-2 text-xs tabular-nums">
-        {layout.total} events · peak {layout.peak} per {bucketWindow}
+        {layout.total} events, peak {layout.peak} per {bucketWindow}
       </p>
     </div>
   );

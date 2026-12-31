@@ -105,7 +105,7 @@ export function StackTrace({ exception, release, sourceLinks }: StackTraceProps)
       }
     >
       {view === "raw" ? (
-        <pre className="bg-muted/30 overflow-x-auto rounded-md border p-3 font-mono text-xs leading-5">
+        <pre className="bg-muted/30 overflow-x-auto rounded-md p-3 font-mono text-xs leading-5">
           {stackTraceText(chain, "all")}
         </pre>
       ) : (
@@ -171,7 +171,7 @@ function ExceptionFrames({
           description="This exception arrived without any stack frames. Send them from the SDK to get a symbolicated trace here."
         />
       ) : (
-        <ul className="mt-3 overflow-hidden rounded-md border">
+        <ul className="mt-3">
           {rows.map((row) =>
             row.kind === "frame" ? (
               <Frame

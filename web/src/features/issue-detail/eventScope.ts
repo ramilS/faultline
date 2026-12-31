@@ -95,6 +95,10 @@ export function describeEventScope(scope: EventScope, formatInstant: (iso: strin
   return clauses.length === 0 ? null : `Only events ${clauses.join(" ")}.`;
 }
 
+export function isScoped(scope: EventScope): boolean {
+  return scope.environment !== "" || scope.start !== "" || scope.end !== "";
+}
+
 /** Returns the params with only the environment written, or removed when "" — the other scope fields untouched. */
 export function paramsWithEnvironment(params: URLSearchParams, environment: string): URLSearchParams {
   const next = new URLSearchParams(params);

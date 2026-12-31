@@ -17,9 +17,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { messageFor } from "@/errors";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useRowNavigation } from "@/hooks/useRowNavigation";
 import { absoluteTime } from "@/lib/time";
 
-import { describeEventScope, eventScopeFilters, eventScopeFromParams, type EventScope } from "./eventScope";
+import { describeEventScope, eventScopeFilters, eventScopeFromParams, paramsWithEventScope, type EventScope } from "./eventScope";
 import { issueIdFromParam } from "./issueIdParam";
 import { NotAnIssue } from "./NotAnIssue";
 import { paramsWithSelectedEvent } from "./selectedEvent";
@@ -139,6 +140,8 @@ function EventsList({ slug, issueId, scope }: EventsListProps) {
   // `state` is narrowed to "ready" by the two guard clauses above, so
   // `state.value` is safe here without re-asserting what was already checked.
   const events = [...state.value.events, ...pages.events];
+  const issuePath = `/${slug}/issues/${issueId}`;
+  const scopeParams = paramsWithEventScope(new URLSearchParams(), scope);
   const scopeDescription = describeEventScope(scope, absoluteTime);
   // Exception events carry no message of their own, so for most issues the
   // column would be a wall of dashes.
@@ -150,7 +153,7 @@ function EventsList({ slug, issueId, scope }: EventsListProps) {
         title="All events"
         description={
           <>
-            <Link to={`/${slug}/issues/${issueId}`} className="hover:text-foreground underline">
+            <Link to={{ pathname: issuePath, search: scopeParams.toString() }} className="hover:text-foreground underline">
               Back to issue #{issueId}
             </Link>
             {scopeDescription !== null && <span className="ml-2">{scopeDescription}</span>}
@@ -198,36 +201,12 @@ function EventsList({ slug, issueId, scope }: EventsListProps) {
             </TableHeader>
             <TableBody>
               {events.map((event) => (
-                <TableRow key={event.event_id}>
-                  <TableCell>
-                    <Link
-                      to={`/${slug}/issues/${issueId}?${paramsWithSelectedEvent(new URLSearchParams(), event.event_id).toString()}`}
-                      className="hover:text-foreground font-mono text-xs underline"
-                    >
-                      {event.event_id}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <LevelBadge level={event.level} />
-                  </TableCell>
-                  {showMessage && (
-                    <TableCell className="max-w-0 min-w-40">
-                      <span className="block truncate text-sm" title={event.message}>
-                        {event.message.trim() === "" ? "—" : event.message}
-                      </span>
-                    </TableCell>
-                  )}
-                  <TableCell className="font-mono text-xs max-md:hidden">{event.environment || "—"}</TableCell>
-                  <TableCell className="font-mono text-xs max-lg:hidden">{event.release ?? "—"}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {/* Printed, not only in a tooltip: an event log is read for
-                        exact times, and touch screens have no hover. */}
-                    <time dateTime={event.timestamp} className="text-xs">
-                      {absoluteTime(event.timestamp)}
-                    </time>{" "}
-                    <RelativeTime iso={event.timestamp} className="text-muted-foreground text-xs" />
-                  </TableCell>
-                </TableRow>
+                <EventRow
+                  key={event.event_id}
+                  event={event}
+                  to={`${issuePath}?${paramsWithSelectedEvent(scopeParams, event.event_id).toString()}`}
+                  showMessage={showMessage}
+                />
               ))}
             </TableBody>
           </Table>
@@ -240,5 +219,47 @@ function EventsList({ slug, issueId, scope }: EventsListProps) {
         </div>
       )}
     </div>
+  );
+}
+
+interface EventRowProps {
+  event: EventSummary;
+  to: string;
+  showMessage: boolean;
+}
+
+function EventRow({ event, to, showMessage }: EventRowProps) {
+  const open = useRowNavigation(to);
+  return (
+    <TableRow onClick={open} className="cursor-pointer">
+      <TableCell>
+        <Link
+          to={to}
+          className="hover:text-foreground font-mono text-xs underline"
+        >
+          {event.event_id}
+        </Link>
+      </TableCell>
+      <TableCell>
+        <LevelBadge level={event.level} />
+      </TableCell>
+      {showMessage && (
+        <TableCell className="max-w-0 min-w-40">
+          <span className="block truncate text-sm" title={event.message}>
+            {event.message.trim() === "" ? "—" : event.message}
+          </span>
+        </TableCell>
+      )}
+      <TableCell className="text-xs max-md:hidden">{event.environment || "—"}</TableCell>
+      <TableCell className="text-xs max-lg:hidden">{event.release ?? "—"}</TableCell>
+      <TableCell className="whitespace-nowrap">
+        {/* Printed, not only in a tooltip: an event log is read for
+            exact times, and touch screens have no hover. */}
+        <time dateTime={event.timestamp} className="text-xs">
+          {absoluteTime(event.timestamp)}
+        </time>{" "}
+        <RelativeTime iso={event.timestamp} className="text-muted-foreground text-xs" />
+      </TableCell>
+    </TableRow>
   );
 }

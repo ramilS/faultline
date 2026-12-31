@@ -36,7 +36,7 @@ export function GroupingInfoPanel({ fingerprint }: GroupingInfoPanelProps) {
           This issue's grouping key. Events sharing this key belong to this issue.
         </p>
         <CollapsibleContent className="mt-2">
-          <code className="block rounded-md border px-2 py-1.5 font-mono text-xs break-all">{fingerprint}</code>
+          <code className="bg-muted/30 block rounded-md px-2 py-1.5 font-mono text-xs break-all">{fingerprint}</code>
         </CollapsibleContent>
       </DetailSection>
     </Collapsible>

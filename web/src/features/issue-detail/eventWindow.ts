@@ -1,5 +1,7 @@
-import type { StatsPeriod } from "../../lib/issueFilters.ts";
+import { ALL_TIME_WINDOW, type StatsPeriod } from "../../lib/issueFilters.ts";
 import type { TimeRangeValue } from "../issues/TimeRangePicker.tsx";
+import { END_PARAM, START_PARAM } from "./eventScope.ts";
+import { paramsWithSelectedEvent } from "./selectedEvent.ts";
 
 /**
  * Milliseconds for each preset, mirroring `parseStatsPeriod` in
@@ -43,4 +45,43 @@ export function resolveTimeRange(value: TimeRangeValue, at: Date): TimeRangeValu
   const end = at;
   const start = new Date(end.getTime() - PERIOD_DURATIONS_MS[value.statsPeriod]);
   return { statsPeriod: "", start: start.toISOString(), end: end.toISOString() };
+}
+
+const PERIOD_PARAM = "statsPeriod";
+
+function isPeriod(value: string | null): value is StatsPeriod {
+  return value !== null && Object.hasOwn(PERIOD_DURATIONS_MS, value);
+}
+
+export function timeRangeFromParams(params: URLSearchParams): TimeRangeValue {
+  const start = params.get(START_PARAM) ?? "";
+  const end = params.get(END_PARAM) ?? "";
+  if (start !== "" && end !== "") {
+    return { statsPeriod: "", start, end };
+  }
+  const period = params.get(PERIOD_PARAM);
+  return isPeriod(period) ? { statsPeriod: period, start: "", end: "" } : ALL_TIME_WINDOW;
+}
+
+export function paramsWithTimeRange(params: URLSearchParams, range: TimeRangeValue): URLSearchParams {
+  const next = new URLSearchParams(params);
+  for (const [name, value] of [
+    [PERIOD_PARAM, range.statsPeriod],
+    [START_PARAM, range.start],
+    [END_PARAM, range.end]
+  ]) {
+    if (value === "") {
+      next.delete(name);
+    } else {
+      next.set(name, value);
+    }
+  }
+  return next;
+}
+
+export function sharedIssueUrl(href: string, eventId: string | null, window: TimeRangeValue): string {
+  const url = new URL(href);
+  const params = paramsWithTimeRange(url.searchParams, window);
+  url.search = (eventId === null ? params : paramsWithSelectedEvent(params, eventId)).toString();
+  return url.toString();
 }

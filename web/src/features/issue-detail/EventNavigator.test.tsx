@@ -16,6 +16,7 @@ vi.mock("@/apiClient", () => ({
 import type { EventSummary } from "@/api";
 import { api } from "@/apiClient";
 import type { TimeRangeValue } from "@/features/issues/TimeRangePicker";
+import { ALL_TIME_WINDOW } from "@/lib/issueFilters";
 
 import { EventNavigator } from "./EventNavigator";
 
@@ -178,6 +179,17 @@ describe("EventNavigator filter forwarding", () => {
 describe("EventNavigator event bar", () => {
   beforeEach(() => {
     listIssueEvents.mockReset();
+  });
+
+  it.each([
+    ["the filters", "staging", SCOPED_RANGE, "No stored event matches the environment and time range above."],
+    ["retention", "", ALL_TIME_WINDOW, "This issue has no stored events. They may have aged out of retention."]
+  ])("blames %s for an empty walk", async (_cause, environment, range, explanation) => {
+    listIssueEvents.mockResolvedValue({ events: [], next_cursor: null });
+
+    renderNavigator(environment, range);
+
+    await screen.findByText(explanation);
   });
 
   it("names the selected event's environment and release on one line", async () => {

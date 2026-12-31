@@ -21,8 +21,8 @@ import { cspViolationCard } from "./eventSections";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 
 interface EventPanelsProps {
-  /** The event to show. Null before the navigator's first page lands. */
-  selectedEvent: EventSummary | null;
+  /** Undefined before the navigator's first page lands, null when it has no event to show. */
+  selectedEvent: EventSummary | null | undefined;
   sourceLinks: SourceLinkSetting | null;
 }
 
@@ -30,15 +30,16 @@ interface EventPanelsProps {
  * The panels that need a full stored event: symbolicated trace, request
  * timeline, raw payload.
  *
- * `selectedEvent` is null only before the navigator's first page lands —
- * there is nothing to fetch yet, so this renders the skeleton itself rather
- * than starting a request. Once an event is selected, `LoadedEventPanels` is
+ * Once an event is selected, `LoadedEventPanels` is
  * keyed on its id so switching events remounts the resource instead of
  * patching a load meant for a different event.
  */
 export function EventPanels({ selectedEvent, sourceLinks }: EventPanelsProps) {
-  if (selectedEvent === null) {
+  if (selectedEvent === undefined) {
     return <Skeleton className="h-64 w-full" />;
+  }
+  if (selectedEvent === null) {
+    return null;
   }
 
   return <LoadedEventPanels key={selectedEvent.event_id} eventId={selectedEvent.event_id} sourceLinks={sourceLinks} />;

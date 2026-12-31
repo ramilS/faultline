@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // IssueActions reads the signed-in user via useSession() to mark them in the
 // assignee menu — mocking it here is the smallest way to render the component
-// without standing up a real SessionProvider (which probes `/auth/me`). The
-// share button under test here doesn't touch the session at all.
+// without standing up a real SessionProvider (which probes `/auth/me`).
 const sessionRole = vi.hoisted(() => ({ current: "member" }));
 vi.mock("@/features/auth/SessionProvider", () => ({
   useSession: () => ({
@@ -12,9 +11,6 @@ vi.mock("@/features/auth/SessionProvider", () => ({
   })
 }));
 
-// The share button reads `window.location.href` at click time rather than
-// render time — this is the behaviour under test, so the URL is pinned here
-// rather than left to whatever jsdom's default is.
 const SHARE_URL = "https://app.example.com/acme/issues/42?event=evt-9";
 
 // CopyButton calls this to perform the actual clipboard write. Mocking it is
@@ -67,40 +63,13 @@ function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
 }
 
 describe("IssueActions share button", () => {
-  const originalLocation = window.location;
-
-  beforeEach(() => {
+  it("copies the link the page gives for the event on screen", () => {
     mockedCopyToClipboard.mockReset();
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...originalLocation, href: SHARE_URL }
-    });
-  });
-
-  afterEach(() => {
-    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
-  });
-
-  it("is present with a discernible name", () => {
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
-
-    expect(screen.getByRole("button", { name: "Share" })).toBeDefined();
-  });
-
-  it("copies the current page URL at click time, not a value captured at render", () => {
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
-
-    // Change the URL after render, before the click — a render-time read
-    // would still copy the stale value the location had when this mounted.
-    const laterUrl = "https://app.example.com/acme/issues/42?event=evt-10";
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...originalLocation, href: laterUrl }
-    });
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
 
-    expect(mockedCopyToClipboard).toHaveBeenCalledWith(laterUrl, "Issue link");
+    expect(mockedCopyToClipboard).toHaveBeenCalledWith(SHARE_URL, "Issue link");
   });
 });
 
@@ -111,7 +80,7 @@ describe("IssueActions menus", () => {
     { menu: "More actions", item: "Rename", dialog: "Rename issue" }
   ])("opens $dialog from $menu", async ({ menu, item, dialog }) => {
     vi.mocked(api.listIssues).mockReturnValue(new Promise(() => {}));
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     pickFromMenu(menu, item);
 
@@ -139,7 +108,7 @@ describe("IssueActions ignore menu", () => {
     };
     patchIssue.mockResolvedValue(ignored);
     const onChanged = vi.fn();
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
 
     pickIgnoreChoice("Until 100 more events");
 
@@ -149,7 +118,7 @@ describe("IssueActions ignore menu", () => {
 
   it("ignores forever without a condition", () => {
     patchIssue.mockReturnValue(new Promise(() => {}));
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     pickIgnoreChoice("Forever");
 
@@ -161,7 +130,7 @@ describe("IssueActions ignore menu", () => {
       <IssueActions
         issue={buildIssue({ status: "ignored", ignore_until: { kind: "users", until: null, count: 10, so_far: 3 } })}
         slug="acme"
-        selectedEventId={null}
+        selectedEventId={null} shareUrl={() => SHARE_URL}
         onChanged={() => {}}
         onMerged={() => {}}
         onDeleted={() => {}}
@@ -178,7 +147,7 @@ describe("IssueActions status buttons", () => {
     { status: "resolved", shown: ["Reopen", "Ignore"] },
     { status: "ignored", shown: ["Resolve", "Ignore", "Reopen"] }
   ])("offers $shown on a $status issue", ({ status, shown }) => {
-    render(<IssueActions issue={buildIssue({ status })} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={buildIssue({ status })} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     const offered = screen
       .getAllByRole("button")
@@ -194,7 +163,7 @@ describe("IssueActions delete", () => {
   });
 
   it("is not offered to a member", () => {
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
     expect(screen.getByRole("menuitem", { name: "Rename" })).toBeDefined();
@@ -205,7 +174,7 @@ describe("IssueActions delete", () => {
     sessionRole.current = "owner";
     vi.mocked(api.deleteIssues).mockResolvedValue(1);
     const onDeleted = vi.fn();
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={onDeleted} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={() => {}} onMerged={() => {}} onDeleted={onDeleted} />);
 
     pickFromMenu("More actions", "Delete");
     expect(screen.getByRole("dialog", { name: "Delete this issue?" }).textContent).toContain(
@@ -229,7 +198,7 @@ describe("IssueActions rename", () => {
   }
 
   function renderActions(issue: IssueSummary, onChanged = vi.fn()) {
-    render(<IssueActions issue={issue} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={issue} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
     pickFromMenu("More actions", "Rename");
     return onChanged;
   }
@@ -283,7 +252,7 @@ describe("IssueActions resolve in a version", () => {
   });
 
   function openDialog(onChanged = vi.fn()) {
-    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
     pickFromMenu("More ways to resolve", "Resolve in a version…");
     return onChanged;
   }
@@ -309,7 +278,7 @@ describe("IssueActions resolve in a version", () => {
 
   it("still lets a resolved issue name the version with the fix", () => {
     patchIssue.mockReturnValue(new Promise(() => {}));
-    render(<IssueActions issue={buildIssue({ status: "resolved" })} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+    render(<IssueActions issue={buildIssue({ status: "resolved" })} slug="acme" selectedEventId={null} shareUrl={() => SHARE_URL} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Set fix version…" }));
     fireEvent.change(screen.getByLabelText("Version with the fix"), { target: { value: "0.5.2" } });
     fireEvent.click(screen.getByRole("button", { name: "Resolve" }));

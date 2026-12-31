@@ -64,6 +64,22 @@ describe("IssueEventsPage", () => {
     expect(listIssueEvents).toHaveBeenCalledWith(42, { order: "newest" });
   });
 
+  it("opens an event from a click anywhere in its row", async () => {
+    listIssueEvents.mockResolvedValue({ events: [buildEvent({ message: "card declined" })], next_cursor: null });
+    render(
+      <MemoryRouter initialEntries={["/acme/issues/42/events"]}>
+        <Routes>
+          <Route path="/:slug/issues/:issueId/events" element={<IssueEventsPage />} />
+          <Route path="/:slug/issues/:issueId" element={<p>Issue page</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByText("card declined"));
+
+    screen.getByText("Issue page");
+  });
+
   it("shows what each event said and which release produced it, so events can be told apart without opening each", async () => {
     listIssueEvents.mockResolvedValue({
       events: [buildEvent({ event_id: "evt-1", message: "card declined by issuer", release: "2.4.1" })],
@@ -241,6 +257,20 @@ describe("IssueEventsPage", () => {
     await screen.findByRole("link", { name: "evt-1" });
 
     expect(screen.getByText(/Only events in staging received between/)).toBeDefined();
+  });
+
+  it("carries the scope back to the issue and into each event", async () => {
+    listIssueEvents.mockResolvedValue({ events: [buildEvent()], next_cursor: null });
+
+    renderPage(SCOPED_SEARCH);
+
+    for (const name of ["evt-1", "Back to issue #42"]) {
+      const target = new URL((await screen.findByRole("link", { name })).getAttribute("href") ?? "", "https://f.example");
+      expect(target.pathname).toBe("/acme/issues/42");
+      expect(target.searchParams.get("environment")).toBe("staging");
+      expect(target.searchParams.get("start")).toBe("2026-09-01T00:00:00.000Z");
+      expect(target.searchParams.get("end")).toBe("2026-09-08T00:00:00.000Z");
+    }
   });
 
   it("claims no scope when the link carried none", async () => {

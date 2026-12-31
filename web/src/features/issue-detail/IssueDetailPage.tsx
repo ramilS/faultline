@@ -9,14 +9,13 @@ import { api } from "@/apiClient";
 import { issueViews } from "@/features/issues/issueViews";
 import type { TimeRangeValue } from "@/features/issues/TimeRangePicker";
 import { useProjects } from "@/features/projects/ProjectsProvider";
-import { ALL_TIME_WINDOW } from "@/lib/issueFilters";
 import { issueTitle } from "@/lib/issueLabels";
 
 import { EventFilterBar } from "./EventFilterBar";
 import { EventNavigator } from "./EventNavigator";
 import { EventPanels } from "./EventPanels";
 import { eventScopeFromParams, paramsWithEnvironment } from "./eventScope";
-import { resolveTimeRange } from "./eventWindow";
+import { paramsWithTimeRange, resolveTimeRange, sharedIssueUrl, timeRangeFromParams } from "./eventWindow";
 import { GroupingInfoPanel } from "./GroupingInfoPanel";
 import { IssueActions } from "./IssueActions";
 import { IssueChangesSection } from "./IssueChangesSection";
@@ -26,7 +25,7 @@ import { IssueTasks } from "./IssueTasks";
 import { issueIdFromParam } from "./issueIdParam";
 import { MergedIssueNotice } from "./MergedIssueNotice";
 import { NotAnIssue } from "./NotAnIssue";
-import { selectedEventFromParams } from "./selectedEvent";
+import { paramsWithSelectedEvent, selectedEventFromParams } from "./selectedEvent";
 import { TagFacets } from "./TagFacets";
 import { UserFeedbackSection } from "./UserFeedbackSection";
 import { UsersFacet } from "./UsersFacet";
@@ -56,30 +55,34 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialEventId = selectedEventFromParams(searchParams);
-  const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<EventSummary | null | undefined>(undefined);
   // Seeded from the URL so a notification's link opens under the environment
   // it was sent for, and written back so a reload keeps the reader's choice.
   const [environment, setEnvironment] = useState(() => eventScopeFromParams(searchParams).environment);
   // What the picker displays — a relative choice stays relative here, so its
   // label keeps reading "Last 24 hours" rather than the dates it resolves to.
-  const [timeRange, setTimeRange] = useState<TimeRangeValue>(ALL_TIME_WINDOW);
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>(() => timeRangeFromParams(searchParams));
   // What the pager actually queries: `timeRange` frozen into absolute bounds
   // at the moment it was picked. See eventWindow.ts's resolveTimeRange for
   // why the pager must not re-resolve a relative period on its own.
-  const [eventWindow, setEventWindow] = useState<TimeRangeValue>(ALL_TIME_WINDOW);
+  const [eventWindow, setEventWindow] = useState<TimeRangeValue>(() => resolveTimeRange(timeRange, new Date()));
 
   const handleEnvironmentChange = useCallback(
     (next: string) => {
       setEnvironment(next);
-      setSearchParams((current) => paramsWithEnvironment(current, next), { replace: true });
+      setSearchParams((current) => paramsWithSelectedEvent(paramsWithEnvironment(current, next), null), { replace: true });
     },
     [setSearchParams]
   );
 
-  const handleTimeRangeChange = useCallback((next: TimeRangeValue) => {
-    setTimeRange(next);
-    setEventWindow(resolveTimeRange(next, new Date()));
-  }, []);
+  const handleTimeRangeChange = useCallback(
+    (next: TimeRangeValue) => {
+      setTimeRange(next);
+      setEventWindow(resolveTimeRange(next, new Date()));
+      setSearchParams((current) => paramsWithSelectedEvent(paramsWithTimeRange(current, next), null), { replace: true });
+    },
+    [setSearchParams]
+  );
 
   const { state: projects } = useProjects();
   const sourceLinks =
@@ -129,6 +132,7 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
               issue={result.issue}
               slug={slug}
               selectedEventId={selectedEvent?.event_id ?? null}
+              shareUrl={() => sharedIssueUrl(window.location.href, selectedEvent?.event_id ?? null, eventWindow)}
               onChanged={issue.replace}
               onMerged={(targetId) => navigate(`/${slug}/issues/${targetId}`, { replace: true })}
               onDeleted={() => navigate(`/${slug}/issues`, { replace: true })}

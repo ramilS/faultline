@@ -32,7 +32,7 @@ import {
   selectedEvent,
   type EventPager
 } from "./eventPager";
-import { eventScopeFilters, paramsWithEventScope, type EventScope } from "./eventScope";
+import { eventScopeFilters, isScoped, paramsWithEventScope, type EventScope } from "./eventScope";
 import { paramsWithSelectedEvent } from "./selectedEvent";
 
 /** How many pages the first load walks looking for a linked event before giving up on it. */
@@ -58,8 +58,8 @@ interface EventNavigatorProps {
   issueId: number;
   /** The event id to land on when the walk first loads, from the URL. */
   initialEventId: string | null;
-  /** Called whenever the walk lands on a different event. Must be stable. */
-  onSelect: (event: EventSummary) => void;
+  /** Called whenever the walk lands on a different event, or with null when it has none. Must be stable. */
+  onSelect: (event: EventSummary | null) => void;
   /** "" means every environment. */
   environment: string;
   /**
@@ -153,10 +153,10 @@ export function EventNavigator({ issueId, initialEventId, onSelect, environment,
   const selected = state.status === "ready" ? selectedEvent(state.pager) : null;
 
   useEffect(() => {
-    if (selected !== null) {
+    if (state.status !== "loading") {
       onSelect(selected);
     }
-  }, [selected, onSelect]);
+  }, [state.status, selected, onSelect]);
 
   // Stepping through events replaces the URL's selection rather than pushing
   // a history entry: the back button should not replay one event at a time,
@@ -248,7 +248,11 @@ export function EventNavigator({ issueId, initialEventId, onSelect, environment,
           className="py-6"
           icon={Inbox}
           title="No events"
-          description="This issue has no stored events. They may have aged out of retention."
+          description={
+            isScoped(scope)
+              ? "No stored event matches the environment and time range above."
+              : "This issue has no stored events. They may have aged out of retention."
+          }
         />
       )}
 

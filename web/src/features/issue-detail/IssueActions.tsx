@@ -22,13 +22,14 @@ interface IssueActionsProps {
   issue: IssueSummary;
   slug: string;
   selectedEventId: string | null;
+  shareUrl: () => string;
   /** Receives the server's updated issue so the page never guesses the result. */
   onChanged: (detail: IssueDetail) => void;
   onMerged: (targetId: number) => void;
   onDeleted: () => void;
 }
 
-export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged, onDeleted }: IssueActionsProps) {
+export function IssueActions({ issue, slug, selectedEventId, shareUrl, onChanged, onMerged, onDeleted }: IssueActionsProps) {
   const { session } = useSession();
   const [pending, setPending] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -133,15 +134,8 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
         variant="outline"
         menu={<DropdownMenuItem onSelect={() => setLinkOpen(true)}>Link without sign-in…</DropdownMenuItem>}
       >
-        {/*
-          `value` is a function rather than the URL string itself: this bar
-          stays mounted while EventNavigator steps through events and rewrites
-          the `event` query param, so reading `window.location.href` now
-          (render time) would go stale the moment the user moves on. The
-          function defers that read to the click itself.
-        */}
         <CopyButton
-          value={() => window.location.href}
+          value={shareUrl}
           label="Issue link"
           variant="outline"
           size="sm"
