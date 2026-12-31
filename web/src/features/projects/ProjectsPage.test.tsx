@@ -18,7 +18,7 @@ vi.mock("@/features/projects/ProjectsProvider", () => ({
 }));
 
 vi.mock("@/apiClient", () => ({
-  api: { createProject: vi.fn() }
+  api: { createProject: vi.fn(), listIssueCounts: vi.fn().mockResolvedValue([]) }
 }));
 
 import { api } from "@/apiClient";
@@ -109,6 +109,41 @@ describe("ProjectsPage project list", () => {
     );
 
     expect(screen.getByText("cobol")).toBeTruthy();
+  });
+});
+
+describe("ProjectsPage issue counts", () => {
+  beforeEach(() => {
+    listed.projects = [
+      { id: 1, slug: "shop", name: "Shop", platform: "go", created_at: "2026-07-13T08:00:00Z" },
+      { id: 2, slug: "quiet", name: "Quiet", platform: "go", created_at: "2026-07-13T08:00:00Z" }
+    ];
+  });
+
+  afterEach(() => {
+    listed.projects = [];
+  });
+
+  function renderPage() {
+    render(<MemoryRouter><ProjectsPage /></MemoryRouter>);
+  }
+
+  it("sums up each project's issues, and says when there are none", async () => {
+    vi.mocked(api.listIssueCounts).mockResolvedValueOnce([{ project_slug: "shop", unresolved_14d: 12, new_24h: 3 }]);
+    renderPage();
+
+    await screen.findByText("No unresolved issues in 14 days");
+    expect(screen.getByRole("link", { name: /Shop/ }).textContent).toContain("12 unresolved in 14 days, 3 new in 24 hours");
+    expect(screen.getByRole("link", { name: /Quiet/ }).textContent).toContain("No unresolved issues in 14 days");
+  });
+
+  it("keeps the projects and claims no counts when they fail to load", async () => {
+    vi.mocked(api.listIssueCounts).mockRejectedValueOnce(new Error("offline"));
+    renderPage();
+
+    await screen.findByText("Issue counts are missing");
+    screen.getByRole("link", { name: /Shop/ });
+    expect(screen.queryByText("No unresolved issues in 14 days")).toBeNull();
   });
 });
 

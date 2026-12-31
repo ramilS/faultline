@@ -49,7 +49,16 @@ export function SavedFiltersMenu({ slug, filters }: SavedFiltersMenuProps) {
   const remove = async (filter: SavedFilter) => {
     try {
       await api.deleteSavedFilter(filter.id);
-      toast.success(`Deleted “${filter.name}”.`);
+      toast.success(`Deleted “${filter.name}”.`, { action: { label: "Undo", onClick: () => void restore(filter) } });
+      await saved.reload({ silent: true });
+    } catch (caught) {
+      toast.error(messageFor(caught));
+    }
+  };
+
+  const restore = async ({ name, query, shared }: SavedFilter) => {
+    try {
+      await api.createSavedFilter(slug, { name, query, shared });
       await saved.reload({ silent: true });
     } catch (caught) {
       toast.error(messageFor(caught));

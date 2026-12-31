@@ -32,7 +32,8 @@ import {
   ISSUE_STATUSES,
   nextStatuses,
   parseIssueSort,
-  secondaryFilterCount,
+  phoneFilterCount,
+  rareFilterCount,
   SORT_LABELS,
   tagValuesFor,
   withTagValues,
@@ -58,7 +59,8 @@ const LEVEL_LABELS: Record<IssueLevel, string> = {
   debug: "Debug"
 };
 
-const SECONDARY_FILTERS_ID = "issue-secondary-filters";
+const PHONE_FILTERS_ID = "issue-phone-filters";
+const RARE_FILTERS_ID = "issue-rare-filters";
 
 const DEDICATED_TAG_FILTERS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "device", label: "Device" },
@@ -88,10 +90,11 @@ export interface IssueFilterBarProps {
 
 export function IssueFilterBar({ slug, controls }: IssueFilterBarProps) {
   const { filters } = controls;
-  // Below `sm` only search and the time window stay in view; the rest fold away
-  // behind a toggle so the filters do not push the results off the screen.
-  const [expanded, setExpanded] = useState(false);
-  const foldedCount = secondaryFilterCount(filters);
+  const rareCount = rareFilterCount(filters);
+  const phoneCount = phoneFilterCount(filters);
+  // Below `sm` the toggle also folds status, assignee and sort, so that the
+  // filters do not push the results off the screen.
+  const [expanded, setExpanded] = useState(rareCount > 0);
 
   function toggleStatus(status: IssueStatus): void {
     controls.setStatuses(nextStatuses(filters.statuses, status));
@@ -128,16 +131,18 @@ export function IssueFilterBar({ slug, controls }: IssueFilterBarProps) {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 sm:hidden"
+          className="h-8"
           aria-expanded={expanded}
-          aria-controls={SECONDARY_FILTERS_ID}
+          aria-controls={`${PHONE_FILTERS_ID} ${RARE_FILTERS_ID}`}
           onClick={() => setExpanded((current) => !current)}
         >
           <ListFilter className="size-4" aria-hidden="true" />
-          Filters{foldedCount > 0 && ` (${foldedCount})`}
+          Filters
+          {rareCount > 0 && <span className="max-sm:hidden">({rareCount})</span>}
+          {phoneCount > 0 && <span className="sm:hidden">({phoneCount})</span>}
         </Button>
 
-        <div id={SECONDARY_FILTERS_ID} className={cn("contents", !expanded && "max-sm:hidden")}>
+        <div id={PHONE_FILTERS_ID} className={cn("contents", !expanded && "max-sm:hidden")}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="h-8">
@@ -158,36 +163,6 @@ export function IssueFilterBar({ slug, controls }: IssueFilterBarProps) {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8">
-                {filters.levels.length === 0 ? "Level" : `Level (${filters.levels.length})`}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {ISSUE_LEVELS.map((level) => (
-                <DropdownMenuCheckboxItem
-                  key={level}
-                  checked={filters.levels.includes(level)}
-                  onSelect={(event) => event.preventDefault()}
-                  onCheckedChange={() => toggleLevel(level)}
-                >
-                  {LEVEL_LABELS[level]}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <Button
-            variant={filters.unseen ? "secondary" : "outline"}
-            size="sm"
-            className="h-8"
-            aria-pressed={filters.unseen}
-            onClick={() => controls.setUnseen(!filters.unseen)}
-          >
-            Only unseen
-          </Button>
-
           <Select
             value={filters.assigned === "" ? ASSIGNED_ANYONE : filters.assigned}
             onValueChange={(value) => controls.setAssigned(value === ASSIGNED_ANYONE ? "" : value)}
@@ -205,41 +180,8 @@ export function IssueFilterBar({ slug, controls }: IssueFilterBarProps) {
             </SelectContent>
           </Select>
 
-          {slug !== null && (
-            <>
-              <FacetFilterIfPopulated
-                slug={slug}
-                tagKey="environment"
-                label="Environment"
-                selectedValues={filters.environments}
-                onChange={controls.setEnvironments}
-              />
-
-              <FacetFilterIfPopulated
-                slug={slug}
-                tagKey="release"
-                label="Release"
-                selectedValues={filters.releases}
-                onChange={controls.setReleases}
-              />
-
-              {DEDICATED_TAG_FILTERS.map(({ key, label }) => (
-                <FacetFilterIfPopulated
-                  key={key}
-                  slug={slug}
-                  tagKey={key}
-                  label={label}
-                  selectedValues={tagValuesFor(filters.tags, key)}
-                  onChange={(values) => controls.setTags(withTagValues(filters.tags, key, values))}
-                />
-              ))}
-
-              <MoreFilters key={slug} slug={slug} tags={filters.tags} onChange={controls.setTags} />
-            </>
-          )}
-
           <Select value={filters.sort} onValueChange={(value) => controls.setSort(parseIssueSort(value))}>
-            <SelectTrigger size="sm" aria-label="Sort issues by" className="h-8">
+            <SelectTrigger size="sm" aria-label="Sort issues by" className="h-8 sm:ml-auto">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -251,6 +193,71 @@ export function IssueFilterBar({ slug, controls }: IssueFilterBarProps) {
             </SelectContent>
           </Select>
         </div>
+      </div>
+
+      <div id={RARE_FILTERS_ID} hidden={!expanded} className="flex flex-wrap items-center gap-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8">
+              {filters.levels.length === 0 ? "Level" : `Level (${filters.levels.length})`}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {ISSUE_LEVELS.map((level) => (
+              <DropdownMenuCheckboxItem
+                key={level}
+                checked={filters.levels.includes(level)}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={() => toggleLevel(level)}
+              >
+                {LEVEL_LABELS[level]}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Button
+          variant={filters.unseen ? "secondary" : "outline"}
+          size="sm"
+          className="h-8"
+          aria-pressed={filters.unseen}
+          onClick={() => controls.setUnseen(!filters.unseen)}
+        >
+          Only unseen
+        </Button>
+
+        {slug !== null && (
+          <>
+            <FacetFilterIfPopulated
+              slug={slug}
+              tagKey="environment"
+              label="Environment"
+              selectedValues={filters.environments}
+              onChange={controls.setEnvironments}
+            />
+
+            <FacetFilterIfPopulated
+              slug={slug}
+              tagKey="release"
+              label="Release"
+              selectedValues={filters.releases}
+              onChange={controls.setReleases}
+            />
+
+            {DEDICATED_TAG_FILTERS.map(({ key, label }) => (
+              <FacetFilterIfPopulated
+                key={key}
+                slug={slug}
+                tagKey={key}
+                label={label}
+                selectedValues={tagValuesFor(filters.tags, key)}
+                onChange={(values) => controls.setTags(withTagValues(filters.tags, key, values))}
+              />
+            ))}
+
+            <MoreFilters key={slug} slug={slug} tags={filters.tags} onChange={controls.setTags} />
+          </>
+        )}
       </div>
 
       {filters.tags.length > 0 && <ActiveTagBadges tags={filters.tags} onChange={controls.setTags} />}

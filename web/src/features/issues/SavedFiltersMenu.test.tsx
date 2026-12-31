@@ -5,9 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedFilter } from "@/api";
 import { filtersFromSearchParams, searchParamsFromFilters } from "@/lib/issueFilters";
 
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/apiClient", () => ({
   api: { listSavedFilters: vi.fn(), createSavedFilter: vi.fn(), deleteSavedFilter: vi.fn() }
 }));
+
+import { toast } from "sonner";
 
 import { api } from "@/apiClient";
 
@@ -105,6 +108,21 @@ describe("SavedFiltersMenu", () => {
 
     await waitFor(() => expect(deleteSavedFilter).toHaveBeenCalledWith(1));
     expect(screen.getByTestId("search").textContent).toBe("");
+  });
+
+  it("brings a deleted filter back as it was with Undo", async () => {
+    listSavedFilters.mockResolvedValue([saved({ id: 1, name: "Mine", query: "level=error", shared: true })]);
+    deleteSavedFilter.mockResolvedValue();
+    createSavedFilter.mockResolvedValue(saved({ id: 5 }));
+    renderMenu("web");
+    openMenu();
+    pointerClick(await screen.findByRole("menuitem", { name: "Delete Mine" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+
+    const options = vi.mocked(toast.success).mock.lastCall?.[1] as unknown as { action: { onClick: () => void } };
+    options.action.onClick();
+
+    await waitFor(() => expect(createSavedFilter).toHaveBeenCalledWith("web", { name: "Mine", query: "level=error", shared: true }));
   });
 
   it("saves the current filters under a name, shared when asked", async () => {

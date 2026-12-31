@@ -847,6 +847,12 @@ export class ApiError extends Error {
 
 export type UserRole = "owner" | "member";
 
+export interface ProjectIssueCounts {
+  project_slug: string;
+  unresolved_14d: number;
+  new_24h: number;
+}
+
 export interface AuthenticatedUser {
   id: number;
   name: string;
@@ -1284,6 +1290,7 @@ export interface FaultlineApi {
   changeOwnPassword(currentPassword: string, newPassword: string): Promise<void>;
   renameSelf(name: string): Promise<AuthenticatedUser>;
   listOwnGroups(): Promise<string[]>;
+  listIssueCounts(): Promise<ProjectIssueCounts[]>;
   listSessions(): Promise<AccountSession[]>;
   revokeSession(id: number): Promise<void>;
   revokeOtherSessions(): Promise<void>;
@@ -1705,6 +1712,10 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     renameSelf: async (name) => {
       const body = await request<{ user: AuthenticatedUser }>(fetchImpl, "/api/v1/auth/me", { method: "PATCH", json: { name } });
       return body.user;
+    },
+    listIssueCounts: async () => {
+      const body = await request<{ projects: ProjectIssueCounts[] }>(fetchImpl, "/api/v1/issues/counts", { method: "GET" });
+      return body.projects;
     },
     listOwnGroups: async () => {
       const body = await request<{ groups: string[] }>(fetchImpl, "/api/v1/auth/groups", { method: "GET" });

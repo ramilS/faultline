@@ -19,7 +19,8 @@ import {
   nextStatuses,
   parseIssueSort,
   searchParamsFromFilters,
-  secondaryFilterCount,
+  phoneFilterCount,
+  rareFilterCount,
   SORT_LABELS,
   sparklineCounts,
   sparklineWindow,
@@ -416,17 +417,20 @@ test("nextStatuses: unchecking the last remaining status is a no-op, not an empt
   assert.deepEqual(nextStatuses(["unresolved"], "unresolved"), ["unresolved"]);
 });
 
-test("secondaryFilterCount: the defaults count as no filters, so the phone toggle does not claim any", () => {
-  assert.equal(secondaryFilterCount(DEFAULT_FILTERS), 0);
+test("rareFilterCount: filters that are on screen without the Filters button are not counted", () => {
+  const filters: StreamFilters = {
+    ...DEFAULT_FILTERS,
+    query: "timeout",
+    statsPeriod: "24h",
+    sort: "times_seen",
+    assigned: "me",
+    statuses: ["resolved"]
+  };
+
+  assert.equal(rareFilterCount(filters), 0);
 });
 
-test("secondaryFilterCount: search, time window and sort are visible without the toggle, so they are not counted", () => {
-  const filters: StreamFilters = { ...DEFAULT_FILTERS, query: "timeout", statsPeriod: "24h", sort: "times_seen" };
-
-  assert.equal(secondaryFilterCount(filters), 0);
-});
-
-test("secondaryFilterCount: each level, environment, release and tag value counts once", () => {
+test("rareFilterCount: each level, environment, release and tag value counts once", () => {
   const filters: StreamFilters = {
     ...DEFAULT_FILTERS,
     levels: ["error", "fatal"],
@@ -435,13 +439,15 @@ test("secondaryFilterCount: each level, environment, release and tag value count
     tags: [{ key: "browser", value: "Safari" }]
   };
 
-  assert.equal(secondaryFilterCount(filters), 6);
+  assert.equal(rareFilterCount(filters), 6);
 });
 
-test("secondaryFilterCount: an assignee filter counts as one, and so does a changed status selection", () => {
-  assert.equal(secondaryFilterCount({ ...DEFAULT_FILTERS, assigned: "me" }), 1);
-  assert.equal(secondaryFilterCount({ ...DEFAULT_FILTERS, statuses: ["unresolved", "resolved"] }), 1);
-  assert.equal(secondaryFilterCount({ ...DEFAULT_FILTERS, statuses: [] }), 1);
+test("phoneFilterCount: an assignee, a changed status selection and a changed sort add one each to the folded filters", () => {
+  assert.equal(phoneFilterCount(DEFAULT_FILTERS), 0);
+  assert.equal(phoneFilterCount({ ...DEFAULT_FILTERS, assigned: "me", levels: ["error"] }), 2);
+  assert.equal(phoneFilterCount({ ...DEFAULT_FILTERS, statuses: ["unresolved", "resolved"] }), 1);
+  assert.equal(phoneFilterCount({ ...DEFAULT_FILTERS, statuses: [] }), 1);
+  assert.equal(phoneFilterCount({ ...DEFAULT_FILTERS, sort: "times_seen" }), 1);
 });
 
 test("only unseen is written to the URL as unseen=true and requested alongside the other filters", () => {
@@ -459,8 +465,8 @@ test("only unseen is off by default and absent from both the URL and the request
   assert.equal(filtersFromSearchParams(new URLSearchParams("unseen=1")).unseen, false);
 });
 
-test("only unseen counts as a folded secondary filter", () => {
-  assert.equal(secondaryFilterCount({ ...DEFAULT_FILTERS, unseen: true }), 1);
+test("only unseen counts as a folded filter", () => {
+  assert.equal(rareFilterCount({ ...DEFAULT_FILTERS, unseen: true }), 1);
 });
 
 const MIXED_TAGS: readonly TagFilter[] = [

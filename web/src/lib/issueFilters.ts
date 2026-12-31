@@ -498,25 +498,20 @@ export function issueRequestFrom(filters: StreamFilters, limit: number): IssueFi
   };
 }
 
-/**
- * How many filters beyond search, time window and sort are narrowing the
- * stream. Those three stay on screen at every width; the rest can be folded
- * away on a phone, so the fold has to say whether it is hiding anything. The
- * default status selection is not a filter the user chose, so it is not
- * counted.
- */
-export function secondaryFilterCount(filters: StreamFilters): number {
-  const statusChanged =
-    filters.statuses.length !== DEFAULT_FILTERS.statuses.length ||
-    filters.statuses.some((status) => !DEFAULT_FILTERS.statuses.includes(status));
-
+export function rareFilterCount(filters: StreamFilters): number {
   return (
     filters.levels.length +
     filters.environments.length +
     filters.releases.length +
     filters.tags.length +
-    (filters.assigned === "" ? 0 : 1) +
-    (filters.unseen ? 1 : 0) +
-    (statusChanged ? 1 : 0)
+    (filters.unseen ? 1 : 0)
   );
+}
+
+export function phoneFilterCount(filters: StreamFilters): number {
+  const statusChanged =
+    filters.statuses.length !== DEFAULT_FILTERS.statuses.length ||
+    filters.statuses.some((status) => !DEFAULT_FILTERS.statuses.includes(status));
+
+  return rareFilterCount(filters) + (filters.assigned === "" ? 0 : 1) + (statusChanged ? 1 : 0) + (filters.sort === DEFAULT_FILTERS.sort ? 0 : 1);
 }

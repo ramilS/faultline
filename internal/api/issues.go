@@ -42,6 +42,7 @@ type IssueService interface {
 	DeleteIssue(context.Context, access.Scope, int64) error
 	DeleteIssues(context.Context, access.Scope, []int64) (int, error)
 	DeleteMatching(context.Context, issue.ListFilters) (issue.DeleteResult, error)
+	ProjectCounts(context.Context, access.Scope) ([]issue.ProjectCounts, error)
 	TagKeys(context.Context, access.Scope, string) ([]issue.TagKey, error)
 	TagValues(context.Context, access.Scope, string, string, string, int) ([]issue.TagValue, error)
 	IssueUsers(context.Context, access.Scope, int64, int) (issue.UserFacet, error)

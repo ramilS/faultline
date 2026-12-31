@@ -59,6 +59,10 @@ type stubIssueService struct {
 	deleteCalls        int
 	lastDeleteMatching issue.ListFilters
 
+	projectCounts    []issue.ProjectCounts
+	projectCountsErr error
+	lastCountsScope  access.Scope
+
 	tagKeys   []issue.TagKey
 	tagValues []issue.TagValue
 	userFacet issue.UserFacet
@@ -152,6 +156,10 @@ func (s *stubIssueService) IssueStats(_ context.Context, scope access.Scope, _ i
 func (s *stubIssueService) Timeline(_ context.Context, scope access.Scope, _ uuid.UUID) ([]issue.Span, error) {
 	s.lastTimelineScope = scope
 	return s.timeline, s.timelineErr
+}
+func (s *stubIssueService) ProjectCounts(_ context.Context, scope access.Scope) ([]issue.ProjectCounts, error) {
+	s.lastCountsScope = scope
+	return s.projectCounts, s.projectCountsErr
 }
 func (s *stubIssueService) TagKeys(_ context.Context, scope access.Scope, _ string) ([]issue.TagKey, error) {
 	s.lastTagKeysScope = scope

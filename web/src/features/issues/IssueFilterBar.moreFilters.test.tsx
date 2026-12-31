@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/apiClient";
@@ -46,6 +47,15 @@ async function openMoreFilters(): Promise<void> {
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
 }
 
+function renderUnfolded(bar: ReactElement) {
+  const view = render(bar);
+  const toggle = screen.getByRole("button", { name: /^Filters/ });
+  if (toggle.getAttribute("aria-expanded") === "false") {
+    fireEvent.click(toggle);
+  }
+  return view;
+}
+
 describe("IssueFilterBar more filters", () => {
   beforeEach(() => {
     vi.mocked(api.listTagKeys).mockReset();
@@ -58,7 +68,7 @@ describe("IssueFilterBar more filters", () => {
 
   it("offers only the fields the project sends, grouped by context and own tags", async () => {
     projectSends("tenant", "device", "app.version", "device.manufacturer");
-    render(<IssueFilterBar slug="mobile" controls={controlsFor([])} />);
+    renderUnfolded(<IssueFilterBar slug="mobile" controls={controlsFor([])} />);
 
     await openMoreFilters();
 
@@ -78,7 +88,7 @@ describe("IssueFilterBar more filters", () => {
   it("filters by a value of the picked field and keeps the other tags", async () => {
     projectSends("device.manufacturer");
     const controls = controlsFor([{ key: "os", value: "Android 14" }]);
-    render(<IssueFilterBar slug="mobile" controls={controls} />);
+    renderUnfolded(<IssueFilterBar slug="mobile" controls={controls} />);
 
     await openMoreFilters();
     fireEvent.keyDown(screen.getByRole("option", { name: "Manufacturer" }), { key: "Enter" });
@@ -93,7 +103,7 @@ describe("IssueFilterBar more filters", () => {
 
   it("keeps a picker for a field the URL filters by when the field list fails to load", async () => {
     vi.mocked(api.listTagKeys).mockRejectedValue(new Error("offline"));
-    render(<IssueFilterBar slug="mobile" controls={controlsFor([{ key: "app.version", value: "2.4.0" }])} />);
+    renderUnfolded(<IssueFilterBar slug="mobile" controls={controlsFor([{ key: "app.version", value: "2.4.0" }])} />);
 
     expect(await screen.findByRole("button", { name: "App version (1)" })).toBeDefined();
     expect(screen.queryByRole("combobox", { name: "Add a filter" })).toBeNull();
@@ -102,7 +112,7 @@ describe("IssueFilterBar more filters", () => {
   it("keeps the open picker after its last value is removed", async () => {
     projectSends("device.manufacturer");
     const controls = controlsFor([{ key: "device.manufacturer", value: "samsung" }]);
-    const { rerender } = render(<IssueFilterBar slug="mobile" controls={controls} />);
+    const { rerender } = renderUnfolded(<IssueFilterBar slug="mobile" controls={controls} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Manufacturer (1)" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove manufacturer filter samsung" }));
@@ -114,7 +124,7 @@ describe("IssueFilterBar more filters", () => {
 
   it("offers no field pickers across all projects", () => {
     projectSends("device.manufacturer");
-    render(<IssueFilterBar slug={null} controls={controlsFor([])} />);
+    renderUnfolded(<IssueFilterBar slug={null} controls={controlsFor([])} />);
 
     expect(screen.queryByRole("combobox", { name: "Add a filter" })).toBeNull();
     expect(api.listTagKeys).not.toHaveBeenCalled();

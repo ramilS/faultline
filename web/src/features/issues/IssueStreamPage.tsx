@@ -74,11 +74,6 @@ function IssueStreamView({ slug }: { slug: string | null }) {
       <PageHeader
         className="flex-wrap"
         title={slug === null ? "All issues" : "Issues"}
-        description={
-          slug === null
-            ? "Errors reported to every project you can access, grouped by cause."
-            : `Errors reported to ${projectNames.get(slug) ?? slug}, grouped by cause.`
-        }
       >
         {newCount > 0 && (
           <Button size="sm" onClick={reload}>
@@ -143,7 +138,7 @@ function IssueStreamView({ slug }: { slug: string | null }) {
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
             <p className="text-muted-foreground text-xs">
               {issues.length} {issues.length === 1 ? "issue" : "issues"}
-              {hasMore(stream) ? " loaded so far" : " — end of the stream"}
+              {hasMore(stream) && " loaded so far"}
             </p>
 
             {hasMore(stream) && (

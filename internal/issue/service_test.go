@@ -43,6 +43,8 @@ type fakeRepository struct {
 	tagErr                              error
 	lastTagKeysSlug                     string
 	lastTagKeysScope                    access.Scope
+	lastCountsSeenSince                 time.Time
+	lastCountsNewSince                  time.Time
 	lastTagValuesSlug, lastTagValuesKey string
 	lastTagValuesPrefix                 string
 	lastTagValuesLimit                  int
@@ -150,6 +152,10 @@ func (f *fakeRepository) DeleteMatching(_ context.Context, filters ListFilters, 
 	f.deleteCalls++
 	f.lastDeleteMatching = filters
 	return f.deleteResult, f.err
+}
+func (f *fakeRepository) ProjectCounts(_ context.Context, _ access.Scope, seenSince, newSince time.Time) ([]ProjectCounts, error) {
+	f.lastCountsSeenSince, f.lastCountsNewSince = seenSince, newSince
+	return nil, f.err
 }
 func (f *fakeRepository) TagKeys(_ context.Context, scope access.Scope, slug string) ([]TagKey, error) {
 	f.lastTagKeysScope, f.lastTagKeysSlug = scope, slug
@@ -921,5 +927,21 @@ func TestEventReadSurvivesAFailedLabelRefresh(t *testing.T) {
 	}
 	if len(reported) != 1 || !errors.Is(reported[0], failure) {
 		t.Fatalf("reported %v, want the refresh failure", reported)
+	}
+}
+
+func TestProjectCountsAsksForTheListsDefaultWindow(t *testing.T) {
+	repository := &fakeRepository{}
+	now := time.Now()
+
+	if _, err := NewService(repository).ProjectCounts(t.Context(), access.Unrestricted()); err != nil {
+		t.Fatalf("ProjectCounts: %v", err)
+	}
+
+	if age := now.Sub(repository.lastCountsSeenSince).Round(time.Minute); age != 14*24*time.Hour {
+		t.Errorf("seen window = %v, want 14 days", age)
+	}
+	if age := now.Sub(repository.lastCountsNewSince).Round(time.Minute); age != 24*time.Hour {
+		t.Errorf("new window = %v, want 24 hours", age)
 	}
 }

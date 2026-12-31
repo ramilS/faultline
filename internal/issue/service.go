@@ -3,6 +3,7 @@ package issue
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -45,6 +46,7 @@ type Repository interface {
 	// DeleteMatching deletes up to limit live issues matching filters, as
 	// DeleteIssues does. Its Cursor, Sort and Limit are ignored.
 	DeleteMatching(ctx context.Context, filters ListFilters, limit int) (DeleteResult, error)
+	ProjectCounts(ctx context.Context, scope access.Scope, seenSince, newSince time.Time) ([]ProjectCounts, error)
 	TagKeys(context.Context, access.Scope, string) ([]TagKey, error)
 	TagValues(context.Context, access.Scope, string, string, string, int) ([]TagValue, error)
 	IssueUsers(context.Context, access.Scope, int64, int) (UserFacet, error)
@@ -53,6 +55,13 @@ type Repository interface {
 	// issue's raw title and culprit, leaving the others as they are.
 	RefreshDisplayLabels(ctx context.Context, issueID int64, labels Labels) error
 }
+
+const (
+	// projectCountsWindow matches DEFAULT_FILTERS.statsPeriod in the dashboard's
+	// lib/issueFilters.ts, so a project's count is the list it leads to.
+	projectCountsWindow    = 14 * 24 * time.Hour
+	projectCountsNewWindow = 24 * time.Hour
+)
 
 // Service applies issue query and triage policy over a Repository.
 type Service struct {
@@ -326,6 +335,15 @@ func (s *Service) MergeIssue(ctx context.Context, scope access.Scope, actor Acto
 		return Detail{}, fmt.Errorf("merge issue: %w", err)
 	}
 	return detail, nil
+}
+
+func (s *Service) ProjectCounts(ctx context.Context, scope access.Scope) ([]ProjectCounts, error) {
+	now := time.Now()
+	counts, err := s.repository.ProjectCounts(ctx, scope, now.Add(-projectCountsWindow), now.Add(-projectCountsNewWindow))
+	if err != nil {
+		return nil, fmt.Errorf("project counts: %w", err)
+	}
+	return counts, nil
 }
 
 // TagKeys lists a project's tag vocabulary for the filter bar's key picker.

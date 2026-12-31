@@ -58,6 +58,8 @@ func TestForeignProjectIsNotFound(t *testing.T) {
 			continue // covered by TestProjectListOmitsForeignProjects
 		case "GET /api/v1/issues":
 			continue // covered by TestIssueListOmitsForeignIssues
+		case "GET /api/v1/issues/counts":
+			continue // covered by TestIssueCountsOmitForeignProjects
 		}
 		t.Run(testCase.pattern, func(t *testing.T) {
 			response := fixture.do(t, server, testCase)
@@ -118,6 +120,19 @@ func TestIssueListOmitsForeignIssues(t *testing.T) {
 	}
 	if listed := decoded.Issues[0]; listed.ID != fixture.localIssue || listed.ProjectSlug != "web" {
 		t.Errorf("issue = %+v, want id %d in project web", listed, fixture.localIssue)
+	}
+}
+
+func TestIssueCountsOmitForeignProjects(t *testing.T) {
+	server, fixture := startServerForMemberOfWebOnly(t)
+	if _, err := fixture.pool.Exec(t.Context(), `UPDATE issues SET first_seen = now(), last_seen = now()`); err != nil {
+		t.Fatalf("move issues into the window: %v", err)
+	}
+
+	body := fixture.getJSON(t, server, "/api/v1/issues/counts")
+
+	if want := `{"projects":[{"project_slug":"web","unresolved_14d":1,"new_24h":1}]}`; strings.TrimSpace(body) != want {
+		t.Errorf("counts = %s, want %s", body, want)
 	}
 }
 

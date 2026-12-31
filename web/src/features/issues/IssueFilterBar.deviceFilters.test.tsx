@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { siGoogle } from "simple-icons";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/apiClient";
@@ -32,6 +33,15 @@ function controlsFor(overrides: Partial<StreamFilters>): UrlFilterControls {
   };
 }
 
+function renderUnfolded(bar: ReactElement) {
+  const view = render(bar);
+  const toggle = screen.getByRole("button", { name: /^Filters/ });
+  if (toggle.getAttribute("aria-expanded") === "false") {
+    fireEvent.click(toggle);
+  }
+  return view;
+}
+
 describe("IssueFilterBar device and OS filters", () => {
   beforeEach(() => {
     vi.mocked(api.listTagKeys).mockResolvedValue([]);
@@ -42,7 +52,7 @@ describe("IssueFilterBar device and OS filters", () => {
 
   it("adds a picked device model as a device tag filter and keeps the other tags", async () => {
     const controls = controlsFor({ tags: [{ key: "os", value: "Android 14" }] });
-    render(<IssueFilterBar slug="mobile" controls={controls} />);
+    renderUnfolded(<IssueFilterBar slug="mobile" controls={controls} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Device" }));
     fireEvent.click(await within(screen.getByRole("dialog")).findByText("Pixel 7"));
@@ -54,7 +64,7 @@ describe("IssueFilterBar device and OS filters", () => {
   });
 
   it("shows the maker's icon beside a device model", async () => {
-    render(<IssueFilterBar slug="mobile" controls={controlsFor({})} />);
+    renderUnfolded(<IssueFilterBar slug="mobile" controls={controlsFor({})} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Device" }));
     const option = await screen.findByRole("option", { name: /Pixel 7/ });
@@ -63,7 +73,7 @@ describe("IssueFilterBar device and OS filters", () => {
   });
 
   it("hides the OS filter while the project has no os values", async () => {
-    render(<IssueFilterBar slug="mobile" controls={controlsFor({})} />);
+    renderUnfolded(<IssueFilterBar slug="mobile" controls={controlsFor({})} />);
 
     await screen.findByRole("button", { name: "Device" });
     expect(screen.queryByRole("button", { name: "OS" })).toBeNull();

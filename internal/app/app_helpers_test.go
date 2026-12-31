@@ -367,6 +367,9 @@ func (*stubIssueService) DeleteIssues(context.Context, access.Scope, []int64) (i
 func (*stubIssueService) DeleteMatching(context.Context, issue.ListFilters) (issue.DeleteResult, error) {
 	return issue.DeleteResult{}, nil
 }
+func (*stubIssueService) ProjectCounts(context.Context, access.Scope) ([]issue.ProjectCounts, error) {
+	return nil, nil
+}
 func (*stubIssueService) TagKeys(context.Context, access.Scope, string) ([]issue.TagKey, error) {
 	return nil, nil
 }

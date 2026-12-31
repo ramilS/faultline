@@ -4,6 +4,7 @@ package postgres_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/ramilS/faultline/internal/group"
@@ -310,5 +311,30 @@ func TestReplaceProjectsWithUnknownProjectIDReturnsUnknownReference(t *testing.T
 	}
 	if errors.Is(err, group.ErrNotFound) {
 		t.Fatalf("err = %v, must not also match group.ErrNotFound (the group exists)", err)
+	}
+}
+
+func TestNamesForUserListsOnlyTheirGroups(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	ctx := t.Context()
+	repository := postgres.NewGroupRepository(pool)
+	alice := seedUser(t, ctx, pool, "alice@example.com", "Alice")
+	bob := seedUser(t, ctx, pool, "bob@example.com", "Bob")
+	for name, members := range map[string][]int64{"mobile": {alice}, "backend": {alice, bob}, "ops": {bob}} {
+		created, err := repository.Create(ctx, group.NewGroup{Name: name})
+		if err != nil {
+			t.Fatalf("Create %s: %v", name, err)
+		}
+		if err := repository.ReplaceMembers(ctx, created.ID, members); err != nil {
+			t.Fatalf("ReplaceMembers %s: %v", name, err)
+		}
+	}
+
+	names, err := repository.NamesForUser(ctx, alice)
+	if err != nil {
+		t.Fatalf("NamesForUser: %v", err)
+	}
+	if !slices.Equal(names, []string{"backend", "mobile"}) {
+		t.Errorf("names = %v, want backend and mobile", names)
 	}
 }

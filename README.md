@@ -70,8 +70,9 @@ into the binary; there is no separate service, queue, or worker to run.
   wildcard within one file name and `filename:!vendor/` excludes. The file names
   are those the SDK sent, so minified JavaScript matches its bundle names; an
   issue created before the upgrade matches by file name from its next event on.
-  A project's list has *Device* and *OS* filters and a *More filters* menu with the
-  other fields its events carry, so a mobile project sees many and a backend one
+  *Filters* above the list unfolds the level, *Only unseen*, environment, release,
+  *Device* and *OS* filters and a *More filters* menu with the other fields the
+  project's events carry, so a mobile project sees many and a backend one
   few: from the event's contexts the device family, manufacturer, architecture,
   simulator, orientation, connection type, online and low-memory state, locale,
   OS name and whether it is rooted, app version, build, identifier, build type and
@@ -85,7 +86,8 @@ into the binary; there is no separate service, queue, or worker to run.
   issues*; a project's saved filter can be shared with everyone who can read the
   project, and only its author can delete it. *All issues* lists every project you can access in one
   stream; environment, release, and tag pickers stay per project, because tag values
-  belong to a project. Owners can delete issues one at a time, by selection, or every
+  belong to a project. *Projects* shows for each project the unresolved issues seen in
+  14 days and how many of them are new in 24 hours (`GET /api/v1/issues/counts`). Owners can delete issues one at a time, by selection, or every
   issue matching the list's filters; deletion takes the issue's events with it (they
   disappear at once and are purged from storage in the background) and cannot be
   undone. A later event with the same fingerprint opens a new issue.

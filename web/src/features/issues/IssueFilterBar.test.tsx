@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IssueStatus } from "@/api";
@@ -45,5 +45,22 @@ describe("IssueFilterBar trigger labels", () => {
     render(<IssueFilterBar slug={null} controls={controlsFor({ assigned })} />);
 
     expect(screen.getByRole("combobox", { name: "Filter by assignee" }).textContent).toBe(`Assignee:${value}`);
+  });
+});
+
+describe("IssueFilterBar folded filters", () => {
+  it("keeps the level filter behind Filters while none is chosen", () => {
+    render(<IssueFilterBar slug={null} controls={controlsFor({})} />);
+    expect(screen.queryByRole("button", { name: "Level" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+
+    screen.getByRole("button", { name: "Level" });
+  });
+
+  it("opens unfolded when a folded filter already narrows the list", () => {
+    render(<IssueFilterBar slug={null} controls={controlsFor({ levels: ["error"] })} />);
+
+    screen.getByRole("button", { name: "Level (1)" });
   });
 });

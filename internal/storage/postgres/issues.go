@@ -204,6 +204,26 @@ func buildFilteredIssueQuery(filters issue.ListFilters, columns string) (string,
 	return builder.String(), args, nil
 }
 
+func (repository *issueRepository) ProjectCounts(ctx context.Context, scope access.Scope, seenSince, newSince time.Time) ([]issue.ProjectCounts, error) {
+	predicate, scopeArgs := scopePredicate(scope, "p.id", 3)
+	rows, err := repository.pool.Query(ctx, `
+		SELECT p.slug, count(*), count(*) FILTER (WHERE i.first_seen >= $2)
+		FROM issues i
+		JOIN projects p ON p.id = i.project_id
+		WHERE i.status = 'unresolved' AND i.merged_into_id IS NULL AND i.last_seen >= $1`+predicate+`
+		GROUP BY p.slug
+		ORDER BY p.slug
+	`, append([]any{seenSince, newSince}, scopeArgs...)...)
+	if err != nil {
+		return nil, translateIssueError("project counts", err)
+	}
+	counts, err := pgx.CollectRows(rows, pgx.RowToStructByPos[issue.ProjectCounts])
+	if err != nil {
+		return nil, translateIssueError("project counts", err)
+	}
+	return counts, nil
+}
+
 func (repository *issueRepository) List(ctx context.Context, filters issue.ListFilters) (issue.Page, error) {
 	query, args, err := buildListFilterQuery(filters)
 	if err != nil {

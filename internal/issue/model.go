@@ -126,6 +126,12 @@ type TagValue struct {
 	LastSeen  time.Time
 }
 
+type ProjectCounts struct {
+	ProjectSlug string
+	Unresolved  int64
+	New         int64
+}
+
 // TagKey is one distinct tag key in a project, with how many distinct values
 // it has and how often it has been seen. Powers the facet key list.
 type TagKey struct {
