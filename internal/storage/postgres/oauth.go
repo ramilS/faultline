@@ -25,7 +25,7 @@ func NewOAuthRepository(pool *pgxpool.Pool) oauth.Repository {
 
 const (
 	oauthClientColumns = `c.id, c.client_id, c.kind, c.name, c.redirect_uris, c.fetched_at, c.created_at`
-	oauthUserColumns   = `u.id, u.email, u.name, u.role, u.deactivated_at, u.created_at`
+	oauthUserColumns   = `u.id, u.email, u.name, u.role, u.kind, u.deactivated_at, u.created_at`
 	oauthGrantColumns  = `g.id, g.user_id, g.client_id, g.scope, g.resource, g.created_at, g.last_used_at, g.revoked_at`
 )
 
@@ -34,7 +34,7 @@ func oauthClientTargets(client *oauth.Client) []any {
 }
 
 func oauthUserTargets(user *auth.User) []any {
-	return []any{&user.ID, &user.Email, &user.Name, &user.Role, &user.DeactivatedAt, &user.CreatedAt}
+	return []any{&user.ID, &user.Email, &user.Name, &user.Role, &user.Kind, &user.DeactivatedAt, &user.CreatedAt}
 }
 
 func oauthGrantTargets(grant *oauth.Grant) []any {

@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	// RFC 2606 reserves .invalid: no mailbox and no identity provider can own it.
+	agentEmailDomain = "@agents.invalid"
+
 	sessionTokenBytes       = 32
 	sessionTouchInterval    = 5 * time.Minute
 	sessionCreationAttempts = 3
@@ -60,6 +63,8 @@ var (
 	ErrEmailRequired = errors.New("email is required")
 	ErrEmailInvalid  = errors.New("email is invalid")
 	ErrNameRequired  = errors.New("name is required")
+
+	ErrAgentAccount = errors.New("an agent account cannot sign in or change its role")
 
 	ErrPasswordSignInDisabled = errors.New("members sign in with single sign-on")
 )
@@ -192,7 +197,18 @@ func validateEmail(email string) error {
 	if err != nil || address.Address != email {
 		return ErrEmailInvalid
 	}
+	if IsAgentEmail(email) {
+		return ErrEmailInvalid
+	}
 	return nil
+}
+
+func AgentEmail(id string) string {
+	return "agent-" + id + agentEmailDomain
+}
+
+func IsAgentEmail(email string) bool {
+	return strings.HasSuffix(NormalizeEmail(email), agentEmailDomain)
 }
 
 type LoginOutcome struct {
@@ -319,6 +335,10 @@ func (s *Service) resolveIdentity(ctx context.Context, source IdentitySource, cl
 				provider, claims.Subject, existing.ID))
 			return User{}, ErrInvalidCredentials
 		}
+		if existing.IsAgent() {
+			s.reportError(fmt.Errorf("sso: refused to link %s subject %q to agent %d", provider, claims.Subject, existing.ID))
+			return User{}, ErrInvalidCredentials
+		}
 		if existing.IsOwner() {
 			s.reportError(fmt.Errorf(
 				"sso: refused to link %s subject %q to owner account %q (id %d): "+
@@ -344,6 +364,11 @@ func (s *Service) resolveIdentity(ctx context.Context, source IdentitySource, cl
 	case errors.Is(err, ErrNotFound):
 	default:
 		return User{}, fmt.Errorf("find user: %w", err)
+	}
+
+	if IsAgentEmail(email) {
+		s.reportError(fmt.Errorf("sso: refused %s subject %q: its email is in the domain reserved for agents", provider, claims.Subject))
+		return User{}, ErrInvalidCredentials
 	}
 
 	created, err := s.identities.CreateWithIdentity(ctx, provider, claims.Subject, NewIdentityUser{
@@ -376,6 +401,9 @@ func identityName(claims IdentityClaims) string {
 // issueSession mints a new session token for user, valid for lifetime. Both
 // the password and SSO login paths call this; only the lifetime differs.
 func (s *Service) issueSession(ctx context.Context, user User, lifetime time.Duration, client SessionClient) (string, error) {
+	if user.IsAgent() {
+		return "", ErrInvalidCredentials
+	}
 	now := s.clock.Now()
 	userAgent := client.storedUserAgent()
 	for range sessionCreationAttempts {

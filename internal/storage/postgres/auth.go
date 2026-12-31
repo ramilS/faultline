@@ -54,12 +54,13 @@ func (repository *userRepository) Create(ctx context.Context, input auth.NewUser
 	err := repository.pool.QueryRow(ctx, `
 		INSERT INTO users (email, name, password_hash, role)
 		VALUES ($1, $2, $3, $4)
-		RETURNING id, email, name, role, deactivated_at, created_at
+		RETURNING id, email, name, role, kind, deactivated_at, created_at
 	`, input.Email, input.Name, input.PasswordHash, string(input.Role)).Scan(
 		&user.ID,
 		&user.Email,
 		&user.Name,
 		&user.Role,
+		&user.Kind,
 		&user.DeactivatedAt,
 		&user.CreatedAt,
 	)
@@ -73,7 +74,7 @@ func (repository *userRepository) Create(ctx context.Context, input auth.NewUser
 func (repository *userRepository) FindByEmail(ctx context.Context, email string) (auth.User, error) {
 	var user auth.User
 	err := repository.pool.QueryRow(ctx, `
-		SELECT id, email, name, COALESCE(password_hash, '') AS password_hash, role, deactivated_at, created_at
+		SELECT id, email, name, COALESCE(password_hash, '') AS password_hash, role, kind, deactivated_at, created_at
 		FROM users
 		WHERE email = $1
 	`, auth.NormalizeEmail(email)).Scan(
@@ -82,6 +83,7 @@ func (repository *userRepository) FindByEmail(ctx context.Context, email string)
 		&user.Name,
 		&user.PasswordHash,
 		&user.Role,
+		&user.Kind,
 		&user.DeactivatedAt,
 		&user.CreatedAt,
 	)
@@ -95,7 +97,7 @@ func (repository *userRepository) FindByEmail(ctx context.Context, email string)
 func (repository *userRepository) FindByID(ctx context.Context, id int64) (auth.User, error) {
 	var user auth.User
 	err := repository.pool.QueryRow(ctx, `
-		SELECT id, email, name, COALESCE(password_hash, '') AS password_hash, role, deactivated_at, created_at
+		SELECT id, email, name, COALESCE(password_hash, '') AS password_hash, role, kind, deactivated_at, created_at
 		FROM users
 		WHERE id = $1
 	`, id).Scan(
@@ -104,6 +106,7 @@ func (repository *userRepository) FindByID(ctx context.Context, id int64) (auth.
 		&user.Name,
 		&user.PasswordHash,
 		&user.Role,
+		&user.Kind,
 		&user.DeactivatedAt,
 		&user.CreatedAt,
 	)
@@ -116,7 +119,7 @@ func (repository *userRepository) FindByID(ctx context.Context, id int64) (auth.
 
 func (repository *userRepository) List(ctx context.Context) ([]auth.User, error) {
 	rows, err := repository.pool.Query(ctx, `
-		SELECT u.id, u.email, u.name, u.role, u.deactivated_at, u.created_at, m.enabled_at IS NOT NULL
+		SELECT u.id, u.email, u.name, u.role, u.kind, u.deactivated_at, u.created_at, m.enabled_at IS NOT NULL
 		FROM users u
 		LEFT JOIN user_mfa m ON m.user_id = u.id
 		ORDER BY u.email
@@ -128,7 +131,7 @@ func (repository *userRepository) List(ctx context.Context) ([]auth.User, error)
 	users := []auth.User{}
 	for rows.Next() {
 		var user auth.User
-		if err := rows.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.DeactivatedAt, &user.CreatedAt, &user.MFAEnabled); err != nil {
+		if err := rows.Scan(&user.ID, &user.Email, &user.Name, &user.Role, &user.Kind, &user.DeactivatedAt, &user.CreatedAt, &user.MFAEnabled); err != nil {
 			return nil, translateError("scan user", err)
 		}
 		user.CreatedAt = user.CreatedAt.UTC()
@@ -142,7 +145,7 @@ func (repository *userRepository) List(ctx context.Context) ([]auth.User, error)
 
 func (repository *userRepository) ListActive(ctx context.Context) ([]auth.User, error) {
 	rows, err := repository.pool.Query(ctx, `
-		SELECT id, email, name, role, deactivated_at, created_at
+		SELECT id, email, name, role, kind, deactivated_at, created_at
 		FROM users
 		WHERE deactivated_at IS NULL
 		ORDER BY email
@@ -191,9 +194,10 @@ func (repository *userRepository) ListAssignableForProject(ctx context.Context, 
 	}
 
 	rows, err := repository.pool.Query(ctx, `
-		SELECT u.id, u.email, u.name, u.role, u.deactivated_at, u.created_at
+		SELECT u.id, u.email, u.name, u.role, u.kind, u.deactivated_at, u.created_at
 		FROM users u
 		WHERE u.deactivated_at IS NULL
+		  AND u.kind = 'human'
 		  AND (u.role = 'owner' OR EXISTS (
 		      SELECT 1
 		      FROM group_members gm
@@ -218,6 +222,7 @@ func scanUsers(rows pgx.Rows) ([]auth.User, error) {
 			&user.Email,
 			&user.Name,
 			&user.Role,
+			&user.Kind,
 			&user.DeactivatedAt,
 			&user.CreatedAt,
 		); err != nil {
@@ -296,12 +301,12 @@ func (repository *userRepository) updateGuardingLastOwner(ctx context.Context, i
 
 	var subject auth.User
 	err = tx.QueryRow(ctx, `
-		SELECT id, email, name, role, deactivated_at, created_at
+		SELECT id, email, name, role, kind, deactivated_at, created_at
 		FROM users
 		WHERE id = $1
 	`, id).Scan(
 		&subject.ID, &subject.Email, &subject.Name,
-		&subject.Role, &subject.DeactivatedAt, &subject.CreatedAt,
+		&subject.Role, &subject.Kind, &subject.DeactivatedAt, &subject.CreatedAt,
 	)
 	if err != nil {
 		return auth.User{}, translateError("find user for guarded update", err)
@@ -322,6 +327,11 @@ func (repository *userRepository) updateGuardingLastOwner(ctx context.Context, i
 	user, err := applyUserUpdate(ctx, tx, id, changes)
 	if err != nil {
 		return auth.User{}, err
+	}
+	if user.IsAgent() && !user.IsActive() {
+		if _, err := tx.Exec(ctx, `UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
+			return auth.User{}, translateError("revoke tokens of disabled agent", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return auth.User{}, translateError("commit guarded update", err)
@@ -357,10 +367,10 @@ func applyUserUpdate(ctx context.Context, db queryRower, id int64, changes auth.
 		                       ELSE NULL
 		                     END
 		WHERE id = $1
-		RETURNING id, email, name, role, deactivated_at, created_at
+		RETURNING id, email, name, role, kind, deactivated_at, created_at
 	`, id, changes.Name, role, changes.Deactivated, deactivatedAt).Scan(
 		&user.ID, &user.Email, &user.Name,
-		&user.Role, &user.DeactivatedAt, &user.CreatedAt,
+		&user.Role, &user.Kind, &user.DeactivatedAt, &user.CreatedAt,
 	)
 	if err != nil {
 		return auth.User{}, translateError("update user", err)
@@ -404,7 +414,7 @@ func (repository *sessionRepository) FindByTokenHash(ctx context.Context, tokenH
 	err := repository.pool.QueryRow(ctx, `
 		SELECT
 			s.id, s.user_id, s.token_hash, s.created_at, s.expires_at, s.last_seen_at,
-			u.id, u.email, u.name, u.role, u.deactivated_at, u.created_at
+			u.id, u.email, u.name, u.role, u.kind, u.deactivated_at, u.created_at
 		FROM sessions AS s
 		JOIN users AS u ON u.id = s.user_id
 		WHERE s.token_hash = $1
@@ -419,6 +429,7 @@ func (repository *sessionRepository) FindByTokenHash(ctx context.Context, tokenH
 		&user.Email,
 		&user.Name,
 		&user.Role,
+		&user.Kind,
 		&user.DeactivatedAt,
 		&user.CreatedAt,
 	)

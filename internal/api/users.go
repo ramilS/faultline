@@ -56,6 +56,7 @@ type managedUserResponse struct {
 	Email         string  `json:"email"`
 	Name          string  `json:"name"`
 	Role          string  `json:"role"`
+	Kind          string  `json:"kind"`
 	DeactivatedAt *string `json:"deactivated_at"`
 	CreatedAt     string  `json:"created_at"`
 }
@@ -361,6 +362,8 @@ func (h *UserHandler) applyUserError(w http.ResponseWriter, operation string, er
 		writeError(w, http.StatusBadRequest, "an owner cannot deactivate their own account")
 	case errors.Is(err, auth.ErrSelfRoleChange):
 		writeError(w, http.StatusBadRequest, "an owner cannot change their own role")
+	case errors.Is(err, auth.ErrAgentAccount):
+		writeError(w, http.StatusConflict, auth.ErrAgentAccount.Error())
 	case errors.Is(err, auth.ErrPasswordSignInDisabled):
 		writeError(w, http.StatusForbidden, "members sign in with single sign-on")
 	case errors.Is(err, auth.ErrCurrentPasswordMismatch):
@@ -417,6 +420,7 @@ func toManagedUserResponse(user auth.User) managedUserResponse {
 		Email:         user.Email,
 		Name:          user.Name,
 		Role:          string(user.Role),
+		Kind:          string(user.Kind),
 		DeactivatedAt: deactivatedAt,
 		CreatedAt:     user.CreatedAt.UTC().Format(time.RFC3339),
 	}

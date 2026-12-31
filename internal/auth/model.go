@@ -37,6 +37,13 @@ func ParseRole(value string) (Role, error) {
 	}
 }
 
+type Kind string
+
+const (
+	KindHuman Kind = "human"
+	KindAgent Kind = "agent"
+)
+
 type User struct {
 	ID    int64
 	Email string
@@ -46,6 +53,7 @@ type User struct {
 	// empty, is stated on UserRepository below.
 	PasswordHash  string
 	Role          Role
+	Kind          Kind
 	DeactivatedAt *time.Time
 	CreatedAt     time.Time
 	// MFAEnabled is loaded by UserRepository.List alone, the owner's roster.
@@ -60,6 +68,10 @@ func (u User) IsActive() bool {
 // IsOwner reports whether the account holds the owner role.
 func (u User) IsOwner() bool {
 	return u.Role == RoleOwner
+}
+
+func (u User) IsAgent() bool {
+	return u.Kind == KindAgent
 }
 
 type NewUser struct {

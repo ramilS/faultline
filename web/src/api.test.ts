@@ -1099,6 +1099,36 @@ test("createApiToken posts the name and returns the one-time raw token", async (
   assert.equal(result.raw_token, "fl_pat_secret");
 });
 
+test("createAgent posts the name with the projects", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(201, { agent: { id: 7, name: "Triage bot" } }));
+
+  const agent = await createApi(fetch).createAgent("Triage bot", [3, 5]);
+
+  assert.equal(agent.name, "Triage bot");
+  assert.equal(calls[0].url, "/api/v1/agents");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { name: "Triage bot", project_ids: [3, 5] });
+});
+
+test("createAgentToken posts to the agent, not to the caller's own tokens", async () => {
+  const { fetch, calls } = recordingFetch(jsonResponse(201, { token: { id: 41 }, raw_token: "fl_pat_secret" }));
+
+  const issued = await createApi(fetch).createAgentToken(7, "nightly", 90, "read");
+
+  assert.equal(issued.raw_token, "fl_pat_secret");
+  assert.equal(calls[0].url, "/api/v1/agents/7/tokens");
+  assert.deepEqual(JSON.parse(calls[0].init.body as string), { name: "nightly", expires_in_days: 90, scope: "read" });
+});
+
+test("revokeAgentToken posts to the token's path under its agent", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(fetch).revokeAgentToken(7, 41);
+
+  assert.equal(calls[0].url, "/api/v1/agents/7/tokens/41/revoke");
+  assert.equal(calls[0].init.method, "POST");
+});
+
 test("decideOAuthRequest posts the approval and the chosen access to the request's decision path", async () => {
   const { fetch, calls } = recordingFetch(jsonResponse(200, { redirect: "https://claude.ai/cb?code=c" }));
   const api = createApi(fetch);

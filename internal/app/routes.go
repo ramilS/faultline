@@ -187,6 +187,19 @@ func apiTokenRoutes(dependencies Dependencies) []route {
 	}
 }
 
+func agentRoutes(dependencies Dependencies) []route {
+	if dependencies.AgentService == nil {
+		return nil
+	}
+	handler := api.NewAgentHandler(dependencies.AgentService, api.Options{ReportError: dependencies.ReportError})
+	return []route{
+		{pattern: "GET /api/v1/agents", gate: gateOwner, handler: http.HandlerFunc(handler.List)},
+		{pattern: "POST /api/v1/agents", gate: gateOwner, handler: http.HandlerFunc(handler.Create)},
+		{pattern: "POST /api/v1/agents/{id}/tokens", gate: gateOwner, handler: http.HandlerFunc(handler.CreateToken)},
+		{pattern: "POST /api/v1/agents/{id}/tokens/{token_id}/revoke", gate: gateOwner, handler: http.HandlerFunc(handler.RevokeToken)},
+	}
+}
+
 // mcpRoutes mounts the MCP endpoint. It is gatePublic because it
 // authenticates on a personal API token, never on a session; every method is
 // routed to it so the transport answers GET and DELETE itself instead of the

@@ -1,18 +1,17 @@
 import type { AccessLevel } from "@/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-import { ACCESS_LABELS, grantableAccess } from "./accessLevel";
+import { ACCESS_LABELS } from "./accessLevel";
 
 interface AccessSelectProps {
   id: string;
   value: AccessLevel;
-  isOwner: boolean;
+  levels: readonly AccessLevel[];
   describedBy: string;
   onChange: (access: AccessLevel) => void;
 }
 
-export function AccessSelect({ id, value, isOwner, describedBy, onChange }: AccessSelectProps) {
-  const levels = grantableAccess(isOwner);
+export function AccessSelect({ id, value, levels, describedBy, onChange }: AccessSelectProps) {
   const choose = (chosen: string) => {
     const level = levels.find((candidate) => candidate === chosen);
     if (level !== undefined) {

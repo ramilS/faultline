@@ -25,6 +25,7 @@ import (
 var checkoutEvent = uuid.MustParse("0b5f2f4e-1f3a-4c9e-9a1e-2b7c8d9e0f11")
 
 type triageWorld struct {
+	payload json.RawMessage
 	issue.Repository
 	issues    map[int64]issue.Issue
 	mergeErr  error
@@ -42,6 +43,7 @@ func newTriageWorld() *triageWorld {
 	seen := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	gone := int64(5)
 	return &triageWorld{
+		payload:   json.RawMessage(`{}`),
 		publicURL: dashboardURL,
 		scope:     access.Unrestricted(),
 		issues: map[int64]issue.Issue{
@@ -114,7 +116,7 @@ func (w *triageWorld) LatestEvent(context.Context, access.Scope, int64) (issue.E
 }
 
 func (w *triageWorld) Event(_ context.Context, _ access.Scope, id uuid.UUID) (issue.EventDetail, error) {
-	event := issue.EventDetail{EventID: id, IssueID: 5, Payload: json.RawMessage(`{}`)}
+	event := issue.EventDetail{EventID: id, IssueID: 5, Payload: w.payload}
 	if id != checkoutEvent {
 		event.IssueID = 99
 	}

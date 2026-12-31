@@ -100,9 +100,9 @@ func (repository *inviteRepository) Accept(ctx context.Context, tokenHash [32]by
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO users (email, name, password_hash, role)
 			VALUES ($1, $2, $3, $4)
-			RETURNING id, email, name, role, deactivated_at, created_at
+			RETURNING id, email, name, role, kind, deactivated_at, created_at
 		`, email, account.Name, passwordHash, string(auth.RoleMember)).Scan(
-			&user.ID, &user.Email, &user.Name, &user.Role, &user.DeactivatedAt, &user.CreatedAt,
+			&user.ID, &user.Email, &user.Name, &user.Role, &user.Kind, &user.DeactivatedAt, &user.CreatedAt,
 		); err != nil {
 			return translateError("create invited user", err)
 		}

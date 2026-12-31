@@ -34,9 +34,9 @@ func runUserList(ctx context.Context, stdout, stderr io.Writer, database *runtim
 	}
 
 	writer := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(writer, "EMAIL\tNAME\tROLE\tSTATUS")
+	fmt.Fprintln(writer, "EMAIL\tNAME\tROLE\tKIND\tSTATUS")
 	for _, user := range users {
-		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\n", user.Email, user.Name, user.Role, userStatusLabel(user))
+		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", user.Email, user.Name, user.Role, user.Kind, userStatusLabel(user))
 	}
 	if err := writer.Flush(); err != nil {
 		fmt.Fprintln(stderr, "faultline: could not print user list")
@@ -119,6 +119,8 @@ func reportSetPasswordFailure(stderr io.Writer, err error) int {
 		fmt.Fprintln(stderr, "faultline: password must be at least 12 Unicode code points")
 	case errors.Is(err, auth.ErrPasswordInvalidUTF8):
 		fmt.Fprintln(stderr, "faultline: password must be valid UTF-8")
+	case errors.Is(err, auth.ErrAgentAccount):
+		fmt.Fprintln(stderr, "faultline: an agent has no password; issue it a token in the dashboard, under Users → Agents")
 	default:
 		fmt.Fprintln(stderr, "faultline: could not update password")
 	}

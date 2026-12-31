@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import type { Group, ManagedUser } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -85,10 +86,14 @@ export function GroupMembersDialog({ group, onClose, onUpdated, onMissing }: Gro
                   <Checkbox
                     checked={dialog.selected.includes(user.id)}
                     onCheckedChange={() => dialog.toggle(user.id)}
-                    aria-label={`Include ${user.email}`}
+                    aria-label={`Include ${user.kind === "agent" ? `agent ${user.name}` : user.email}`}
                   />
                   <span className="truncate font-medium">{user.name}</span>
-                  <span className="text-muted-foreground truncate text-xs">{user.email}</span>
+                  {user.kind === "agent" ? (
+                    <Badge variant="secondary">Agent</Badge>
+                  ) : (
+                    <span className="text-muted-foreground truncate text-xs">{user.email}</span>
+                  )}
                 </label>
               ))}
             </div>
