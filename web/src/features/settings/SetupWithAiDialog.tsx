@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Bot } from "lucide-react";
 import { useState } from "react";
 
 import { BrandIcon } from "@/components/BrandIcon";
@@ -29,7 +29,7 @@ export function SetupWithAiDialog(props: SetupWithAiDialogProps) {
     <Dialog>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" size="sm">
-          <Sparkles aria-hidden="true" />
+          <Bot aria-hidden="true" />
           Set up with AI
         </Button>
       </DialogTrigger>

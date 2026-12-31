@@ -119,7 +119,7 @@ function GroupingRulesScreen({ slug }: GroupingRulesScreenProps) {
             description={
               isOwner
                 ? "Faultline groups events by their fingerprint, so one runtime error with a hundred message variants becomes a hundred issues. A rule collapses that: match a field — say logger billing — and every matching event is filed under one fingerprint you choose."
-                : "Faultline groups events by their fingerprint, so one runtime error with a hundred message variants becomes a hundred issues. An owner needs to add a rule to collapse that."
+                : "Faultline groups events by their fingerprint, so one runtime error with a hundred message variants becomes a hundred issues. A rule collapses that."
             }
             action={
               isOwner ? (

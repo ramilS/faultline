@@ -8,7 +8,7 @@ interface RequireOwnerProps {
   children: ReactNode;
   /**
    * What the caller was denied, named the way the screen's own copy names it
-   * — "user accounts", "groups". Interpolated into "Only an owner can manage
+   * — "user accounts", "groups". Interpolated into "Only the owner can manage
    * {subject}.", so pick a phrase that reads naturally there.
    */
   subject?: string;
@@ -42,7 +42,7 @@ export function RequireOwner({ children, subject = "user accounts" }: RequireOwn
     <EmptyState
       icon={ShieldAlert}
       title="Owner access required"
-      description={`Only an owner can manage ${subject}. Ask an owner to make the change you need, or to grant you the owner role.`}
+      description={`Only the owner can manage ${subject}. Ask them to make the change you need.`}
     />
   );
 }

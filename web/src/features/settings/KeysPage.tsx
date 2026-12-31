@@ -106,7 +106,7 @@ function KeysScreen({ slug }: KeysScreenProps) {
             description={
               isOwner
                 ? "Nothing can send events to this project until a key exists. Create one, copy its DSN into your SDK configuration, and the first error will appear in the issue stream."
-                : "Nothing can send events to this project until a key exists. An owner needs to create one."
+                : "Nothing can send events to this project until a key exists."
             }
             action={isOwner ? <CreateKeyDialog slug={slug} onCreated={revealCreated} /> : undefined}
           />

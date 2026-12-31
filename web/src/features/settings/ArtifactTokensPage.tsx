@@ -82,7 +82,7 @@ function ArtifactTokensScreen({ slug }: { slug: string }) {
             description={
               isOwner
                 ? "Uploads of source maps and ProGuard mappings need a token. Create one, then set it as SENTRY_AUTH_TOKEN in the build that uploads them."
-                : "Uploads of source maps and ProGuard mappings need a token. An owner needs to create one."
+                : "Uploads of source maps and ProGuard mappings need a token."
             }
             action={isOwner ? <CreateArtifactTokenDialog slug={slug} onCreated={revealCreated} /> : undefined}
           />

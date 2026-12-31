@@ -40,11 +40,7 @@ function ProjectGeneralScreen({ slug }: { slug: string }) {
     <>
       <PageHeader
         title="General"
-        description={
-          isOwner
-            ? "The project's name, platform and source code links."
-            : "The project's name, platform and source code links. Changed by an owner."
-        }
+        description={isOwner ? undefined : "Changed by an owner."}
       />
       <div className="p-4 sm:p-6">
         {state.status === "loading" && <Skeleton className="h-48 w-full max-w-2xl" />}

@@ -40,13 +40,15 @@ function AppRow({ app, busy, onRevoke }: AppRowProps) {
           )}
           <Badge variant="outline">{ACCESS_LABELS[grantedAccess(app.scope)]}</Badge>
         </p>
-        <p className="text-muted-foreground text-xs">
-          {app.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={app.last_used_at} /></>} ·
-          connected <RelativeTime iso={app.created_at} />
+        <p className="text-muted-foreground flex flex-wrap gap-x-4 text-xs">
+          <span>{app.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={app.last_used_at} /></>}</span>
+          <span>
+            Connected <RelativeTime iso={app.created_at} />
+          </span>
         </p>
       </div>
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => onRevoke(app)} aria-label={`Revoke ${app.client_name}`}>
-        Revoke
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => onRevoke(app)} aria-label={`Disconnect ${app.client_name}`}>
+        Disconnect
       </Button>
     </li>
   );

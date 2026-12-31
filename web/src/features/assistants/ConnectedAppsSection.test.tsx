@@ -59,7 +59,7 @@ describe("ConnectedAppsSection", () => {
     revokeConnectedApp.mockResolvedValue(undefined);
     render(<ConnectedAppsSection />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke Claude" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Claude" }));
     expect(revokeConnectedApp).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 
