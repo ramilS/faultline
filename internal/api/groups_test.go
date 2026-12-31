@@ -7,11 +7,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/group"
 )
 
 type groupServiceStub struct {
 	groups []group.Group
+
+	names         []string
+	namesErr      error
+	lastNamesUser int64
 
 	detail  group.Detail
 	findErr error
@@ -35,6 +40,11 @@ type groupServiceStub struct {
 
 func (s *groupServiceStub) List(context.Context) ([]group.Group, error) {
 	return s.groups, nil
+}
+
+func (s *groupServiceStub) NamesForUser(_ context.Context, userID int64) ([]string, error) {
+	s.lastNamesUser = userID
+	return s.names, s.namesErr
 }
 
 func (s *groupServiceStub) Find(_ context.Context, id int64) (group.Detail, error) {
@@ -91,6 +101,33 @@ func TestListGroupsRespondsWithNamesAndCounts(t *testing.T) {
 	}
 	if !strings.Contains(body, `"backend"`) {
 		t.Errorf("body is missing the group name: %s", body)
+	}
+}
+
+func TestListOwnGroupsAsksForTheSignedInUser(t *testing.T) {
+	for name, test := range map[string]struct {
+		names []string
+		want  string
+	}{
+		"in groups": {names: []string{"backend", "mobile"}, want: `{"groups":["backend","mobile"]}`},
+		"in none":   {want: `{"groups":[]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := &groupServiceStub{names: test.names}
+			handler := NewGroupHandler(service, Options{})
+			authHandler := NewAuthHandler(&authServiceStub{authUser: auth.User{ID: 7, Role: auth.RoleMember}},
+				newTestLimiter(), &scopeResolverStub{}, Options{})
+
+			recorder := do(t, authHandler.RequireSession(http.HandlerFunc(handler.ListOwnGroups)),
+				request(t, http.MethodGet, "/api/v1/auth/groups", http.NoBody))
+
+			if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != test.want {
+				t.Fatalf("response = %d %s, want 200 %s", recorder.Code, recorder.Body.String(), test.want)
+			}
+			if service.lastNamesUser != 7 {
+				t.Fatalf("asked for user %d, want 7", service.lastNamesUser)
+			}
+		})
 	}
 }
 

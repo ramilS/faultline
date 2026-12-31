@@ -22,6 +22,10 @@ func (r *repositoryStub) List(_ context.Context) ([]group.Group, error) {
 	return nil, nil
 }
 
+func (r *repositoryStub) NamesForUser(_ context.Context, _ int64) ([]string, error) {
+	return nil, nil
+}
+
 func (r *repositoryStub) Find(_ context.Context, _ int64) (group.Detail, error) {
 	return group.Detail{}, nil
 }

@@ -301,3 +301,15 @@ func TestLoginWithIdentityNeverReachesAnAgent(t *testing.T) {
 		})
 	}
 }
+
+func TestIdentityNameIsMadeToFitTheNameRule(t *testing.T) {
+	for _, tt := range []struct{ claimed, want string }{
+		{"  Ann\x1b[2J ", "Ann[2J"},
+		{strings.Repeat("я", 150), strings.Repeat("я", maxNameRunes)},
+		{"\n", "ann@example.com"},
+	} {
+		if got := identityName(IdentityClaims{Name: tt.claimed, Email: "Ann@example.com"}); got != tt.want {
+			t.Errorf("identityName(%q) = %q, want %q", tt.claimed, got, tt.want)
+		}
+	}
+}

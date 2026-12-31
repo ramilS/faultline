@@ -132,6 +132,7 @@ func userRoutes(dependencies Dependencies) []route {
 		// Self-service password change: any signed-in user, acting on themselves.
 		// Deliberately not under RequireOwner — see UserHandler.ChangeOwnPassword.
 		{pattern: "POST /api/v1/auth/password", gate: gateSession, handler: http.HandlerFunc(userHandler.ChangeOwnPassword)},
+		{pattern: "PATCH /api/v1/auth/me", gate: gateSession, handler: http.HandlerFunc(userHandler.RenameSelf)},
 		{pattern: "GET /api/v1/auth/sessions", gate: gateSession, handler: http.HandlerFunc(sessionHandler.List)},
 		{pattern: "DELETE /api/v1/auth/sessions/{id}", gate: gateSession, handler: http.HandlerFunc(sessionHandler.Revoke)},
 		{pattern: "POST /api/v1/auth/sessions/revoke-others", gate: gateSession, handler: http.HandlerFunc(sessionHandler.RevokeOthers)},
@@ -509,8 +510,8 @@ func digestLinkRoutes(dependencies Dependencies) []route {
 }
 
 // groupRoutes covers group administration. It registers nothing when no group
-// service is wired (mirrors the ArtifactService guard). Every route is
-// gateOwner: owners bypass groups entirely, and only an owner may create or
+// service is wired (mirrors the ArtifactService guard). Every route but the
+// caller's own group names is gateOwner: owners bypass groups entirely, and only an owner may create or
 // edit the groups that gate everyone else.
 func groupRoutes(dependencies Dependencies) []route {
 	if dependencies.GroupService == nil {
@@ -518,6 +519,7 @@ func groupRoutes(dependencies Dependencies) []route {
 	}
 	groupHandler := api.NewGroupHandler(dependencies.GroupService, api.Options{ReportError: dependencies.ReportError})
 	return []route{
+		{pattern: "GET /api/v1/auth/groups", gate: gateSession, handler: http.HandlerFunc(groupHandler.ListOwnGroups)},
 		{pattern: "GET /api/v1/groups", gate: gateOwner, handler: http.HandlerFunc(groupHandler.ListGroups)},
 		{pattern: "POST /api/v1/groups", gate: gateOwner, handler: http.HandlerFunc(groupHandler.CreateGroup)},
 		{pattern: "GET /api/v1/groups/{id}", gate: gateOwner, handler: http.HandlerFunc(groupHandler.GetGroup)},

@@ -96,6 +96,10 @@ type createUserRequest struct {
 	Role     string `json:"role"`
 }
 
+type renameSelfRequest struct {
+	Name string `json:"name"`
+}
+
 type patchUserRequest struct {
 	Name        *string `json:"name"`
 	Role        *string `json:"role"`
@@ -274,6 +278,28 @@ func (h *UserHandler) SetPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *UserHandler) RenameSelf(w http.ResponseWriter, r *http.Request) {
+	actor, ok := UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if !declaredJSONBody(r) {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	var input renameSelfRequest
+	if err := decodeSingleJSON(w, r, userBodyLimit, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	updated, err := h.service.Rename(r.Context(), actor.ID, input.Name)
+	if !h.applyUserError(w, "rename self", err) {
+		return
+	}
+	writeUser(w, updated)
+}
+
 // ChangeOwnPassword lets the signed-in user change their own password. It is
 // the self-service counterpart to SetPassword above, reached at
 // POST /api/v1/auth/password behind RequireSession alone — not RequireOwner
@@ -373,6 +399,8 @@ func (h *UserHandler) applyUserError(w http.ResponseWriter, operation string, er
 		writeError(w, http.StatusNotFound, "user not found")
 	case errors.Is(err, auth.ErrConflict):
 		writeError(w, http.StatusConflict, "email already in use")
+	case errors.Is(err, auth.ErrNameTooLong), errors.Is(err, auth.ErrNameInvalid):
+		writeError(w, http.StatusBadRequest, err.Error())
 	case isUserValidationError(err):
 		writeError(w, http.StatusBadRequest, "invalid user")
 	default:

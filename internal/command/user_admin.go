@@ -36,7 +36,7 @@ func runUserList(ctx context.Context, stdout, stderr io.Writer, database *runtim
 	writer := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(writer, "EMAIL\tNAME\tROLE\tKIND\tSTATUS")
 	for _, user := range users {
-		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", user.Email, user.Name, user.Role, user.Kind, userStatusLabel(user))
+		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", user.Email, auth.PrintableName(user.Name), user.Role, user.Kind, userStatusLabel(user))
 	}
 	if err := writer.Flush(); err != nil {
 		fmt.Fprintln(stderr, "faultline: could not print user list")

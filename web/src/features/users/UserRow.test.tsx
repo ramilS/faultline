@@ -24,6 +24,7 @@ function renderRow(isSelf: boolean, user: ListedUser = OWNER, passwords = true) 
         <UserRow
           user={user}
           isSelf={isSelf}
+          onRenameRequested={vi.fn()}
           onSetPasswordRequested={passwords ? vi.fn() : undefined}
           onDeactivateRequested={vi.fn()}
           onReactivateRequested={vi.fn()}

@@ -11,6 +11,7 @@ interface SessionContextValue {
   /** Resolves to "mfa_required" when the account needs its second step. */
   signIn: (credentials: Credentials) => Promise<"authenticated" | "mfa_required">;
   completeMfa: (code: string) => Promise<void>;
+  renameSelf: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
   retryProbe: () => void;
 }
@@ -65,6 +66,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession({ state: "authenticated", user });
   }, []);
 
+  const renameSelf = useCallback(async (name: string) => {
+    const user = await api.renameSelf(name);
+    setSession({ state: "authenticated", user });
+  }, []);
+
   const signOut = useCallback(async () => {
     try {
       await api.logout();
@@ -86,8 +92,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const retryProbe = useCallback(() => setProbeToken((token) => token + 1), []);
 
   const value = useMemo<SessionContextValue>(
-    () => ({ session, signIn, completeMfa, signOut, retryProbe }),
-    [session, signIn, completeMfa, signOut, retryProbe]
+    () => ({ session, signIn, completeMfa, renameSelf, signOut, retryProbe }),
+    [session, signIn, completeMfa, renameSelf, signOut, retryProbe]
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

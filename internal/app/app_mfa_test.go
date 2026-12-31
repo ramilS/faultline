@@ -31,6 +31,18 @@ func TestMFARoutesActOnTheCallerExceptTheOwnersReset(t *testing.T) {
 	}
 }
 
+func TestAccountRoutesNeedOnlyASession(t *testing.T) {
+	want := map[string]bool{"PATCH /api/v1/auth/me": true, "GET /api/v1/auth/groups": true}
+	for _, current := range routeTable(testDependencies(t), nil) {
+		if want[current.pattern] && current.gate == gateSession {
+			delete(want, current.pattern)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("routes missing or not open to every session: %v", want)
+	}
+}
+
 func TestMFARoutesAreAbsentWithoutAnMFAService(t *testing.T) {
 	if routes := mfaRoutes(testDependencies(t)); len(routes) != 0 {
 		t.Fatalf("mfa routes = %v, want none", routes)

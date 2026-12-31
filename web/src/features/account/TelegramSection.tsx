@@ -12,12 +12,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { messageFor } from "@/errors";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 
+const PROJECTS_SHOWN = 8;
+
+interface TelegramSectionProps {
+  isOwner: boolean;
+}
+
 interface TelegramState {
   status: TelegramStatus;
   projects: Project[];
 }
 
-export function TelegramSection() {
+export function TelegramSection({ isOwner }: TelegramSectionProps) {
   const { state, reload } = useAsyncResource<TelegramState>(
     useCallback(async () => {
       const [status, projects] = await Promise.all([api.getTelegramStatus(), api.listProjects()]);
@@ -40,8 +46,14 @@ export function TelegramSection() {
   if (!status.available) {
     return (
       <p className="text-muted-foreground text-sm">
-        Telegram is not set up on this server. The server&apos;s administrator can configure an instance bot with
-        FAULTLINE_TELEGRAM_BOT_TOKEN.
+        Not available on this server.
+        {isOwner && (
+          <>
+            {" "}
+            To turn it on, set <code className="font-mono text-xs break-all">FAULTLINE_TELEGRAM_BOT_TOKEN</code> and restart
+            Faultline.
+          </>
+        )}
       </p>
     );
   }
@@ -111,6 +123,7 @@ interface LinkedTelegramProps {
 function LinkedTelegram({ link, personal, projects, onChanged }: LinkedTelegramProps) {
   const [notifyAssigned, setNotifyAssigned] = useState(link.notify_assigned);
   const [subscribed, setSubscribed] = useState<string[]>(link.projects);
+  const [allShown, setAllShown] = useState(false);
   const [pending, setPending] = useState(false);
 
   const act = async (operation: () => Promise<unknown>, success: string) => {
@@ -128,6 +141,13 @@ function LinkedTelegram({ link, personal, projects, onChanged }: LinkedTelegramP
 
   const toggleProject = (slug: string, checked: boolean) =>
     setSubscribed((current) => (checked ? [...current, slug] : current.filter((value) => value !== slug)));
+  const changed =
+    notifyAssigned !== link.notify_assigned ||
+    subscribed.length !== link.projects.length ||
+    subscribed.some((slug) => !link.projects.includes(slug));
+  const shownProjects = allShown
+    ? projects
+    : projects.filter((project, index) => index < PROJECTS_SHOWN || link.projects.includes(project.slug));
   const account = link.username !== "" ? `@${link.username}` : link.name || `id ${link.telegram_user_id}`;
 
   return (
@@ -157,7 +177,7 @@ function LinkedTelegram({ link, personal, projects, onChanged }: LinkedTelegramP
             onChange={setNotifyAssigned}
           />
           {projects.length > 0 && <p className="text-muted-foreground text-xs">New issues and regressions in:</p>}
-          {projects.map((project) => (
+          {shownProjects.map((project) => (
             <PreferenceCheckbox
               key={project.slug}
               id={`telegram-project-${project.slug}`}
@@ -166,9 +186,14 @@ function LinkedTelegram({ link, personal, projects, onChanged }: LinkedTelegramP
               onChange={(checked) => toggleProject(project.slug, checked)}
             />
           ))}
+          {shownProjects.length < projects.length && (
+            <Button variant="link" size="sm" className="block h-auto p-0" onClick={() => setAllShown(true)}>
+              Show all {projects.length} projects
+            </Button>
+          )}
           <Button
             size="sm"
-            disabled={pending}
+            disabled={pending || !changed}
             onClick={() =>
               void act(
                 () => api.setTelegramPreferences({ notify_assigned: notifyAssigned, projects: subscribed }),

@@ -446,6 +446,10 @@ type fakeGroupRepository struct {
 	replaceProjectsErr   error
 }
 
+func (*fakeGroupRepository) NamesForUser(context.Context, int64) ([]string, error) {
+	return nil, nil
+}
+
 func (r *fakeGroupRepository) List(context.Context) ([]group.Group, error) {
 	return r.groups, r.listErr
 }

@@ -294,6 +294,9 @@ func (*appGroupingRuleServiceStub) DeleteRule(context.Context, int64, int64) err
 type appGroupServiceStub struct{}
 
 func (*appGroupServiceStub) List(context.Context) ([]group.Group, error) { return nil, nil }
+func (*appGroupServiceStub) NamesForUser(context.Context, int64) ([]string, error) {
+	return nil, nil
+}
 func (*appGroupServiceStub) Find(context.Context, int64) (group.Detail, error) {
 	return group.Detail{}, nil
 }

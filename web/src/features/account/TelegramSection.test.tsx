@@ -51,13 +51,42 @@ afterEach(() => {
 });
 
 describe("TelegramSection", () => {
-  it("explains that Telegram is not set up when no bot is read", async () => {
+  it.each([
+    { reader: "the owner", isOwner: true, hinted: true },
+    { reader: "a member", isOwner: false, hinted: false }
+  ])("tells $reader that Telegram is not available", async ({ isOwner, hinted }) => {
     getTelegramStatus.mockResolvedValue({ ...unlinked, available: false, bot_username: null });
     listProjects.mockResolvedValue([]);
-    render(<TelegramSection />);
+    render(<TelegramSection isOwner={isOwner} />);
 
-    expect(await screen.findByText(/Telegram is not set up on this server/)).toBeDefined();
+    expect(await screen.findByText(/Not available on this server/)).toBeDefined();
+    expect(screen.queryByText("FAULTLINE_TELEGRAM_BOT_TOKEN") !== null).toBe(hinted);
     expect(screen.queryByRole("button", { name: "Link Telegram" })).toBeNull();
+  });
+
+  it("offers Save only while something differs from what is saved", async () => {
+    getTelegramStatus.mockResolvedValue(linked);
+    listProjects.mockResolvedValue([shop]);
+    render(<TelegramSection isOwner={false} />);
+
+    const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Save" });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Shop" }));
+    expect(save.disabled).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Shop" }));
+    expect(save.disabled).toBe(true);
+  });
+
+  it("shortens a long project list but keeps the chosen ones in it", async () => {
+    const projects = Array.from({ length: 12 }, (_, index) => ({ ...shop, id: index, slug: `p${index}`, name: `Project ${index}` }));
+    getTelegramStatus.mockResolvedValue({ ...linked, link: { ...linked.link!, projects: ["p11"] } });
+    listProjects.mockResolvedValue(projects);
+    render(<TelegramSection isOwner={false} />);
+
+    expect(await screen.findByRole("checkbox", { name: "Project 11" })).toBeDefined();
+    expect(screen.queryByRole("checkbox", { name: "Project 10" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 12 projects" }));
+    expect(screen.getByRole("checkbox", { name: "Project 10" })).toBeDefined();
   });
 
   it("issues a code and links to the bot with it", async () => {
@@ -69,7 +98,7 @@ describe("TelegramSection", () => {
       bot_username: "fl_bot",
       expires_at: "2099-01-01T00:00:00Z"
     });
-    render(<TelegramSection />);
+    render(<TelegramSection isOwner={false} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Link Telegram" }));
 
@@ -81,7 +110,7 @@ describe("TelegramSection", () => {
     getTelegramStatus.mockResolvedValue({ ...unlinked, bot_username: null });
     listProjects.mockResolvedValue([]);
     createTelegramLinkCode.mockResolvedValue({ code: "abc", deep_link: null, bot_username: null, expires_at: "2099-01-01T00:00:00Z" });
-    render(<TelegramSection />);
+    render(<TelegramSection isOwner={false} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Link Telegram" }));
 
@@ -92,7 +121,7 @@ describe("TelegramSection", () => {
     getTelegramStatus.mockResolvedValue(linked);
     listProjects.mockResolvedValue([shop]);
     setTelegramPreferences.mockResolvedValue(linked);
-    render(<TelegramSection />);
+    render(<TelegramSection isOwner={false} />);
 
     expect(await screen.findByText("@ann")).toBeDefined();
     fireEvent.click(screen.getByRole("checkbox", { name: "When an issue is assigned to me" }));
@@ -105,7 +134,7 @@ describe("TelegramSection", () => {
   it("keeps a link but hides personal messages once the instance bot is gone", async () => {
     getTelegramStatus.mockResolvedValue({ ...linked, available: false });
     listProjects.mockResolvedValue([shop]);
-    render(<TelegramSection />);
+    render(<TelegramSection isOwner={false} />);
 
     expect(await screen.findByRole("button", { name: "Unlink" })).toBeDefined();
     expect(screen.queryByText("Personal messages")).toBeNull();

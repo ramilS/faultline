@@ -8,6 +8,7 @@ import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useSession } from "@/features/auth/SessionProvider";
+import { ChangeNameDialog } from "@/features/users/ChangeNameDialog";
 import { CreateInviteDialog } from "@/features/users/CreateInviteDialog";
 import { CreateUserDialog } from "@/features/users/CreateUserDialog";
 import { DeactivateUserDialog } from "@/features/users/DeactivateUserDialog";
@@ -29,7 +30,7 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
  * mirrors for loading and failure.
  */
 export function UsersPage() {
-  const { session } = useSession();
+  const { session, renameSelf } = useSession();
   useDocumentTitle("Users");
   const { state, reload } = useAsyncResource<ListedUser[]>(useCallback(() => api.listUsers(), []));
   const invites = useAsyncResource<{ invites: Invite[]; groups: Group[] }>(
@@ -38,6 +39,7 @@ export function UsersPage() {
       return { invites: loadedInvites, groups };
     }, [])
   );
+  const [renameTarget, setRenameTarget] = useState<ManagedUser | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<ManagedUser | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<ManagedUser | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<ManagedUser | null>(null);
@@ -55,6 +57,15 @@ export function UsersPage() {
   }, []);
 
   const selfId = session.state === "authenticated" ? session.user.id : null;
+
+  const rename = async (user: ManagedUser, name: string) => {
+    if (user.id === selfId) {
+      await renameSelf(name);
+    } else {
+      await api.patchUser(user.id, { name });
+    }
+    await reload({ silent: true });
+  };
 
   return (
     <>
@@ -93,6 +104,7 @@ export function UsersPage() {
                   key={user.id}
                   user={user}
                   isSelf={user.id === selfId}
+                  onRenameRequested={setRenameTarget}
                   onSetPasswordRequested={membersUseSSOOnly ? undefined : setPasswordTarget}
                   onDeactivateRequested={setDeactivateTarget}
                   onReactivateRequested={setReactivateTarget}
@@ -124,6 +136,14 @@ export function UsersPage() {
         </section>
       </div>
 
+      {renameTarget !== null && (
+        <ChangeNameDialog
+          title={`Rename ${renameTarget.email}`}
+          currentName={renameTarget.name}
+          onSave={(name) => rename(renameTarget, name)}
+          onClose={() => setRenameTarget(null)}
+        />
+      )}
       <SetPasswordDialog target={passwordTarget} onClose={() => setPasswordTarget(null)} />
       <DeactivateUserDialog
         target={deactivateTarget}

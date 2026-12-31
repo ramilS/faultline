@@ -118,8 +118,8 @@ export function TokenRow({ token, busy, onRevoke }: TokenRowProps) {
           {!revoked && !expired && expiresWithin(token, EXPIRES_SOON_MS) && <Badge variant="secondary">Expires soon</Badge>}
         </p>
         <p className="text-muted-foreground text-xs">
-          {token.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={token.last_used_at} /></>} ·
-          created <RelativeTime iso={token.created_at} /> ·{" "}
+          {token.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={token.last_used_at} /></>}, created{" "}
+          <RelativeTime iso={token.created_at} />,{" "}
           {token.expires_at === null ? "no expiry" : `expires ${absoluteTime(token.expires_at)}`}
         </p>
       </div>

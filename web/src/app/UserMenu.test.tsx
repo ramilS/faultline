@@ -38,7 +38,7 @@ describe("UserMenu", () => {
   it("opens the account screen", () => {
     renderMenu();
 
-    fireEvent.click(screen.getByRole("menuitem", { name: "Account" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "My account" }));
 
     expect(screen.getByText("Account screen")).toBeDefined();
   });

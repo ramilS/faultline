@@ -217,6 +217,8 @@ func (h *InviteHandler) applyInviteError(w http.ResponseWriter, operation string
 		writeError(w, http.StatusConflict, "email already in use")
 	case errors.Is(err, auth.ErrPasswordTooShort):
 		writeError(w, http.StatusBadRequest, "password must be at least 12 characters")
+	case errors.Is(err, auth.ErrNameTooLong), errors.Is(err, auth.ErrNameInvalid):
+		writeError(w, http.StatusBadRequest, err.Error())
 	case isUserValidationError(err):
 		writeError(w, http.StatusBadRequest, "invalid user")
 	default:

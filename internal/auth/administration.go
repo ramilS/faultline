@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 )
 
 // ErrLastOwner reports an operation that would leave the deployment with no
@@ -112,17 +111,17 @@ func (a *Administration) ListAssignable(ctx context.Context, scope ProjectScope,
 // Create validates and inserts a new account with a hashed password.
 func (a *Administration) Create(ctx context.Context, email, name, password string, role Role) (User, error) {
 	email = NormalizeEmail(email)
-	name = strings.TrimSpace(name)
 	if err := validateEmail(email); err != nil {
 		return User{}, err
 	}
-	if name == "" {
-		return User{}, ErrNameRequired
+	name, err := displayName(name)
+	if err != nil {
+		return User{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
 		return User{}, err
 	}
-	role, err := ParseRole(string(role))
+	role, err = ParseRole(string(role))
 	if err != nil {
 		return User{}, err
 	}
@@ -143,9 +142,9 @@ func (a *Administration) Create(ctx context.Context, email, name, password strin
 
 // Rename changes a user's display name.
 func (a *Administration) Rename(ctx context.Context, id int64, name string) (User, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return User{}, ErrNameRequired
+	name, err := displayName(name)
+	if err != nil {
+		return User{}, err
 	}
 	updated, err := a.users.Update(ctx, id, UserChanges{Name: &name})
 	if err != nil {

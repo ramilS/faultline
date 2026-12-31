@@ -187,6 +187,7 @@ func newTestApp(t *testing.T, config testApp) (http.Handler, *userAdminServiceSt
 	mux.Handle("PATCH /api/v1/users/{id}", owner(userHandler.PatchUser))
 	mux.Handle("POST /api/v1/users/{id}/password", owner(userHandler.SetPassword))
 	mux.Handle("GET /api/v1/users/assignable", authHandler.RequireSession(http.HandlerFunc(userHandler.ListAssignable)))
+	mux.Handle("PATCH /api/v1/auth/me", authHandler.RequireSession(http.HandlerFunc(userHandler.RenameSelf)))
 	mux.Handle("POST /api/v1/auth/password", authHandler.RequireSession(http.HandlerFunc(userHandler.ChangeOwnPassword)))
 	return mux, service
 }
@@ -468,6 +469,8 @@ func TestCreateUserMapsValidationSentinelsToStatusCodes(t *testing.T) {
 		{"email required", auth.ErrEmailRequired, http.StatusBadRequest},
 		{"email invalid", auth.ErrEmailInvalid, http.StatusBadRequest},
 		{"name required", auth.ErrNameRequired, http.StatusBadRequest},
+		{"name too long", auth.ErrNameTooLong, http.StatusBadRequest},
+		{"name invalid", auth.ErrNameInvalid, http.StatusBadRequest},
 		{"invalid role", auth.ErrInvalidRole, http.StatusBadRequest},
 		{"password too short", auth.ErrPasswordTooShort, http.StatusBadRequest},
 		{"password invalid utf8", auth.ErrPasswordInvalidUTF8, http.StatusBadRequest},
@@ -683,6 +686,49 @@ func TestSetPasswordBodySuppliedIdentityFieldsAreRejectedNotSilentlyIgnored(t *t
 	}
 	if len(service.setPasswordCalls) != 0 {
 		t.Fatalf("setPasswordCalls = %d, want 0", len(service.setPasswordCalls))
+	}
+}
+
+func TestRenameSelfActsOnTheSignedInMember(t *testing.T) {
+	handler, service := newTestApp(t, testApp{
+		authenticatedUser: auth.User{ID: 7, Role: auth.RoleMember},
+		renamed:           auth.User{ID: 7, Name: "Ann", Email: "ann@example.com", Role: auth.RoleMember},
+	})
+
+	response := do(t, handler, jsonRequest(t, http.MethodPatch, "/api/v1/auth/me", `{"name":"Ann"}`))
+
+	want := `{"user":{"id":7,"email":"ann@example.com","name":"Ann","role":"member"}}`
+	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != want {
+		t.Fatalf("response = %d %s, want 200 %s", response.Code, response.Body.String(), want)
+	}
+	if len(service.renameCalls) != 1 || service.renameCalls[0] != (renameUserCall{7, "Ann"}) {
+		t.Fatalf("renameCalls = %+v, want user 7 renamed to Ann", service.renameCalls)
+	}
+}
+
+func TestRenameSelfSaysWhyANameIsRefused(t *testing.T) {
+	for _, reason := range []error{auth.ErrNameTooLong, auth.ErrNameInvalid} {
+		handler, _ := newTestApp(t, testApp{authenticatedUser: auth.User{ID: 7, Role: auth.RoleMember}, renameErr: reason})
+
+		response := do(t, handler, jsonRequest(t, http.MethodPatch, "/api/v1/auth/me", `{"name":"Ann"}`))
+
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), reason.Error()) {
+			t.Errorf("response = %d %s, want 400 naming %q", response.Code, response.Body.String(), reason)
+		}
+	}
+}
+
+func TestRenameSelfRefusesAnyOtherField(t *testing.T) {
+	handler, service := newTestApp(t, testApp{authenticatedUser: auth.User{ID: 7, Role: auth.RoleMember}})
+
+	for _, body := range []string{`{"id":1,"name":"Ann"}`, `{"name":"Ann","role":"owner"}`} {
+		response := do(t, handler, jsonRequest(t, http.MethodPatch, "/api/v1/auth/me", body))
+		if response.Code != http.StatusBadRequest {
+			t.Errorf("%s status = %d, want 400", body, response.Code)
+		}
+	}
+	if len(service.renameCalls) != 0 {
+		t.Fatalf("renameCalls = %+v, want none", service.renameCalls)
 	}
 }
 

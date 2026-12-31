@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -188,9 +187,9 @@ func (s *Service) AcceptInvite(ctx context.Context, token, name, password string
 	if err != nil {
 		return User{}, "", err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return User{}, "", ErrNameRequired
+	name, err = displayName(name)
+	if err != nil {
+		return User{}, "", err
 	}
 	passwordHash, err := HashPassword(password, s.entropy)
 	if err != nil {

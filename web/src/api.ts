@@ -1282,6 +1282,8 @@ export interface FaultlineApi {
   patchUser(id: number, changes: UserChanges): Promise<ManagedUser>;
   setUserPassword(id: number, password: string): Promise<void>;
   changeOwnPassword(currentPassword: string, newPassword: string): Promise<void>;
+  renameSelf(name: string): Promise<AuthenticatedUser>;
+  listOwnGroups(): Promise<string[]>;
   listSessions(): Promise<AccountSession[]>;
   revokeSession(id: number): Promise<void>;
   revokeOtherSessions(): Promise<void>;
@@ -1699,6 +1701,14 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
         json: { current_password: currentPassword, new_password: newPassword },
         expectNoContent: true
       });
+    },
+    renameSelf: async (name) => {
+      const body = await request<{ user: AuthenticatedUser }>(fetchImpl, "/api/v1/auth/me", { method: "PATCH", json: { name } });
+      return body.user;
+    },
+    listOwnGroups: async () => {
+      const body = await request<{ groups: string[] }>(fetchImpl, "/api/v1/auth/groups", { method: "GET" });
+      return body.groups;
     },
     listSessions: async () => {
       const body = await request<{ sessions: AccountSession[] }>(fetchImpl, sessionsPath, { method: "GET" });

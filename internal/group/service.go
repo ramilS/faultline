@@ -24,6 +24,14 @@ func (s *Service) List(ctx context.Context) ([]Group, error) {
 	return groups, nil
 }
 
+func (s *Service) NamesForUser(ctx context.Context, userID int64) ([]string, error) {
+	names, err := s.groups.NamesForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list group names of a user: %w", err)
+	}
+	return names, nil
+}
+
 func (s *Service) Find(ctx context.Context, id int64) (Detail, error) {
 	detail, err := s.groups.Find(ctx, id)
 	if err != nil {

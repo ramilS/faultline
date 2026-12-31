@@ -35,7 +35,7 @@ func (s *Service) List(ctx context.Context) ([]Agent, error) {
 
 func (s *Service) Create(ctx context.Context, actorID int64, name string, projectIDs []int64) (Agent, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxNameRunes {
+	if name == "" || utf8.RuneCountInString(name) > maxNameRunes || auth.PrintableName(name) != name {
 		return Agent{}, ErrInvalidName
 	}
 	if len(projectIDs) == 0 {

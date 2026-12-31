@@ -5,6 +5,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/auth"
@@ -14,7 +15,7 @@ const maxNameRunes = 60
 
 var (
 	ErrNotFound       = errors.New("agent not found")
-	ErrInvalidName    = errors.New("invalid agent name")
+	ErrInvalidName    = fmt.Errorf("an agent name has 1 to %d characters, none of them control or text direction characters", maxNameRunes)
 	ErrNoProjects     = errors.New("an agent needs at least one project")
 	ErrUnknownProject = errors.New("unknown project")
 	ErrDisabled       = errors.New("agent is disabled")

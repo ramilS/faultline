@@ -57,6 +57,24 @@ func (r *groupRepository) List(ctx context.Context) ([]group.Group, error) {
 	return groups, nil
 }
 
+func (r *groupRepository) NamesForUser(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT g.name
+		FROM groups AS g
+		JOIN group_members AS m ON m.group_id = g.id
+		WHERE m.user_id = $1
+		ORDER BY g.name
+	`, userID)
+	if err != nil {
+		return nil, translateGroupError("list group names of a user", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, translateGroupError("list group names of a user", err)
+	}
+	return names, nil
+}
+
 // Find returns a group's metadata alongside its full member and project id
 // sets. A missing group maps to group.ErrNotFound rather than a bare
 // pgx.ErrNoRows so callers can translate it to a 404 without depending on the

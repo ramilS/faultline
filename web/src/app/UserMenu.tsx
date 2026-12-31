@@ -48,7 +48,7 @@ export function UserMenu() {
 
         <DropdownMenuItem onSelect={() => void navigate("/settings/account")}>
           <UserCircle className="size-4" aria-hidden="true" />
-          Account
+          My account
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger aria-label={`Colour scheme: ${THEME_LABELS[preference]}`}>

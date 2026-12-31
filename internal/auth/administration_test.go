@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -313,6 +314,38 @@ func TestAdministrationCreatePreservesConflictAsStableError(t *testing.T) {
 
 	if !errors.Is(err, auth.ErrConflict) {
 		t.Fatalf("Create() error = %v, want ErrConflict", err)
+	}
+}
+
+func TestRenameLimitsTheLengthOfAName(t *testing.T) {
+	users := &fakeUserRepository{byID: map[int64]auth.User{1: {ID: 1, Name: "Old Name"}}}
+	admin := auth.NewAdministration(users, &fakeSessionRepository{}, auth.ServiceOptions{})
+
+	if _, err := admin.Rename(t.Context(), 1, strings.Repeat("я", 100)); err != nil {
+		t.Fatalf("Rename with 100 letters: %v", err)
+	}
+	if _, err := admin.Rename(t.Context(), 1, strings.Repeat("я", 101)); !errors.Is(err, auth.ErrNameTooLong) {
+		t.Fatalf("Rename with 101 letters = %v, want ErrNameTooLong", err)
+	}
+}
+
+func TestRenameRefusesCharactersThatAlterOutput(t *testing.T) {
+	users := &fakeUserRepository{byID: map[int64]auth.User{1: {ID: 1, Name: "Old Name"}}}
+	admin := auth.NewAdministration(users, &fakeSessionRepository{}, auth.ServiceOptions{})
+
+	for _, name := range []string{"Ann\x1b[2J", "Ann\nowner", "Ann\x00", "Ann\u202eeinnA", "Ann\xff"} {
+		if _, err := admin.Rename(t.Context(), 1, name); !errors.Is(err, auth.ErrNameInvalid) {
+			t.Errorf("Rename(%q) = %v, want ErrNameInvalid", name, err)
+		}
+	}
+	if _, err := admin.Rename(t.Context(), 1, "Анна 👩‍💻"); err != nil {
+		t.Errorf("Rename with an emoji: %v", err)
+	}
+}
+
+func TestPrintableNameDropsWhatAltersOutput(t *testing.T) {
+	if got := auth.PrintableName("A\x1b[2Jnn\u202e\n"); got != "A[2Jnn" {
+		t.Errorf("PrintableName = %q, want A[2Jnn", got)
 	}
 }
 

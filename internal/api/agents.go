@@ -167,7 +167,7 @@ func (h *AgentHandler) applyAgentError(w http.ResponseWriter, operation string, 
 	case errors.Is(err, agent.ErrDisabled):
 		writeError(w, http.StatusConflict, "enable the agent before issuing a token")
 	case errors.Is(err, agent.ErrInvalidName):
-		writeError(w, http.StatusBadRequest, "invalid agent name")
+		writeError(w, http.StatusBadRequest, agent.ErrInvalidName.Error())
 	case errors.Is(err, agent.ErrNoProjects):
 		writeError(w, http.StatusBadRequest, "choose at least one project")
 	case errors.Is(err, agent.ErrUnknownProject):

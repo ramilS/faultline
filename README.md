@@ -705,7 +705,7 @@ FAULTLINE_TELEGRAM_BOT_TOKEN=123456789:AA...   # from @BotFather; a bot nothing 
 FAULTLINE_TELEGRAM_PROXY=socks5://user:password@proxy.example.com:1080   # optional
 ```
 
-Each user links their account under *Account → Notifications → Telegram*: *Link
+Each user links their account under *My account → Telegram messages*: *Link
 Telegram* opens `https://t.me/<bot>?start=<code>`, and pressing *Start* links
 the account. The code works once, for 10 minutes, only in a private chat with
 the instance bot, and only its SHA-256 is stored. Channel bots do not take
@@ -1208,11 +1208,18 @@ one owner, so an invite always creates a member.
 - **Two-factor authentication** is not set up by the invite; the new member
   turns it on from the account page like anyone else.
 
+## My account
+
+*My account* in the menu under your name is one page: your name, which you change
+yourself (`PATCH /api/v1/auth/me`), the groups through which you see projects
+(`GET /api/v1/auth/groups`), how you sign in, your open sessions and your Telegram
+messages. An owner can also rename anyone under **Administration → Users**.
+
 ## Two-factor authentication
 
 Any password account can require a code from an authenticator app (1Password,
 Google Authenticator, Aegis and others: TOTP, 6 digits, 30 seconds) after the
-password. Turn it on under **Account → Security**: confirm your password, scan
+password. Turn it on under **My account → Sign-in & security**: confirm your password, scan
 the QR code or type the key shown under it, and enter a code to prove the app
 has it. Two-factor authentication is on only after that code is accepted, and
 your other sessions are signed out at that moment.

@@ -78,6 +78,7 @@ func TestCreateRefusesAnAgentWithoutANameOrProjects(t *testing.T) {
 	}{
 		"blank name":  {"  ", []int64{1}, agent.ErrInvalidName},
 		"long name":   {strings.Repeat("я", 61), []int64{1}, agent.ErrInvalidName},
+		"escape code": {"bot\x1b[2J", []int64{1}, agent.ErrInvalidName},
 		"no projects": {"bot", nil, agent.ErrNoProjects},
 	} {
 		if _, err := service.Create(t.Context(), 1, tc.name, tc.projects); !errors.Is(err, tc.want) {

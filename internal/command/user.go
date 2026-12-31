@@ -181,6 +181,8 @@ func runUserCreate(
 			fmt.Fprintln(stderr, "faultline: an owner already exists — sign in as the owner to add users from the dashboard")
 		} else if errors.Is(err, auth.ErrConflict) {
 			fmt.Fprintln(stderr, "faultline: a user with that email already exists")
+		} else if errors.Is(err, auth.ErrNameTooLong) || errors.Is(err, auth.ErrNameInvalid) {
+			fmt.Fprintf(stderr, "faultline: %v\n", err)
 		} else {
 			fmt.Fprintln(stderr, "faultline: could not create user")
 		}

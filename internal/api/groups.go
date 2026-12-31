@@ -17,6 +17,7 @@ const groupBodyLimit = 16 << 10
 // layer; *group.Service satisfies it.
 type GroupService interface {
 	List(ctx context.Context) ([]group.Group, error)
+	NamesForUser(ctx context.Context, userID int64) ([]string, error)
 	Find(ctx context.Context, id int64) (group.Detail, error)
 	Create(ctx context.Context, name string) (group.Group, error)
 	Rename(ctx context.Context, id int64, name string) (group.Group, error)
@@ -58,6 +59,10 @@ type groupDetailResponse struct {
 	ProjectIDs []int64 `json:"project_ids"`
 }
 
+type ownGroupsResponse struct {
+	Groups []string `json:"groups"`
+}
+
 type createGroupRequest struct {
 	Name string `json:"name"`
 }
@@ -94,6 +99,24 @@ func (h *GroupHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
 		items = append(items, toGroupResponse(current))
 	}
 	writeJSON(w, http.StatusOK, groupsResponse{Groups: items})
+}
+
+func (h *GroupHandler) ListOwnGroups(w http.ResponseWriter, r *http.Request) {
+	actor, ok := UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	names, err := h.service.NamesForUser(r.Context(), actor.ID)
+	if err != nil {
+		h.reportError(fmt.Errorf("list own groups: %w", err))
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if names == nil {
+		names = []string{}
+	}
+	writeJSON(w, http.StatusOK, ownGroupsResponse{Groups: names})
 }
 
 func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {

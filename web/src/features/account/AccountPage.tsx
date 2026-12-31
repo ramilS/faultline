@@ -1,89 +1,112 @@
+import { useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "@/components/PageHeader";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { accountTabFrom, movedToAssistants } from "@/features/account/accountTabs";
-import { SessionsSection } from "@/features/account/SessionsSection";
 import { SettingRow, SettingsCard } from "@/components/SettingsCard";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AccessSection } from "@/features/account/AccessSection";
+import { movedAccountTab } from "@/features/account/movedAccountTab";
+import { SessionsSection } from "@/features/account/SessionsSection";
 import { SignInSection } from "@/features/account/SignInSection";
 import { TelegramSection } from "@/features/account/TelegramSection";
 import { useSession } from "@/features/auth/SessionProvider";
+import { useTheme } from "@/features/theme/ThemeProvider";
+import { THEME_LABELS, THEME_PREFERENCES } from "@/features/theme/ThemeToggle";
+import { ChangeNameDialog } from "@/features/users/ChangeNameDialog";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-
-const ROLE_EXPLANATION = {
-  owner: "Owners manage projects, ingest keys, notifications and users.",
-  member: "Members can read and triage. Ingest keys, grouping rules and users are managed by an owner."
-} as const;
+import { useScrollToHash } from "@/hooks/useScrollToHash";
+import { isThemePreference } from "@/lib/theme";
 
 export function AccountPage() {
-  const { session } = useSession();
-  useDocumentTitle("Account");
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTab = searchParams.get("tab");
-  const activeTab = accountTabFrom(requestedTab);
+  const { session, renameSelf } = useSession();
+  const [searchParams] = useSearchParams();
+  const [renaming, setRenaming] = useState(false);
+  const movedTo = movedAccountTab(searchParams.get("tab"));
+  useDocumentTitle("My account");
+  useScrollToHash(session.state === "authenticated");
 
   if (session.state !== "authenticated") {
     return null;
   }
-
-  if (movedToAssistants(requestedTab)) {
-    return <Navigate to="/settings/assistants" replace />;
+  if (movedTo !== null) {
+    return <Navigate to={movedTo} replace />;
   }
 
   const { user } = session;
 
-  const selectTab = (tab: string) => {
-    setSearchParams(tab === "profile" ? {} : { tab }, { replace: true });
-  };
-
   return (
     <>
-      <PageHeader title="Account" />
+      <PageHeader title="My account" />
 
-      <Tabs value={activeTab} onValueChange={selectTab} className="max-w-3xl gap-6 p-4 sm:p-6">
-        <TabsList>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="security">Security</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications</TabsTrigger>
-        </TabsList>
+      <div className="max-w-3xl space-y-4 p-4 sm:p-6">
+        <SettingsCard id="profile" title="Profile">
+          <div className="divide-border divide-y">
+            <SettingRow
+              title="Name"
+              description={<span className="break-words">{user.name}</span>}
+              actions={
+                <Button type="button" variant="outline" size="sm" onClick={() => setRenaming(true)}>
+                  Change name
+                </Button>
+              }
+            />
+            <SettingRow title="Email" description={<span className="break-all">{user.email}</span>} />
+            <SettingRow title="Theme" description="Saved in this browser." actions={<ThemeSelect />} />
+          </div>
+        </SettingsCard>
 
-        <TabsContent value="profile" className="space-y-4">
-          <SettingsCard id="account-details" title="Your details">
-            <div className="divide-border divide-y">
-              <SettingRow title="Name" description={user.name} />
-              <SettingRow title="Email" description={<span className="font-mono break-all">{user.email}</span>} />
-              <SettingRow
-                title="Role"
-                status={<span className="text-muted-foreground font-normal capitalize">{user.role}</span>}
-                description={ROLE_EXPLANATION[user.role]}
-              />
-            </div>
-          </SettingsCard>
-        </TabsContent>
+        <SettingsCard id="access" title="My access">
+          <AccessSection role={user.role} />
+        </SettingsCard>
 
-        <TabsContent value="security" className="space-y-4">
-          <SettingsCard id="sign-in" title="Sign-in">
-            <SignInSection />
-          </SettingsCard>
-          <SettingsCard
-            id="sessions"
-            title="Sessions"
-            description="Every browser signed in to your account. Signing one out ends it on its next request."
-          >
-            <SessionsSection />
-          </SettingsCard>
-        </TabsContent>
+        <SettingsCard id="sign-in" title="Sign-in & security">
+          <SignInSection />
+        </SettingsCard>
 
-        <TabsContent value="notifications" className="space-y-4">
-          <SettingsCard
-            id="telegram"
-            title="Telegram"
-            description="Link your Telegram account to act on alert buttons and get personal messages."
-          >
-            <TelegramSection />
-          </SettingsCard>
-        </TabsContent>
-      </Tabs>
+        <SettingsCard
+          id="sessions"
+          title="Your sessions"
+          description="Every browser signed in to your account. Signing one out ends it on its next request."
+        >
+          <SessionsSection />
+        </SettingsCard>
+
+        <SettingsCard
+          id="telegram"
+          title="Telegram messages"
+          description="Link your Telegram account to act on alert buttons and get personal messages."
+        >
+          <TelegramSection isOwner={user.role === "owner"} />
+        </SettingsCard>
+      </div>
+
+      {renaming && (
+        <ChangeNameDialog
+          title="Change your name"
+          currentName={user.name}
+          onSave={renameSelf}
+          onClose={() => setRenaming(false)}
+        />
+      )}
     </>
+  );
+}
+
+function ThemeSelect() {
+  const { preference, setPreference } = useTheme();
+  return (
+    <Select value={preference} onValueChange={(value) => isThemePreference(value) && setPreference(value)}>
+      <SelectTrigger size="sm" className="w-32" aria-label="Theme">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {THEME_PREFERENCES.map((value) => (
+          <SelectItem key={value} value={value}>
+            {THEME_LABELS[value]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

@@ -12,7 +12,7 @@ import { useTheme } from "@/features/theme/ThemeProvider";
 import { isThemePreference, type ThemePreference } from "@/lib/theme";
 
 /** Menu order. */
-const THEME_PREFERENCES: readonly ThemePreference[] = ["light", "dark", "system"];
+export const THEME_PREFERENCES: readonly ThemePreference[] = ["light", "dark", "system"];
 
 // Records keyed by the union rather than an array of objects: a fourth
 // preference becomes a compile error in both maps instead of an `undefined` at

@@ -101,6 +101,18 @@ func TestUserListPrintsTabAlignedTable(t *testing.T) {
 	}
 }
 
+func TestUserListPrintsNoControlCharactersOfAName(t *testing.T) {
+	admin := &fakeUserAdmin{listUsers: []auth.User{{ID: 2, Email: "ann@example.com", Name: "Ann\x1b[2J\nroot", Role: auth.RoleMember}}}
+	dependencies := adminCommandDependencies(&fakePool{}, &fakeUserRepository{}, admin)
+
+	var stdout bytes.Buffer
+	run(t.Context(), []string{"user", "list"}, &stdout, io.Discard, dependencies)
+
+	if output := stdout.String(); strings.Contains(output, "\x1b") || strings.Count(output, "\n") != 2 {
+		t.Fatalf("stdout = %q, want a header and one row without control characters", output)
+	}
+}
+
 func TestUserListReportsFailure(t *testing.T) {
 	admin := &fakeUserAdmin{listErr: errors.New("connection reset by peer")}
 	dependencies := adminCommandDependencies(&fakePool{}, &fakeUserRepository{}, admin)

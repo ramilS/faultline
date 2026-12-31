@@ -15,7 +15,11 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
+
+const maxNameRunes = 100
 
 const (
 	// RFC 2606 reserves .invalid: no mailbox and no identity provider can own it.
@@ -56,13 +60,15 @@ var (
 	// LoginWithIdentity only exist when SSO is configured.
 	ErrSSONotConfigured = errors.New("sso not configured")
 
-	// ErrEmailRequired, ErrEmailInvalid, and ErrNameRequired report user-input
+	// ErrEmailRequired, ErrEmailInvalid, ErrNameRequired, ErrNameTooLong and ErrNameInvalid report user-input
 	// validation failures on account creation and rename. Exported so callers
 	// (internal/api) can map them to a 400 by identity (errors.Is) instead of
 	// matching message text.
 	ErrEmailRequired = errors.New("email is required")
 	ErrEmailInvalid  = errors.New("email is invalid")
 	ErrNameRequired  = errors.New("name is required")
+	ErrNameTooLong   = fmt.Errorf("name is longer than %d characters", maxNameRunes)
+	ErrNameInvalid   = errors.New("name contains control or text direction characters")
 
 	ErrAgentAccount = errors.New("an agent account cannot sign in or change its role")
 
@@ -163,17 +169,17 @@ func NewService(users UserRepository, sessions SessionRepository, options Servic
 
 func (s *Service) CreateUser(ctx context.Context, email, name, password string, role Role) (User, error) {
 	email = NormalizeEmail(email)
-	name = strings.TrimSpace(name)
 	if err := validateEmail(email); err != nil {
 		return User{}, err
 	}
-	if name == "" {
-		return User{}, ErrNameRequired
+	name, err := displayName(name)
+	if err != nil {
+		return User{}, err
 	}
 	if err := ValidatePassword(password); err != nil {
 		return User{}, err
 	}
-	role, err := ParseRole(string(role))
+	role, err = ParseRole(string(role))
 	if err != nil {
 		return User{}, err
 	}
@@ -389,11 +395,43 @@ func (s *Service) resolveIdentity(ctx context.Context, source IdentitySource, cl
 	return created, nil
 }
 
+// altersOutput matches what a terminal or a line of text would act on rather
+// than show: control characters and the marks that reverse text direction.
+func altersOutput(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
+}
+
+// PrintableName drops the characters displayName refuses, for a name that did
+// not go through it: from an identity provider, or stored by an older version.
+func PrintableName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if altersOutput(r) {
+			return -1
+		}
+		return r
+	}, name)
+}
+
+func displayName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", ErrNameRequired
+	}
+	if utf8.RuneCountInString(name) > maxNameRunes {
+		return "", ErrNameTooLong
+	}
+	if PrintableName(name) != name {
+		return "", ErrNameInvalid
+	}
+	return name, nil
+}
+
 // identityName falls back to the address when the provider sends no name;
 // users.name is NOT NULL and an empty display name is worse than a duplicate.
 func identityName(claims IdentityClaims) string {
-	if name := strings.TrimSpace(claims.Name); name != "" {
-		return name
+	name := []rune(strings.TrimSpace(PrintableName(claims.Name)))
+	if len(name) > 0 {
+		return strings.TrimSpace(string(name[:min(len(name), maxNameRunes)]))
 	}
 	return NormalizeEmail(claims.Email)
 }

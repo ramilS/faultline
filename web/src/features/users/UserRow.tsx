@@ -1,4 +1,4 @@
-import { Ban } from "lucide-react";
+import { Ban, Pencil } from "lucide-react";
 
 import type { ListedUser, ManagedUser } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 
 interface UserRowProps {
   user: ListedUser;
-  /** The signed-in user's own row: no Deactivate or Set-password action. */
   isSelf: boolean;
+  onRenameRequested: (user: ManagedUser) => void;
   /** Omitted when members cannot have a password (members sign in only with SSO). */
   onSetPasswordRequested?: (user: ManagedUser) => void;
   onDeactivateRequested: (user: ManagedUser) => void;
@@ -21,6 +21,7 @@ interface UserRowProps {
 export function UserRow({
   user,
   isSelf,
+  onRenameRequested,
   onSetPasswordRequested,
   onDeactivateRequested,
   onReactivateRequested,
@@ -34,6 +35,16 @@ export function UserRow({
       <TableCell className="font-medium">
         {user.name}
         {isSelf && <span className="text-muted-foreground font-normal"> (you)</span>}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground ml-1 size-7"
+          onClick={() => onRenameRequested(user)}
+          aria-label={`Rename ${user.email}`}
+        >
+          <Pencil className="size-3.5" aria-hidden="true" />
+        </Button>
       </TableCell>
 
       <TableCell className="max-w-0 truncate" title={user.email}>

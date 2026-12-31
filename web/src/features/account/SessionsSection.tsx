@@ -30,7 +30,7 @@ function SessionRow({ session, busy, onRevoke }: SessionRowProps) {
           {session.current && <Badge variant="secondary">This device</Badge>}
         </p>
         <p className="text-muted-foreground text-xs">
-          Last active <RelativeTime iso={session.last_seen_at} /> · signed in <RelativeTime iso={session.created_at} />
+          Last active <RelativeTime iso={session.last_seen_at} />, signed in <RelativeTime iso={session.created_at} />
         </p>
       </div>
       {!session.current && (
