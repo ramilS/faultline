@@ -3,7 +3,7 @@
  * adding it to this set would make the shell offer project navigation for a
  * project that does not exist.
  */
-const RESERVED = new Set(["issues", "projects", "login", "settings"]);
+const RESERVED = new Set(["invite", "issues", "login", "oauth", "projects", "settings"]);
 
 /**
  * Extracts the active project slug from a pathname.
@@ -22,7 +22,6 @@ export function projectSlugFromPath(pathname: string): string | null {
 
 const SETTINGS_SECTION = /^\/[^/]+\/settings\/([^/]+)/;
 
-/** The same settings section in another project, or that project's issues from anywhere else. */
 export function pathInProject(pathname: string, slug: string): string {
   const section = projectSlugFromPath(pathname) === null ? null : SETTINGS_SECTION.exec(pathname);
   return section === null ? `/${slug}/issues` : `/${slug}/settings/${section[1]}`;

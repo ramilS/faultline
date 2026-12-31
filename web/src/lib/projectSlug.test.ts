@@ -25,7 +25,7 @@ for (const [path, expected, reason] of cases) {
 test("reserved segments never resolve to a project", () => {
   // Otherwise the shell would show "Ingest keys" for /projects and link to
   // /projects/settings/keys, which does not exist.
-  for (const reserved of ["/projects", "/projects/", "/login", "/login?next=/x", "/settings/account"]) {
+  for (const reserved of ["/projects", "/projects/", "/login", "/login?next=/x", "/settings/account", "/invite/token", "/oauth/authorize"]) {
     assert.equal(projectSlugFromPath(reserved), null, reserved);
   }
 });

@@ -135,6 +135,8 @@ func TestValidateCreateProjectRejectsInvalidFields(t *testing.T) {
 		{"uppercase slug", CreateProject{Slug: "Billing", Name: valid.Name, Platform: valid.Platform}},
 		{"path-like slug", CreateProject{Slug: "../billing", Name: valid.Name, Platform: valid.Platform}},
 		{"slug shadowed by the dashboard's every-project issue list", CreateProject{Slug: "issues", Name: valid.Name, Platform: valid.Platform}},
+		{"slug shadowed by the invite page", CreateProject{Slug: "invite", Name: valid.Name, Platform: valid.Platform}},
+		{"slug shadowed by the consent page", CreateProject{Slug: "oauth", Name: valid.Name, Platform: valid.Platform}},
 		{"slug shadowed by the dashboard's settings", CreateProject{Slug: "settings", Name: valid.Name, Platform: valid.Platform}},
 		{"slug shadowed by the API prefix", CreateProject{Slug: "api", Name: valid.Name, Platform: valid.Platform}},
 		{"empty name", CreateProject{Slug: valid.Slug, Name: " \t", Platform: valid.Platform}},

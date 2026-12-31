@@ -73,7 +73,9 @@ func ValidateCreateKey(input CreateKey) error {
 // reservedSlugs are the dashboard's own top-level path segments (and the API
 // prefix). The dashboard serves a project at /{slug}, so a project named after
 // one of these would be unreachable behind the screen that owns the path.
-var reservedSlugs = map[string]bool{"api": true, "issues": true, "login": true, "projects": true, "settings": true}
+var reservedSlugs = map[string]bool{
+	"api": true, "invite": true, "issues": true, "login": true, "oauth": true, "projects": true, "settings": true,
+}
 
 func validSlug(slug string) bool {
 	if reservedSlugs[slug] {
