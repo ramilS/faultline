@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -146,6 +147,49 @@ func TestOnlyAnAgentIsRefusedABatch(t *testing.T) {
 				t.Errorf("a batch answered %d %s, want %d", recorder.Code, recorder.Body.String(), tc.want)
 			}
 		})
+	}
+}
+
+type countingBody struct{ read int }
+
+func (b *countingBody) Read(target []byte) (int, error) {
+	if b.read > 1<<20 {
+		return 0, io.EOF
+	}
+	for index := range target {
+		target[index] = ' '
+	}
+	b.read += len(target)
+	return len(target), nil
+}
+
+func TestABlankBodyOfAnAgentIsReadOnlyUpToTheLimit(t *testing.T) {
+	body := &countingBody{}
+	request := httptest.NewRequest(http.MethodPost, "/mcp", body)
+	request.Header.Set("Authorization", "Bearer fl_pat_x")
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json, text/event-stream")
+	recorder := httptest.NewRecorder()
+
+	api.NewMCPHandler(newTriageWorld().agentDependencies(apitoken.ScopeRead), api.Options{}).ServeHTTP(recorder, request)
+
+	if recorder.Code < 400 || recorder.Code >= 500 || body.read > 128<<10 {
+		t.Errorf("answered %d after reading %d bytes", recorder.Code, body.read)
+	}
+}
+
+func TestRefusedBatchesCountTowardsTheAgentsLimit(t *testing.T) {
+	handler := api.NewMCPHandler(newTriageWorld().agentDependencies(apitoken.ScopeRead), api.Options{})
+	var last int
+	for range 130 {
+		request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader("[]"))
+		request.Header.Set("Authorization", "Bearer fl_pat_x")
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		last = recorder.Code
+	}
+	if last != http.StatusTooManyRequests {
+		t.Errorf("130th batch answered %d, want 429", last)
 	}
 }
 

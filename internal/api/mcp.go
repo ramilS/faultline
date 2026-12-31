@@ -169,13 +169,14 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user.IsAgent() {
-		if isJSONArray(r) {
-			writeError(w, http.StatusBadRequest, "send one request at a time")
-			return
-		}
 		if retry, ok := h.agentCalls.allow(connection.tokenID, 1); !ok {
 			writeRetryAfter(w, retry)
 			writeError(w, http.StatusTooManyRequests, "too many requests")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, mcpBodyLimit)
+		if isJSONArray(r) {
+			writeError(w, http.StatusBadRequest, "send one request at a time")
 			return
 		}
 	}
