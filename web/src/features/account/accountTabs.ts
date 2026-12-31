@@ -1,7 +1,13 @@
-const ACCOUNT_TABS = ["profile", "security", "notifications", "ai"] as const;
+const ACCOUNT_TABS = ["profile", "security", "notifications"] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number];
 
-const LEGACY_TABS: Readonly<Record<string, AccountTab>> = { sessions: "security", api: "ai" };
+const LEGACY_TABS: Readonly<Record<string, AccountTab>> = { sessions: "security" };
+
+const ASSISTANTS_TABS: readonly (string | null)[] = ["ai", "api"];
+
+export function movedToAssistants(value: string | null): boolean {
+  return ASSISTANTS_TABS.includes(value);
+}
 
 export function accountTabFrom(value: string | null): AccountTab {
   if (value === null) {

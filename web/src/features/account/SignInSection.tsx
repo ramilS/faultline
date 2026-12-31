@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChangePasswordForm } from "@/features/account/ChangePasswordForm";
 import { QrCode } from "@/features/account/QrCode";
-import { SettingRow } from "@/features/account/SettingsCard";
+import { SettingRow } from "@/components/SettingsCard";
 import { messageFor } from "@/errors";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { copyToClipboard } from "@/lib/clipboard";

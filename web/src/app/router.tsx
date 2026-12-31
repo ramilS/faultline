@@ -6,6 +6,7 @@ import { RequireOwner } from "@/app/RequireOwner";
 import { RequireSession } from "@/app/RequireSession";
 import { ScrollToTop } from "@/app/ScrollToTop";
 import { AccountPage } from "@/features/account/AccountPage";
+import { AssistantsPage } from "@/features/assistants/AssistantsPage";
 import { InvitePage } from "@/features/auth/InvitePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { IssueDetailPage } from "@/features/issue-detail/IssueDetailPage";
@@ -58,6 +59,7 @@ export function AppRouter() {
           <Route path="/issues" element={<AllIssuesPage />} />
           <Route path="/settings" element={<Navigate to="account" replace />} />
           <Route path="/settings/account" element={<AccountPage />} />
+          <Route path="/settings/assistants" element={<AssistantsPage />} />
           <Route
             path="/settings/users"
             element={

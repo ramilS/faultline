@@ -55,7 +55,7 @@ func TestAnAgentGetsExactlyTheToolsOfItsScope(t *testing.T) {
 }
 
 func TestAnAgentIsNotSentToAPersonOrAToolItLacks(t *testing.T) {
-	unknown := []string{"ask the user", "the user asks", "tell the user", "merge_issues", "create_issue_task", "Account →"}
+	unknown := []string{"ask the user", "the user asks", "tell the user", "merge_issues", "create_issue_task", "AI assistants page"}
 	for scope, absent := range map[apitoken.Scope][]string{
 		apitoken.ScopeRead:      append(slices.Clone(unknown), "update_issue"),
 		apitoken.ScopeReadWrite: append(slices.Clone(unknown), "can only read"),

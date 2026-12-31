@@ -1027,12 +1027,12 @@ and on the consent page of an OAuth client:
   call writes a `faultline: audit:` line to the server log with the user, the token
   or grant id, the tool name and the project's slug, without the other arguments.
 
-Tokens and connected apps list their access under *Account → AI assistants*. Tokens
+Tokens and connected apps list their access on the *AI assistants* page. Tokens
 and apps connected before write access existed stay read-only.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
-  <img alt="AI assistants tab: personal tokens and MCP client setup" src="docs/screenshots/mcp-light.png">
+  <img alt="AI assistants page: personal tokens and MCP client setup" src="docs/screenshots/mcp-light.png">
 </picture>
 
 ### Sign in with the browser (OAuth)
@@ -1054,8 +1054,8 @@ itself with a metadata document or registered itself. Nothing is issued without
 your click, and the page is shown on every authorization. The client gets an
 access token for one hour, with the access you chose, and a refresh token it
 rotates on every use, which keeps that access; a grant left unused for 30 days
-expires. Tokens act as you, like a personal token, and stop working when you revoke the app under *Account → AI
-assistants → Connected apps* or your account is deactivated.
+expires. Tokens act as you, like a personal token, and stop working when you revoke the app under *AI
+assistants → Your connected apps* or your account is deactivated.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/oauth-consent-dark.png">
@@ -1075,12 +1075,12 @@ startup, and clients connect with a personal API token.
 
 ### Personal API tokens
 
-A client can also authenticate with a personal API token. Create one under *Account →
-AI assistants*, valid for 30 days, 90 days (the default), a year, or without expiry,
+A client can also authenticate with a personal API token. Create one on the
+*AI assistants* page, valid for 30 days, 90 days (the default), a year, or without expiry,
 read-only (the default), read and write, or admin for an owner; it is shown once.
 The token acts as you: it reaches exactly the projects your role and groups give you, stops working when it expires, is revoked or your account is
 deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
-the same tab shows the settings below for your instance. For Claude Code:
+the same page shows the settings below for your instance. For Claude Code:
 
 ```bash
 claude mcp add --transport http faultline https://faultline.example.com/mcp --header "Authorization: Bearer fl_pat_…"
@@ -1117,7 +1117,7 @@ use give the assistant [an account of its own](#agents) instead of your token.
 
 An agent that runs without a person at hand (a nightly triage job, a coding agent in CI)
 should not hold a personal token: that token reaches every project its owner reads and
-acts in their name. An owner creates an agent under *Users → Agents* instead:
+acts in their name. An owner creates an agent on the *AI assistants* page instead:
 
 1. *New agent*: name it and choose the projects it may read. Faultline creates the
    account together with a group of its own that grants them; change them later under

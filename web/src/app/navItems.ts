@@ -1,5 +1,6 @@
 import {
   BellRing,
+  Bot,
   Bug,
   Boxes,
   FileKey,
@@ -31,7 +32,8 @@ export interface NavItem {
 export function globalNavItems(): readonly NavItem[] {
   return [
     { to: "/issues", label: "All issues", icon: Bug, end: true },
-    { to: "/projects", label: "Projects", icon: LayoutGrid, end: true }
+    { to: "/projects", label: "Projects", icon: LayoutGrid, end: true },
+    { to: "/settings/assistants", label: "AI assistants", icon: Bot }
   ];
 }
 

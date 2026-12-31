@@ -5,11 +5,12 @@ import { toast } from "sonner";
 import type { AccessLevel, Agent, ApiToken } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isNotFound, messageFor } from "@/errors";
-import { NewTokenDialog, RevokeTokenDialog, TokenRow } from "@/features/account/apiTokenViews";
+import { NewTokenDialog, RevokeTokenDialog, TokenRow } from "./apiTokenViews";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 
 import { CreateAgentDialog } from "./CreateAgentDialog";
@@ -61,19 +62,12 @@ export function AgentsSection() {
   };
 
   return (
-    <section aria-labelledby="agents-heading" className="space-y-2 pt-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 id="agents-heading" className="text-sm font-semibold">
-            Agents
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            AI agents that work with issues over MCP without a person at hand. They cannot sign in.
-          </p>
-        </div>
-        <CreateAgentDialog onCreated={refresh} />
-      </div>
-
+    <SettingsCard
+      id="agents"
+      title="Agents"
+      description="AI agents that work without a person at hand, such as a nightly triage job. Each has an account and projects of its own instead of yours, and cannot sign in. Only owners see them here."
+      action={<CreateAgentDialog onCreated={refresh} />}
+    >
       {state.status === "loading" && <Skeleton className="h-12 w-full" />}
       {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
       {state.status === "ready" && state.value.length === 0 && (
@@ -123,7 +117,7 @@ export function AgentsSection() {
         }}
         onClose={() => setDisableTarget(null)}
       />
-    </section>
+    </SettingsCard>
   );
 }
 

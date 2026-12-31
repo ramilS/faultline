@@ -6,7 +6,7 @@ import { administrationNavItems, globalNavItems, projectNavItems, projectSetting
 test("everyday navigation is the same for both roles", () => {
   assert.deepEqual(
     globalNavItems().map((item) => item.to),
-    ["/issues", "/projects"]
+    ["/issues", "/projects", "/settings/assistants"]
   );
 });
 

@@ -120,7 +120,7 @@ func reportSetPasswordFailure(stderr io.Writer, err error) int {
 	case errors.Is(err, auth.ErrPasswordInvalidUTF8):
 		fmt.Fprintln(stderr, "faultline: password must be valid UTF-8")
 	case errors.Is(err, auth.ErrAgentAccount):
-		fmt.Fprintln(stderr, "faultline: an agent has no password; issue it a token in the dashboard, under Users → Agents")
+		fmt.Fprintln(stderr, "faultline: an agent has no password; issue it a token in the dashboard, on the AI assistants page")
 	default:
 		fmt.Fprintln(stderr, "faultline: could not update password")
 	}

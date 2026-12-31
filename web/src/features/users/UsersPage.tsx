@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AgentsSection } from "@/features/agents/AgentsSection";
 import { useSession } from "@/features/auth/SessionProvider";
 import { CreateInviteDialog } from "@/features/users/CreateInviteDialog";
 import { CreateUserDialog } from "@/features/users/CreateUserDialog";
@@ -103,8 +102,6 @@ export function UsersPage() {
             </TableBody>
           </Table>
         )}
-
-        <AgentsSection />
 
         <section aria-labelledby="invites-heading" className="space-y-2 pt-4">
           <h2 id="invites-heading" className="text-sm font-semibold">
