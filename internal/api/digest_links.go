@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/digestlink"
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/digestlink"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 const (

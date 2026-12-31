@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 type fakeProjectSettingsStore struct {

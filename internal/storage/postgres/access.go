@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/polundra/internal/access"
 )
 
 type accessRepository struct {

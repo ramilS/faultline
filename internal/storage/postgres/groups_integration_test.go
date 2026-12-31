@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/group"
-	"github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/group"
+	"github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 // Replace semantics, not merge: a user absent from the new set loses access.

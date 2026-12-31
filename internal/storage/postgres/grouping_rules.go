@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/polundra/internal/grouping"
 )
 
 // moveSentinelPosition is never a legal position (positions start at 1); it

@@ -1,14 +1,14 @@
 {
-  "name": "faultline",
+  "name": "polundra",
   "private": true,
   "license": "MIT",
   "workspaces": [
     "web"
   ],
   "scripts": {
-    "build": "npm run build --workspace @faultline/web",
-    "typecheck": "npm run typecheck --workspace @faultline/web",
-    "test": "npm test --workspace @faultline/web"
+    "build": "npm run build --workspace @polundra/web",
+    "typecheck": "npm run typecheck --workspace @polundra/web",
+    "test": "npm test --workspace @polundra/web"
   },
   "engines": {
     "node": ">=22"

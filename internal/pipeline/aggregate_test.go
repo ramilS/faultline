@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 func item(projectID int64, fingerprint string, at time.Time, tags map[string]string, release string) Item {

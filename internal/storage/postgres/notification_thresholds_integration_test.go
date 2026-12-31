@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/notify"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/notify"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 type thresholdDelivery struct {
@@ -159,7 +159,7 @@ func TestThresholdAlertReachesAWebhookEndToEnd(t *testing.T) {
 		t.Fatalf("webhook received %d requests, want 1", len(receiver.requests))
 	}
 	threshold, _ := receiver.requests[0]["threshold"].(map[string]any)
-	if receiver.requests[0]["event"] != "issue.threshold" || receiver.headers[0].Get("X-Faultline-Event") != "issue.threshold" ||
+	if receiver.requests[0]["event"] != "issue.threshold" || receiver.headers[0].Get("X-Polundra-Event") != "issue.threshold" ||
 		threshold["count"] != float64(2) || threshold["window_minutes"] != float64(5) {
 		t.Fatalf("payload = %v, headers = %v", receiver.requests[0], receiver.headers[0])
 	}

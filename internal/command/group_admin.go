@@ -8,17 +8,17 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/group"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/group"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 func runGroupList(ctx context.Context, stdout, stderr io.Writer, database *runtimeDatabase) int {
 	service := group.NewService(database.Groups)
 	groups, err := service.List(ctx)
 	if err != nil {
-		fmt.Fprintln(stderr, "faultline: could not list groups")
+		fmt.Fprintln(stderr, "polundra: could not list groups")
 		return 1
 	}
 
@@ -28,7 +28,7 @@ func runGroupList(ctx context.Context, stdout, stderr io.Writer, database *runti
 		fmt.Fprintf(writer, "%s\t%d\t%d\n", current.Name, current.MemberCount, current.ProjectCount)
 	}
 	if err := writer.Flush(); err != nil {
-		fmt.Fprintln(stderr, "faultline: could not print group list")
+		fmt.Fprintln(stderr, "polundra: could not print group list")
 		return 1
 	}
 	return 0
@@ -99,7 +99,7 @@ func runGroupMembers(ctx context.Context, options groupOptions, stdout, stderr i
 
 	remaining, ok := withoutID(detail.UserIDs, user.ID)
 	if !ok {
-		fmt.Fprintln(stderr, "faultline: user is not a member of that group")
+		fmt.Fprintln(stderr, "polundra: user is not a member of that group")
 		return 1
 	}
 	if _, err := service.ReplaceMembers(ctx, found.ID, remaining); err != nil {
@@ -148,7 +148,7 @@ func runGroupProjects(ctx context.Context, options groupOptions, stdout, stderr 
 
 	remaining, ok := withoutID(detail.ProjectIDs, target.ID)
 	if !ok {
-		fmt.Fprintln(stderr, "faultline: project is not in that group")
+		fmt.Fprintln(stderr, "polundra: project is not in that group")
 		return 1
 	}
 	if _, err := service.ReplaceProjects(ctx, found.ID, remaining); err != nil {
@@ -211,24 +211,24 @@ func withoutID(ids []int64, id int64) ([]int64, bool) {
 func reportGroupFailure(stderr io.Writer, operation string, err error) int {
 	switch {
 	case errors.Is(err, group.ErrNotFound):
-		fmt.Fprintln(stderr, "faultline: no group with that name")
+		fmt.Fprintln(stderr, "polundra: no group with that name")
 	case errors.Is(err, group.ErrConflict):
-		fmt.Fprintln(stderr, "faultline: a group with that name already exists")
+		fmt.Fprintln(stderr, "polundra: a group with that name already exists")
 	case errors.Is(err, group.ErrInvalidName):
-		fmt.Fprintln(stderr, "faultline: invalid group name")
+		fmt.Fprintln(stderr, "polundra: invalid group name")
 	case errors.Is(err, group.ErrUnknownReference):
-		fmt.Fprintln(stderr, "faultline: unknown user or project reference")
+		fmt.Fprintln(stderr, "polundra: unknown user or project reference")
 	default:
-		fmt.Fprintf(stderr, "faultline: could not %s\n", operation)
+		fmt.Fprintf(stderr, "polundra: could not %s\n", operation)
 	}
 	return 1
 }
 
 func reportProjectLookupFailure(stderr io.Writer, err error) int {
 	if errors.Is(err, project.ErrNotFound) {
-		fmt.Fprintln(stderr, "faultline: no project with that slug")
+		fmt.Fprintln(stderr, "polundra: no project with that slug")
 		return 1
 	}
-	fmt.Fprintln(stderr, "faultline: could not look up project")
+	fmt.Fprintln(stderr, "polundra: could not look up project")
 	return 1
 }

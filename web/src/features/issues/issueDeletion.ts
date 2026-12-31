@@ -1,4 +1,4 @@
-import type { FaultlineApi, IssueFilters } from "../../api.ts";
+import type { PolundraApi, IssueFilters } from "../../api.ts";
 
 export const MAX_IDS_PER_DELETE = 100;
 
@@ -6,7 +6,7 @@ export type IssueDeletion =
   | { kind: "selected"; ids: readonly number[] }
   | { kind: "matching"; slug: string; filters: IssueFilters };
 
-type DeletingApi = Pick<FaultlineApi, "deleteIssues" | "deleteMatchingIssues">;
+type DeletingApi = Pick<PolundraApi, "deleteIssues" | "deleteMatchingIssues">;
 
 /** Deletes the whole selection, however many requests the server's per-call caps take, and resolves to the count deleted. */
 export async function deleteIssueSelection(client: DeletingApi, deletion: IssueDeletion): Promise<number> {

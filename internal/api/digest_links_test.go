@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/digestlink"
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/digestlink"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 type stubDigestLinkService struct {
@@ -77,12 +77,12 @@ func TestCreateDigestLinkReturnsAnAbsoluteURLOnce(t *testing.T) {
 
 func TestCreateDigestLinkPrefersTheConfiguredPublicURL(t *testing.T) {
 	links := &stubDigestLinkService{raw: "fl_dig_secret"}
-	handler := NewDigestLinkHandler(links, digestService(), "https://faultline.example.com/", Options{})
+	handler := NewDigestLinkHandler(links, digestService(), "https://polundra.example.com/", Options{})
 	recorder := httptest.NewRecorder()
 
 	handler.Create(recorder, createLinkRequest(`{"ttl":"7d"}`))
 
-	if !strings.Contains(recorder.Body.String(), `"url":"https://faultline.example.com/api/v1/digest-links/fl_dig_secret"`) {
+	if !strings.Contains(recorder.Body.String(), `"url":"https://polundra.example.com/api/v1/digest-links/fl_dig_secret"`) {
 		t.Fatalf("body = %s", recorder.Body)
 	}
 }

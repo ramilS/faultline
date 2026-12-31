@@ -1,4 +1,4 @@
-module github.com/ramilS/faultline
+module github.com/ramilS/polundra
 
 go 1.27.0
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs real Sentry SDKs against a real, disposable Faultline: starts
+# Runs real Sentry SDKs against a real, disposable Polundra: starts
 # TimescaleDB in Docker (same image + pattern as internal/testdatabase),
-# builds and migrates faultline, seeds a project/key via SQL, starts the
+# builds and migrates polundra, seeds a project/key via SQL, starts the
 # server, then runs the @sentry/node and sentry-sdk checks against it.
 #
 # Self-contained: everything it starts, it tears down on exit, including on
@@ -12,11 +12,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-FAULTLINE_PORT="${FAULTLINE_PORT:-18080}"
-DB_CONTAINER="faultline-e2e-db-$$"
-PG_PASSWORD="faultline-e2e"
+POLUNDRA_PORT="${POLUNDRA_PORT:-18080}"
+DB_CONTAINER="polundra-e2e-db-$$"
+PG_PASSWORD="polundra-e2e"
 BUILD_DIR="$(mktemp -d)"
-BIN_PATH="$BUILD_DIR/faultline"
+BIN_PATH="$BUILD_DIR/polundra"
 SERVER_PID=""
 
 cleanup() {
@@ -47,16 +47,16 @@ echo "==> Starting TimescaleDB container ($DB_CONTAINER)"
 # container on a normal exit, but a SIGKILL or a crashed shell skips the trap,
 # and the label is then what lets make test-integration-clean find the leftover.
 docker run --detach --rm --name "$DB_CONTAINER" \
-  --label faultline-itest=1 \
-  --env POSTGRES_DB=faultline \
-  --env POSTGRES_USER=faultline \
+  --label polundra-itest=1 \
+  --env POSTGRES_DB=polundra \
+  --env POSTGRES_USER=polundra \
   --env POSTGRES_PASSWORD="$PG_PASSWORD" \
   --publish 127.0.0.1::5432 \
   timescale/timescaledb:latest-pg18@sha256:6b38681d5832254df944b5af2afaaacbe624fe51d6a3027d0a6413da4240eedf >/dev/null
 
 echo "==> Waiting for Postgres to accept connections"
 deadline=$((SECONDS + 60))
-until docker exec "$DB_CONTAINER" pg_isready -U faultline -d faultline >/dev/null 2>&1; do
+until docker exec "$DB_CONTAINER" pg_isready -U polundra -d polundra >/dev/null 2>&1; do
   if (( SECONDS > deadline )); then
     echo "Postgres did not become ready in time" >&2
     exit 1
@@ -65,10 +65,10 @@ until docker exec "$DB_CONTAINER" pg_isready -U faultline -d faultline >/dev/nul
 done
 
 DB_PORT="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$DB_CONTAINER")"
-DATABASE_URL="postgres://faultline:${PG_PASSWORD}@127.0.0.1:${DB_PORT}/faultline?sslmode=disable"
+DATABASE_URL="postgres://polundra:${PG_PASSWORD}@127.0.0.1:${DB_PORT}/polundra?sslmode=disable"
 
-echo "==> Building faultline binary"
-(cd "$REPO_ROOT" && go build -o "$BIN_PATH" ./cmd/faultline)
+echo "==> Building polundra binary"
+(cd "$REPO_ROOT" && go build -o "$BIN_PATH" ./cmd/polundra)
 
 echo "==> Running migrations"
 # pg_isready above only proves the *first* Postgres process the entrypoint
@@ -94,12 +94,12 @@ PUBLIC_KEY="e2e_$(printf '%04x%04x%04x%04x' "$RANDOM" "$RANDOM" "$RANDOM" "$RAND
 # script grows a new caller. Note: psql only performs :'var' interpolation on
 # SQL it reads as a script (stdin/-f); passed via -c it is sent as a literal
 # command and ':' is a syntax error, so the statements below go over stdin.
-PROJECT_ID="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
+PROJECT_ID="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U polundra -d polundra \
   -v slug='sentry-e2e' -v name='Sentry E2E' -v platform='other' <<'SQL'
 INSERT INTO projects (slug, name, platform) VALUES (:'slug', :'name', :'platform') RETURNING id;
 SQL
 )"
-docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U faultline -d faultline \
+docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U polundra -d polundra \
   -v project_id="$PROJECT_ID" -v public_key="$PUBLIC_KEY" <<'SQL' >/dev/null
 INSERT INTO project_keys (project_id, public_key, rate_limit_rps, rate_limit_burst) VALUES (:'project_id'::bigint, :'public_key', 1000, 1000);
 SQL
@@ -117,29 +117,29 @@ raw = f"fl_art_{prefix}_{secret}"
 print(raw, prefix, hashlib.sha256(raw.encode()).hexdigest())
 PYTOKEN
 )
-docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U faultline -d faultline \
+docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U polundra -d polundra \
   -v project_id="$PROJECT_ID" -v prefix="$ARTIFACT_PREFIX" -v hash="$ARTIFACT_HASH" <<'SQL' >/dev/null
 INSERT INTO artifact_tokens (project_id, name, token_prefix, token_hash)
 VALUES (:'project_id'::bigint, 'e2e', :'prefix', decode(:'hash', 'hex'));
 SQL
-export FAULTLINE_E2E_ARTIFACT_TOKEN="$ARTIFACT_TOKEN"
-export FAULTLINE_E2E_PROJECT_SLUG='sentry-e2e'
-export FAULTLINE_E2E_URL="http://127.0.0.1:${FAULTLINE_PORT}"
+export POLUNDRA_E2E_ARTIFACT_TOKEN="$ARTIFACT_TOKEN"
+export POLUNDRA_E2E_PROJECT_SLUG='sentry-e2e'
+export POLUNDRA_E2E_URL="http://127.0.0.1:${POLUNDRA_PORT}"
 
-echo "==> Starting Faultline on :${FAULTLINE_PORT}"
-DATABASE_URL="$DATABASE_URL" FAULTLINE_ADDR=":${FAULTLINE_PORT}" FAULTLINE_COOKIE_SECURE=false \
+echo "==> Starting Polundra on :${POLUNDRA_PORT}"
+DATABASE_URL="$DATABASE_URL" POLUNDRA_ADDR=":${POLUNDRA_PORT}" POLUNDRA_COOKIE_SECURE=false \
   "$BIN_PATH" &
 SERVER_PID=$!
 
 echo "==> Waiting for /readyz"
 deadline=$((SECONDS + 30))
-until curl -fsS "http://127.0.0.1:${FAULTLINE_PORT}/readyz" >/dev/null 2>&1; do
+until curl -fsS "http://127.0.0.1:${POLUNDRA_PORT}/readyz" >/dev/null 2>&1; do
   if (( SECONDS > deadline )); then
-    echo "faultline did not become ready in time" >&2
+    echo "polundra did not become ready in time" >&2
     exit 1
   fi
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-    echo "faultline exited before becoming ready" >&2
+    echo "polundra exited before becoming ready" >&2
     exit 1
   fi
   sleep 0.5
@@ -152,12 +152,12 @@ echo "==> Checking the project access boundary"
 #
 # The session is written straight into `sessions` the way the auth adapter
 # would (token_hash is sha256 of the *raw* 32 bytes the cookie carries
-# base64url-encoded — see internal/auth.Service.Login), because `faultline
+# base64url-encoded — see internal/auth.Service.Login), because `polundra
 # user create` only ever produces an owner and reads its password from a
 # terminal. The request itself is a real, cookie-authenticated HTTP call, so
 # RequireSession resolves the scope exactly as it would for a browser.
 FOREIGN_SLUG="e2e-foreign"
-docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U faultline -d faultline \
+docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U polundra -d polundra \
   -v foreign_slug="$FOREIGN_SLUG" -v granted_slug='sentry-e2e' <<'SQL' >/dev/null
 INSERT INTO projects (slug, name, platform) VALUES (:'foreign_slug', 'Foreign', 'other');
 INSERT INTO users (email, name, password_hash, role)
@@ -175,7 +175,7 @@ raw = os.urandom(32)
 print(base64.urlsafe_b64encode(raw).rstrip(b"=").decode(), hashlib.sha256(raw).hexdigest())
 PYSESSION
 )
-docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U faultline -d faultline \
+docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U polundra -d polundra \
   -v token_hash="$SESSION_TOKEN_HASH" <<'SQL' >/dev/null
 INSERT INTO sessions (user_id, token_hash, created_at, expires_at, last_seen_at)
     SELECT u.id, decode(:'token_hash', 'hex'), now(), now() + interval '1 hour', now()
@@ -184,8 +184,8 @@ SQL
 
 member_get() {
   curl -sS -o "$2" -w '%{http_code}' \
-    --cookie "faultline_session=${SESSION_TOKEN}" \
-    "http://127.0.0.1:${FAULTLINE_PORT}$1"
+    --cookie "polundra_session=${SESSION_TOKEN}" \
+    "http://127.0.0.1:${POLUNDRA_PORT}$1"
 }
 
 # The granted project answers first: without it, a server that refused
@@ -222,25 +222,25 @@ fi
 echo "==> Project access boundary holds"
 
 # DSN format: {scheme}//{public_key}@{host}/{project_id} — see web/src/lib/dsn.ts.
-export FAULTLINE_E2E_DSN="http://${PUBLIC_KEY}@127.0.0.1:${FAULTLINE_PORT}/${PROJECT_ID}"
-export FAULTLINE_E2E_PROJECT_ID="$PROJECT_ID"
-export FAULTLINE_E2E_DB_CONTAINER="$DB_CONTAINER"
+export POLUNDRA_E2E_DSN="http://${PUBLIC_KEY}@127.0.0.1:${POLUNDRA_PORT}/${PROJECT_ID}"
+export POLUNDRA_E2E_PROJECT_ID="$PROJECT_ID"
+export POLUNDRA_E2E_DB_CONTAINER="$DB_CONTAINER"
 
 # The previous-major SDKs report into a project of their own: the same nested
 # exception from the same call stack groups into one issue, which keeps the
 # title of whichever run reached it first, and the later run's lookup by its
 # own title would then find nothing.
 LEGACY_PUBLIC_KEY="e2e_$(printf '%04x%04x%04x%04x' "$RANDOM" "$RANDOM" "$RANDOM" "$RANDOM")"
-LEGACY_PROJECT_ID="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
+LEGACY_PROJECT_ID="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U polundra -d polundra \
   -v slug='sentry-e2e-legacy' -v name='Sentry E2E legacy SDKs' -v platform='other' <<'SQL'
 INSERT INTO projects (slug, name, platform) VALUES (:'slug', :'name', :'platform') RETURNING id;
 SQL
 )"
-docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U faultline -d faultline \
+docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -U polundra -d polundra \
   -v project_id="$LEGACY_PROJECT_ID" -v public_key="$LEGACY_PUBLIC_KEY" <<'SQL' >/dev/null
 INSERT INTO project_keys (project_id, public_key, rate_limit_rps, rate_limit_burst) VALUES (:'project_id'::bigint, :'public_key', 1000, 1000);
 SQL
-LEGACY_DSN="http://${LEGACY_PUBLIC_KEY}@127.0.0.1:${FAULTLINE_PORT}/${LEGACY_PROJECT_ID}"
+LEGACY_DSN="http://${LEGACY_PUBLIC_KEY}@127.0.0.1:${POLUNDRA_PORT}/${LEGACY_PROJECT_ID}"
 # Each SDK run titles its issue with its own nonce: a shared one would let a
 # later run find the issue an earlier run created and pass without delivering.
 new_nonce() { printf '%04x%04x' "$RANDOM" "$RANDOM"; }
@@ -272,15 +272,15 @@ MAPPING_FILE="$REPO_ROOT/internal/sentrycli/testdata/proguard/mapping.txt"
 sentry_cli_upload_sourcemaps() {
   local cli="$1" dir="$2" release="$3"
   "$cli" sourcemaps inject "$dir"
-  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
-    "$cli" sourcemaps upload --org e2e --project "$FAULTLINE_E2E_PROJECT_SLUG" --release "$release" "$dir"
+  SENTRY_URL="$POLUNDRA_E2E_URL" SENTRY_AUTH_TOKEN="$POLUNDRA_E2E_ARTIFACT_TOKEN" \
+    "$cli" sourcemaps upload --org e2e --project "$POLUNDRA_E2E_PROJECT_SLUG" --release "$release" "$dir"
 }
 
 sentry_upload_sourcemaps() {
   local cli="$1" dir="$2" release="$3"
   "$cli" sourcemap inject "$dir"
-  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
-    SENTRY_ORG=e2e SENTRY_PROJECT="$FAULTLINE_E2E_PROJECT_SLUG" \
+  SENTRY_URL="$POLUNDRA_E2E_URL" SENTRY_AUTH_TOKEN="$POLUNDRA_E2E_ARTIFACT_TOKEN" \
+    SENTRY_ORG=e2e SENTRY_PROJECT="$POLUNDRA_E2E_PROJECT_SLUG" \
     "$cli" sourcemap upload "$dir" --release "$release"
 }
 
@@ -289,14 +289,14 @@ sentry_upload_sourcemaps() {
 # legacy files/dsyms route rather than chunk upload.
 sentry_cli_upload_proguard() {
   local cli="$1" uuid="$2"
-  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
-    "$cli" upload-proguard --uuid "$uuid" "$MAPPING_FILE" --org e2e --project "$FAULTLINE_E2E_PROJECT_SLUG"
+  SENTRY_URL="$POLUNDRA_E2E_URL" SENTRY_AUTH_TOKEN="$POLUNDRA_E2E_ARTIFACT_TOKEN" \
+    "$cli" upload-proguard --uuid "$uuid" "$MAPPING_FILE" --org e2e --project "$POLUNDRA_E2E_PROJECT_SLUG"
 }
 
 sentry_upload_proguard() {
   local cli="$1" uuid="$2"
-  SENTRY_URL="$FAULTLINE_E2E_URL" SENTRY_AUTH_TOKEN="$FAULTLINE_E2E_ARTIFACT_TOKEN" \
-    SENTRY_ORG=e2e SENTRY_PROJECT="$FAULTLINE_E2E_PROJECT_SLUG" \
+  SENTRY_URL="$POLUNDRA_E2E_URL" SENTRY_AUTH_TOKEN="$POLUNDRA_E2E_ARTIFACT_TOKEN" \
+    SENTRY_ORG=e2e SENTRY_PROJECT="$POLUNDRA_E2E_PROJECT_SLUG" \
     "$cli" proguard upload "$MAPPING_FILE" --uuid "$uuid"
 }
 
@@ -318,7 +318,7 @@ MAP
   "$upload" "$cli" "$dir" "$release"
 
   IFS='|' read -r debug_refs path_refs generated_path < <(
-    docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
+    docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U polundra -d polundra \
       -v release="$release" <<'SQL'
 SELECT (SELECT count(*) FROM source_map_refs d WHERE d.debug_id IS NOT NULL AND d.blob_id = p.blob_id),
        count(*) OVER (),
@@ -353,7 +353,7 @@ check_proguard_upload() {
   uuid="$(python3 -c 'import uuid; print(uuid.uuid4())')"
   echo "==> Running $version ProGuard upload"
   "$upload" "$cli" "$uuid"
-  stored="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U faultline -d faultline \
+  stored="$(docker exec -i "$DB_CONTAINER" psql -v ON_ERROR_STOP=1 -tAq -U polundra -d polundra \
     -v project_id="$PROJECT_ID" -v uuid="$uuid" <<'SQL'
 SELECT count(*) FROM proguard_mappings WHERE project_id = :'project_id'::bigint AND mapping_uuid = :'uuid'::uuid;
 SQL
@@ -380,22 +380,22 @@ LEGACY_NODE_MAJOR="$(node -p "require('$SCRIPT_DIR/legacy/package.json').devDepe
 LEGACY_PYTHON_MAJOR="$(sed -nE 's/^sentry-sdk==([0-9]+)\..*/\1/p' "$SCRIPT_DIR/legacy/requirements.txt")"
 
 echo "==> Running @sentry/node compatibility checks (query-string auth)"
-(cd "$SCRIPT_DIR" && FAULTLINE_E2E_NONCE="$(new_nonce)" npm test)
-(cd "$SCRIPT_DIR" && FAULTLINE_E2E_NONCE="$(new_nonce)" FAULTLINE_E2E_SDK_ROOT="$SCRIPT_DIR/legacy" \
-  FAULTLINE_E2E_SDK_MAJOR="$LEGACY_NODE_MAJOR" \
-  FAULTLINE_E2E_DSN="$LEGACY_DSN" FAULTLINE_E2E_PROJECT_ID="$LEGACY_PROJECT_ID" npm test)
+(cd "$SCRIPT_DIR" && POLUNDRA_E2E_NONCE="$(new_nonce)" npm test)
+(cd "$SCRIPT_DIR" && POLUNDRA_E2E_NONCE="$(new_nonce)" POLUNDRA_E2E_SDK_ROOT="$SCRIPT_DIR/legacy" \
+  POLUNDRA_E2E_SDK_MAJOR="$LEGACY_NODE_MAJOR" \
+  POLUNDRA_E2E_DSN="$LEGACY_DSN" POLUNDRA_E2E_PROJECT_ID="$LEGACY_PROJECT_ID" npm test)
 
 run_python_check() {
   local venv="$1" requirements="$2" major="$3" dsn="$4" project_id="$5"
   python3 -m venv "$venv"
   "$venv/bin/pip" install --quiet -r "$requirements"
-  FAULTLINE_E2E_NONCE="$(new_nonce)" FAULTLINE_E2E_SDK_MAJOR="$major" \
-    FAULTLINE_E2E_DSN="$dsn" FAULTLINE_E2E_PROJECT_ID="$project_id" \
+  POLUNDRA_E2E_NONCE="$(new_nonce)" POLUNDRA_E2E_SDK_MAJOR="$major" \
+    POLUNDRA_E2E_DSN="$dsn" POLUNDRA_E2E_PROJECT_ID="$project_id" \
     "$venv/bin/python" "$SCRIPT_DIR/compat_python.py"
 }
 
 echo "==> Running sentry-sdk compatibility checks (X-Sentry-Auth header auth)"
-run_python_check "$SCRIPT_DIR/.venv" "$SCRIPT_DIR/requirements.txt" "" "$FAULTLINE_E2E_DSN" "$PROJECT_ID"
+run_python_check "$SCRIPT_DIR/.venv" "$SCRIPT_DIR/requirements.txt" "" "$POLUNDRA_E2E_DSN" "$PROJECT_ID"
 run_python_check "$SCRIPT_DIR/legacy/.venv" "$SCRIPT_DIR/legacy/requirements.txt" "$LEGACY_PYTHON_MAJOR" \
   "$LEGACY_DSN" "$LEGACY_PROJECT_ID"
 

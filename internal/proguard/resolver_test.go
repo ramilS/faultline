@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/usage"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/usage"
 )
 
 type fakeRepository struct {

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 // userAdminServiceStub backs the test app's UserHandler. Each capture field

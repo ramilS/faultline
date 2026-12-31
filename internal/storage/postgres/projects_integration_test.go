@@ -15,11 +15,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
-	"github.com/ramilS/faultline/internal/project"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/access"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/project"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 func TestProjectRepository(t *testing.T) {

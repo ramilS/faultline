@@ -8,8 +8,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 func addInboundFilterTool(server *mcp.Server, tools mcpTools) {

@@ -64,7 +64,7 @@ export function ConnectAssistant({ oauthEnabled }: ConnectAssistantProps) {
       <Snippet label="Claude Code" value={claudeCodeCommand(origin, "<token>")} />
       <Snippet label="Codex CLI" value={codexConfig(origin)} />
       <Snippet label="Gemini CLI" value={geminiCliCommand(origin, "<token>")} />
-      <Snippet label="VS Code (.mcp.json, token in FAULTLINE_TOKEN)" value={vsCodeConfig(origin)} />
+      <Snippet label="VS Code (.mcp.json, token in POLUNDRA_TOKEN)" value={vsCodeConfig(origin)} />
     </div>
   );
 }

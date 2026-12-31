@@ -10,7 +10,7 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const (

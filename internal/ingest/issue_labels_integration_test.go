@@ -16,13 +16,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/proguard"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/storage"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/proguard"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/storage"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 const androidMappingUUID = "6f1c2a3b-4d5e-5f60-8a7b-9c0d1e2f3a4b"

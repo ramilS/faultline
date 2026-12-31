@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/auth"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/auth"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 const mfaPassword = "correct horse battery"
@@ -143,7 +143,7 @@ func (a mfaApp) enrollAlice(t *testing.T) (string, []string) {
 		OTPAuthURI string `json:"otpauth_uri"`
 	}
 	decodeInto(t, setup, &enrollment)
-	if !strings.HasPrefix(enrollment.OTPAuthURI, "otpauth://totp/Faultline:alice@example.com?") {
+	if !strings.HasPrefix(enrollment.OTPAuthURI, "otpauth://totp/Polundra:alice@example.com?") {
 		t.Fatalf("otpauth_uri = %q", enrollment.OTPAuthURI)
 	}
 	enable := a.send(t, http.MethodPost, "/api/v1/auth/mfa/enable", `{"code":"`+authenticatorCode(t, enrollment.Secret, time.Now())+`"}`, session)

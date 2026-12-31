@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/platform/config"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/platform/config"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 type fakeRetentionChecker struct {
@@ -27,13 +27,13 @@ func TestWarnRetentionDrift(t *testing.T) {
 		"matching policies stay quiet": {fakeRetentionChecker{}, ""},
 		"changed policy names the command": {
 			fakeRetentionChecker{drifts: []storagepostgres.RetentionDrift{{Hypertable: "events", Current: "30 days", Days: 14}}},
-			"faultline: retention: events retention is 30 days in the database but 14 days are configured; run \"faultline migrate up\" to apply it\n",
+			"polundra: retention: events retention is 30 days in the database but 14 days are configured; run \"polundra migrate up\" to apply it\n",
 		},
 		"missing policy": {
 			fakeRetentionChecker{drifts: []storagepostgres.RetentionDrift{{Hypertable: "spans", Days: 7}}},
-			"faultline: retention: spans retention is unset in the database but 7 days are configured; run \"faultline migrate up\" to apply it\n",
+			"polundra: retention: spans retention is unset in the database but 7 days are configured; run \"polundra migrate up\" to apply it\n",
 		},
-		"failed check is reported": {fakeRetentionChecker{err: errors.New("connection refused")}, "faultline: retention: connection refused\n"},
+		"failed check is reported": {fakeRetentionChecker{err: errors.New("connection refused")}, "polundra: retention: connection refused\n"},
 		"no checker":               {nil, ""},
 	}
 	for name, testCase := range cases {

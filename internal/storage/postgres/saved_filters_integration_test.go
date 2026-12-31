@@ -6,9 +6,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/savedfilter"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/savedfilter"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 func savedFilterNames(filters []savedfilter.Filter) []string {

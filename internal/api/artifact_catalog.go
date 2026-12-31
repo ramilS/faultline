@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/artifactcatalog"
+	"github.com/ramilS/polundra/internal/artifactcatalog"
 )
 
 const (

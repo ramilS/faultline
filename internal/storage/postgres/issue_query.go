@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 // likePattern converts a filter value into a Postgres LIKE pattern, reporting

@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/sourcemap"
 )
 
 func TestLatestEventSerializesFrameVariablesUnderTheVarsKey(t *testing.T) {

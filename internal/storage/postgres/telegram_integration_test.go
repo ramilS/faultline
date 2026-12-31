@@ -12,12 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/telegrambot"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/telegrambot"
 )
 
 const telegramTestToken = "123456789:AAEhBP0av28fsJz-2kqEs_a1b2c3d4e5f6g"

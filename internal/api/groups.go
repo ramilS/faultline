@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/group"
+	"github.com/ramilS/polundra/internal/group"
 )
 
 const groupBodyLimit = 16 << 10

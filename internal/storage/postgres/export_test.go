@@ -5,7 +5,7 @@ package postgres
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sentrycli"
 )
 
 // LastOwnerGuardLockKeyForTest exposes lastOwnerGuardLockKey to the

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/proguard"
+	"github.com/ramilS/polundra/internal/proguard"
 )
 
 type proguardMappingRepository struct {

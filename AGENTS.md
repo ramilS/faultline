@@ -1,4 +1,4 @@
-# Working on Faultline
+# Working on Polundra
 
 Self-hosted, Sentry-compatible error tracker: one Go binary with an embedded React
 dashboard, and TimescaleDB. A change that needs another service, queue or worker
@@ -18,7 +18,7 @@ What follows is what it does not say.
 
 ## Where things are
 
-- `cmd/faultline`, `internal/command` — the CLI and the wiring of the server.
+- `cmd/polundra`, `internal/command` — the CLI and the wiring of the server.
 - `internal/app` — routes and their access. Every route is listed in the access case
   table of its tests; add a new one there.
 - `internal/api` — HTTP handlers of the dashboard and the MCP server (`mcp*.go`).
@@ -27,7 +27,7 @@ What follows is what it does not say.
 - `internal/auth`, `access`, `apitoken`, `oauth` — sign-in, project access, credentials.
 - `internal/issue` — issue queries and triage; `issuedigest` — its Markdown for assistants.
 - `web/src/features` — dashboard screens; `web/src/api.ts` — the client of the API.
-- `migrations` — numbered SQL files, applied only by `faultline migrate up`.
+- `migrations` — numbered SQL files, applied only by `polundra migrate up`.
 
 ## Rules
 

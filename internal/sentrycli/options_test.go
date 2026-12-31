@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sentrycli"
 )
 
 // sentry-cli reads these keys by name. Asserting on the marshalled JSON rather

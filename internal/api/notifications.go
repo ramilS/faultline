@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 const notificationChannelBodyLimit = 32 << 10

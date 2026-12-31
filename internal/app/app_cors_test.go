@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/ingest"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/ingest"
 )
 
 func TestEnvelopeRouteIsPublic(t *testing.T) {

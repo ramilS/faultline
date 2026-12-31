@@ -10,10 +10,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/feedback"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/markdown"
+	"github.com/ramilS/polundra/internal/feedback"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/markdown"
 )
 
 func addFeedbackTool(server *mcp.Server, tools mcpTools) {

@@ -59,7 +59,7 @@ func (b *botAPI) call(ctx context.Context, method string, request, result any) e
 		return fmt.Errorf("%s: build request: %w", method, withoutURL(err))
 	}
 	httpRequest.Header.Set("Content-Type", "application/json")
-	httpRequest.Header.Set("User-Agent", "Faultline-Telegram")
+	httpRequest.Header.Set("User-Agent", "Polundra-Telegram")
 	response, err := b.client.Do(httpRequest)
 	if err != nil {
 		return fmt.Errorf("%s: %w", method, withoutURL(err))

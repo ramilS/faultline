@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/group"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/group"
 )
 
 type groupServiceStub struct {

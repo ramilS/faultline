@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 func TestReleaseStoreUpsertCreatesRelease(t *testing.T) {
@@ -88,7 +88,7 @@ func TestReleaseStoreFinalizeSetsReleasedAt(t *testing.T) {
 }
 
 // Finalize also has to work when it is the first call the store sees for a
-// version — the plugin's finalize request can reach a Faultline that never
+// version — the plugin's finalize request can reach a Polundra that never
 // received the create.
 func TestReleaseStoreFinalizeCreatesReleaseWhenMissing(t *testing.T) {
 	pool, projectID, _ := newReleaseFixture(t)

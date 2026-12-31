@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // newestVersions finds the newest version among each issue's events. An issue with an event whose

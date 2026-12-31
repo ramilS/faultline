@@ -15,7 +15,7 @@ import (
 	"unicode"
 )
 
-// ErrDestinationNotAllowed reports a URL that resolves to an address Faultline
+// ErrDestinationNotAllowed reports a URL that resolves to an address Polundra
 // refuses to call: a request from the server reaches what no outside caller
 // can (the host itself, the cloud metadata service, the private network), so a
 // user-supplied URL must not be a way in.

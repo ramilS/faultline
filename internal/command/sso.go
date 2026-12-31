@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/platform/config"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/platform/config"
 )
 
 // A stored provider with the environment provider's slug stops startup: identities are
@@ -19,7 +19,7 @@ func newSSODirectory(ctx context.Context, sso config.SSOConfig, repository auth.
 		if repository != nil {
 			_, err := repository.Find(ctx, settings.Slug)
 			if err == nil {
-				return nil, fmt.Errorf("provider %q is configured both in the environment and through the API; delete one or give the environment's provider another FAULTLINE_OIDC_SLUG", settings.Slug)
+				return nil, fmt.Errorf("provider %q is configured both in the environment and through the API; delete one or give the environment's provider another POLUNDRA_OIDC_SLUG", settings.Slug)
 			}
 			if !errors.Is(err, auth.ErrNotFound) {
 				return nil, fmt.Errorf("check provider %q: %w", settings.Slug, err)
@@ -68,7 +68,7 @@ func environmentProviderSettings(sso config.SSOConfig) auth.ProviderSettings {
 	return settings
 }
 
-// ssoRequiredForMembers turns FAULTLINE_SSO_ONLY_MEMBERS on only when a
+// ssoRequiredForMembers turns POLUNDRA_SSO_ONLY_MEMBERS on only when a
 // provider exists at startup, so the switch never locks members out of a
 // deployment that has no way for them to sign in.
 func ssoRequiredForMembers(ctx context.Context, sso config.SSOConfig, directory *auth.ProviderDirectory) (bool, error) {

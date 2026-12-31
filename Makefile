@@ -21,9 +21,9 @@ build: build-web build-go ## Build the dashboard and the server
 build-web: ## Build the dashboard
 	$(NPM) run build
 
-build-go: ## Build the Faultline server binary
+build-go: ## Build the Polundra server binary
 	mkdir -p bin
-	$(GO) build -o bin/faultline ./cmd/faultline
+	$(GO) build -o bin/polundra ./cmd/polundra
 
 $(GOLANGCI):
 	@set -e; \
@@ -65,21 +65,21 @@ test-integration: ## Run Docker-backed integration tests
 	$(GO) test -tags=integration ./internal/api ./internal/app ./internal/platform/migrate ./internal/storage/postgres ./internal/ingest ./internal/command -v
 
 test-integration-clean: ## Remove leftover integration-test containers
-	@ids="$$(docker ps -aq --filter label=faultline-itest)"; \
+	@ids="$$(docker ps -aq --filter label=polundra-itest)"; \
 	if [ -n "$$ids" ]; then docker rm --force --volumes $$ids; \
 	else echo "no leftover integration-test containers"; fi
 
-test-e2e: ## Run real Sentry SDKs against a local Faultline
+test-e2e: ## Run real Sentry SDKs against a local Polundra
 	./e2e/run.sh
 
 migrate-up: ## Apply all pending database migrations
-	$(GO) run ./cmd/faultline migrate up
+	$(GO) run ./cmd/polundra migrate up
 
 migrate-down: ## Roll back one database migration
-	$(GO) run ./cmd/faultline migrate down
+	$(GO) run ./cmd/polundra migrate down
 
 migrate-version: ## Print the current database migration version
-	$(GO) run ./cmd/faultline migrate version
+	$(GO) run ./cmd/polundra migrate version
 
 compose-up: ## Build and start the two-container stack
 	docker compose up --build

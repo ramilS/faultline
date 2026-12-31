@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 func TestProtectedAPIRequiresAuthentication(t *testing.T) {

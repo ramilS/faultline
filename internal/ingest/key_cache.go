@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ramilS/faultline/internal/alloweddomains"
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/alloweddomains"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 const (

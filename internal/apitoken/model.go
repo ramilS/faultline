@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 var (

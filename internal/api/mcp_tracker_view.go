@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/markdown"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/markdown"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 type mcpTracker struct {

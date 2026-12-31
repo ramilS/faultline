@@ -16,7 +16,7 @@ import { DigestLinkDialog } from "./DigestLinkDialog";
 
 const createDigestLink = vi.mocked(api.createDigestLink);
 const revokeDigestLinks = vi.mocked(api.revokeDigestLinks);
-const LINK_URL = "https://faultline.example/api/v1/digest-links/fl_dig_secret";
+const LINK_URL = "https://polundra.example/api/v1/digest-links/fl_dig_secret";
 
 afterEach(() => {
   vi.clearAllMocks();

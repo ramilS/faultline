@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const testBotToken = "123456789:AAEhBP0av28fsJz-2kqEs_a1b2c3d4e5f6g"
@@ -156,11 +156,11 @@ func TestWebhookSendSignsTheBodyWithTheTimestamp(t *testing.T) {
 		t.Fatalf("body = %s, want %s", captured.body, wantBody)
 	}
 	header := captured.header
-	if header.Get("X-Faultline-Event") != "issue.new" || header.Get("X-Faultline-Delivery") != "42" || header.Get("X-Faultline-Timestamp") != "1760000000" {
+	if header.Get("X-Polundra-Event") != "issue.new" || header.Get("X-Polundra-Delivery") != "42" || header.Get("X-Polundra-Timestamp") != "1760000000" {
 		t.Fatalf("headers = %v", header)
 	}
-	if want := "sha256=" + WebhookSignature("s3cret", "1760000000", wantBody); header.Get("X-Faultline-Signature") != want {
-		t.Fatalf("signature = %q, want %q", header.Get("X-Faultline-Signature"), want)
+	if want := "sha256=" + WebhookSignature("s3cret", "1760000000", wantBody); header.Get("X-Polundra-Signature") != want {
+		t.Fatalf("signature = %q, want %q", header.Get("X-Polundra-Signature"), want)
 	}
 }
 
@@ -180,7 +180,7 @@ func TestWebhookSendWithoutSecretSendsNoSignature(t *testing.T) {
 	if _, err := loopbackSender(SenderOptions{}).Send(t.Context(), Destination{Kind: KindWebhook, Target: server.URL}, sampleNotification, 1); err != nil {
 		t.Fatalf("Send = %v", err)
 	}
-	if captured.header.Get("X-Faultline-Signature") != "" || captured.header.Get("X-Faultline-Timestamp") != "" {
+	if captured.header.Get("X-Polundra-Signature") != "" || captured.header.Get("X-Polundra-Timestamp") != "" {
 		t.Fatalf("unsigned webhook sent signature headers: %v", captured.header)
 	}
 }

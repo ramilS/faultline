@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/telegrambot"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/telegrambot"
 )
 
 // TelegramStore backs the Telegram bots and the dashboard's Telegram link.
@@ -134,7 +134,7 @@ func (store *TelegramStore) ConsumeLinkCode(ctx context.Context, codeHash []byte
 }
 
 // SaveLink moves the Telegram account to userID when another user had it:
-// one Telegram account acts as one Faultline user.
+// one Telegram account acts as one Polundra user.
 func (store *TelegramStore) SaveLink(ctx context.Context, userID int64, account telegrambot.Account) error {
 	tx, err := store.pool.Begin(ctx)
 	if err != nil {

@@ -104,7 +104,7 @@ export function InvitePage() {
     <main className="relative flex min-h-dvh items-center justify-center p-6">
       <div className="my-8 w-full max-w-sm">
         <div className="mb-8">
-          <h1 className="text-2xl font-semibold tracking-tight">Faultline</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Polundra</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {lookup.status === "ready" ? `Create your account for ${lookup.invitation.email}.` : "Accept your invite."}
           </p>

@@ -5,7 +5,7 @@ export interface SdkSetup {
 }
 
 /**
- * The line or two that points a project's SDK at Faultline, for the platforms
+ * The line or two that points a project's SDK at Polundra, for the platforms
  * whose snippet has been checked against the SDK's own documentation. A
  * platform without one returns null and the page falls back to the generic
  * "set the DSN" guidance: a wrong snippet is worse than none.

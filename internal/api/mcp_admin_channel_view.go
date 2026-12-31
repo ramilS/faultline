@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/markdown"
-	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/polundra/internal/markdown"
+	"github.com/ramilS/polundra/internal/notify"
 )
 
 type mcpChannel struct {

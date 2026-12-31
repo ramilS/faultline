@@ -21,7 +21,7 @@ const createProvider = vi.mocked(api.createSsoProvider);
 const updateProvider = vi.mocked(api.updateSsoProvider);
 const deleteProvider = vi.mocked(api.deleteSsoProvider);
 
-const callbackURL = "https://faultline.example/api/v1/auth/sso/callback";
+const callbackURL = "https://polundra.example/api/v1/auth/sso/callback";
 
 const corp: SsoProvider = {
   slug: "corp",

@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 type ProjectSettingsStore struct {

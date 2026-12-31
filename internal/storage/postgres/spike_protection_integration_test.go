@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/spike"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/spike"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 func TestSpikeStoreSumsTheCountsOfEveryInstance(t *testing.T) {

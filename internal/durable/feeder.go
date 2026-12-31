@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/spill"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/spill"
 )
 
 // Config wires the feeder to the store, the shared dedup, and the pipeline.

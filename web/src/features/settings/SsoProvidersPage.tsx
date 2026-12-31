@@ -64,7 +64,7 @@ export function SsoProvidersPage() {
           <div className="bg-muted/40 rounded-md border p-3 text-sm">
             {callbackURL === "" ? (
               <p>
-                Set <code>FAULTLINE_PUBLIC_URL</code> (https) or <code>FAULTLINE_OIDC_REDIRECT_URL</code> to add providers
+                Set <code>POLUNDRA_PUBLIC_URL</code> (https) or <code>POLUNDRA_OIDC_REDIRECT_URL</code> to add providers
                 here: each provider must redirect back to this instance.
               </p>
             ) : (

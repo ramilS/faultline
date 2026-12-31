@@ -16,11 +16,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/sourcemap"
 )
 
 func containsPredicate(predicates []issue.Predicate, want issue.Predicate) bool {

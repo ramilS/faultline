@@ -18,28 +18,28 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/agent"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/digestlink"
-	"github.com/ramilS/faultline/internal/group"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/oauth"
-	"github.com/ramilS/faultline/internal/platform/netguard"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/savedfilter"
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/spike"
-	"github.com/ramilS/faultline/internal/storage"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/agent"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/digestlink"
+	"github.com/ramilS/polundra/internal/group"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/oauth"
+	"github.com/ramilS/polundra/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/savedfilter"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/spike"
+	"github.com/ramilS/polundra/internal/storage"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 // accessCase, foreignProjectCases and TestEveryMemberRouteHasAForeignProjectCase
@@ -259,7 +259,7 @@ func startServerForMemberOfWebOnly(t *testing.T) (*httptest.Server, *memberFixtu
 	return startMemberServer(t, memberServerOptions{})
 }
 
-const settingsPublicURL = "https://faultline.example"
+const settingsPublicURL = "https://polundra.example"
 
 type memberServerOptions struct {
 	oauth              bool

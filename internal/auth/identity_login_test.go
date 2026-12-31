@@ -167,7 +167,7 @@ func TestLoginWithIdentityLinksByEmailOnlyForATrustedProvider(t *testing.T) {
 // TestLoginWithIdentityRefusesToLinkAnOwnerAccount pins the total-takeover
 // path shut. The email fallback links on the email claim, so whoever
 // controls owner@company.com in the Workspace would otherwise sign in with
-// Google and receive an owner session without ever knowing the faultline
+// Google and receive an owner session without ever knowing the polundra
 // password. The refusal must read as ErrInvalidCredentials — the caller
 // learns nothing — while the operator gets the detail through ReportError.
 func TestLoginWithIdentityRefusesToLinkAnOwnerAccount(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 // caller which check failed.
 var ErrIdentityRejected = errors.New("identity rejected")
 
-// IdentityClaims is the subset of an OIDC identity faultline acts on, read
+// IdentityClaims is the subset of an OIDC identity polundra acts on, read
 // through a provider's ClaimMapping.
 type IdentityClaims struct {
 	Subject       string

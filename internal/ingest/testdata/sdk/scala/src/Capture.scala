@@ -19,7 +19,7 @@ def runCheckout(): Unit =
 
 @main def capture(): Unit =
   Sentry.init { (options: SentryOptions) =>
-    options.setDsn(sys.env("FAULTLINE_CAPTURE_DSN"))
+    options.setDsn(sys.env("POLUNDRA_CAPTURE_DSN"))
     options.addInAppInclude("checkout")
   }
   Seq(1).foreach(_ => runCheckout())

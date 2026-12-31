@@ -13,7 +13,7 @@ import (
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
-	"github.com/ramilS/faultline/internal/oauth"
+	"github.com/ramilS/polundra/internal/oauth"
 )
 
 const (

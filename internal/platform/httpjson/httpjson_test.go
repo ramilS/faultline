@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/platform/httpjson"
+	"github.com/ramilS/polundra/internal/platform/httpjson"
 )
 
 // The header must be set before the status line is written. Reversing the two

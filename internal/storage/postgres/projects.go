@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 // ProjectRepository groups the project and ingest-key adapters that share a

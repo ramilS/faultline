@@ -24,7 +24,7 @@ func runCheckout() error {
 }
 
 func main() {
-	if err := sentry.Init(sentry.ClientOptions{Dsn: os.Getenv("FAULTLINE_CAPTURE_DSN")}); err != nil {
+	if err := sentry.Init(sentry.ClientOptions{Dsn: os.Getenv("POLUNDRA_CAPTURE_DSN")}); err != nil {
 		panic(err)
 	}
 	_ = runCheckout()

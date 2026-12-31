@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/group"
+	"github.com/ramilS/polundra/internal/group"
 )
 
 type groupRepository struct {

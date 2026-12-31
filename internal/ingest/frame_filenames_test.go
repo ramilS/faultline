@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/polundra/internal/grouping"
 )
 
 func TestFrameFilenamesListsDistinctNamesNewlineSeparated(t *testing.T) {

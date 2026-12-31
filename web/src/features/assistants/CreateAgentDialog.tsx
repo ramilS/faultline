@@ -97,7 +97,7 @@ function CreateAgentForm({ onCreated, onCancel }: CreateAgentFormProps) {
       <DialogHeader>
         <DialogTitle>New agent</DialogTitle>
         <DialogDescription>
-          It reads only the projects you choose here. Faultline puts it into a group of its own, where you can change them later.
+          It reads only the projects you choose here. Polundra puts it into a group of its own, where you can change them later.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">

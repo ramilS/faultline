@@ -1,10 +1,10 @@
 {
-  "name": "@faultline/e2e",
+  "name": "@polundra/e2e",
   "private": true,
   "license": "MIT",
   "version": "0.0.0",
   "type": "module",
-  "description": "Compatibility harness that runs real Sentry SDKs against a local Faultline. Not part of the npm workspace: run.sh drives it standalone.",
+  "description": "Compatibility harness that runs real Sentry SDKs against a local Polundra. Not part of the npm workspace: run.sh drives it standalone.",
   "scripts": {
     "test": "node --experimental-strip-types --test compat.test.ts"
   },

@@ -11,11 +11,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/storage"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/storage"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 type eventDelivery struct {
@@ -175,7 +175,7 @@ func TestNotificationsOfAStatusChangeReachAWebhook(t *testing.T) {
 		t.Fatalf("RunOnce: %v", err)
 	}
 
-	if len(receiver.requests) != 1 || receiver.requests[0]["event"] != "issue.resolved" || receiver.headers[0].Get("X-Faultline-Event") != "issue.resolved" {
+	if len(receiver.requests) != 1 || receiver.requests[0]["event"] != "issue.resolved" || receiver.headers[0].Get("X-Polundra-Event") != "issue.resolved" {
 		t.Fatalf("webhook received %v", receiver.requests)
 	}
 }

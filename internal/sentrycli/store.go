@@ -24,7 +24,7 @@ type ChunkStore interface {
 
 // ReleaseStore backs the release endpoints the bundler plugin calls around an
 // upload. Finalize records released_at; set-commits is accepted and discarded
-// — Faultline tracks no repositories — and so needs no method here.
+// — Polundra tracks no repositories — and so needs no method here.
 type ReleaseStore interface {
 	Upsert(ctx context.Context, projectID int64, version string) error
 	Finalize(ctx context.Context, projectID int64, version string, at time.Time) error

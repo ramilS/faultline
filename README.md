@@ -1,7 +1,7 @@
-# Faultline
+# Polundra
 
 **Self-hosted, Sentry-compatible error tracking in one Go binary.** A lightweight
-Sentry alternative: keep your Sentry SDKs, point their `dsn` at Faultline, and
+Sentry alternative: keep your Sentry SDKs, point their `dsn` at Polundra, and
 get issues, stack traces and alerts without running Sentry's stack. Your team
 can sign in with Google Workspace, Zitadel or any OpenID Connect provider, and AI
 assistants read errors over MCP.
@@ -11,7 +11,7 @@ assistants read errors over MCP.
   <img alt="All issues across projects, with 14-day trends" src="docs/screenshots/issues-light.png">
 </picture>
 
-Faultline speaks the Sentry ingestion protocol, so any Sentry SDK — browser,
+Polundra speaks the Sentry ingestion protocol, so any Sentry SDK — browser,
 Python, Go, Ruby, PHP, Rust, Java, Scala, Android — reports to it unchanged.
 It groups events into issues, and an embedded dashboard lets you search, triage,
 and drill down to individual events with full stack traces.
@@ -28,13 +28,13 @@ into the binary; there is no separate service, queue, or worker to run.
   any browser origin or only from a project's allowed domains, per-key and
   per-project rate limits, spike protection (see [Spike protection](#spike-protection)),
   and optional durable ack-before-write. `sentry-cli` and the `@sentry/*` bundler plugins upload source
-  maps directly, authenticated with a per-project artifact token; Faultline's own
+  maps directly, authenticated with a per-project artifact token; Polundra's own
   upload endpoint keeps working alongside them. `sentry-cli upload-proguard` and
   the Sentry Android Gradle plugin upload ProGuard/R8 mappings the same way (see
   [Android](#android-readable-stack-traces)). Apple dSYMs upload through the
   current `sentry-cli debug-files upload` flow (see
   [Apple native symbols](#apple-native-symbols)). Commit association
-  (`setCommits`) is accepted and discarded — Faultline tracks no repositories.
+  (`setCommits`) is accepted and discarded — Polundra tracks no repositories.
 - **Deterministic grouping** — events fingerprint into issues across releases, with
   per-project rules when the default grouping is wrong, plus manual issue merge.
 - **Data scrubbing** — on by default: passwords, tokens, card numbers and user IPs
@@ -57,7 +57,7 @@ into the binary; there is no separate service, queue, or worker to run.
   the dashboard, MCP or a Telegram button. `GET /api/v1/issues/<id>/changes` returns the
   same, 50 changes at a time (`before` takes the answer's `next_before`), with the id of
   the API token or the connected app behind a change over MCP. A merged issue brings its
-  history along and takes no more changes of its own. What Faultline does on its
+  history along and takes no more changes of its own. What Polundra does on its
   own, such as reopening a resolved issue, is not listed, nor are changes made before the
   upgrade.
   The issue list refreshes itself every 30 seconds while its tab is visible:
@@ -134,9 +134,9 @@ into the binary; there is no separate service, queue, or worker to run.
   <img alt="Project ingest key with its DSN and the SDK snippet" src="docs/screenshots/project-keys-light.png">
 </picture>
 
-## How Faultline compares
+## How Polundra compares
 
-Faultline covers error tracking and nothing else. Choose it when you want:
+Polundra covers error tracking and nothing else. Choose it when you want:
 
 - Sentry SDKs reporting to something you run yourself, with one container and a
   PostgreSQL/TimescaleDB database instead of self-hosted Sentry's Kafka,
@@ -158,7 +158,7 @@ if you need:
 - **Session replay, profiling, release health.** These envelope items are
   accepted and discarded.
 - **Email notifications.** Alerts go to chat and push services or a webhook.
-- **A hosted plan.** Faultline is self-hosted only.
+- **A hosted plan.** Polundra is self-hosted only.
 
 ## Quickstart
 
@@ -172,9 +172,9 @@ docker compose up --build -d
 Create the schema and the first account. Neither happens automatically:
 
 ```sh
-docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline migrate version   # must end with "clean"
-docker compose exec faultline faultline user create --email admin@example.com --name "Administrator"
+docker compose exec polundra polundra migrate up
+docker compose exec polundra polundra migrate version   # must end with "clean"
+docker compose exec polundra polundra user create --email admin@example.com --name "Administrator"
 ```
 
 The last command prompts for a password (12 characters minimum) without echoing
@@ -185,25 +185,25 @@ right next to it.
 
 A **member** account is different: it reaches a project only through a group
 that has been granted it, and there is no seed group, so a member with no
-group sees no projects. `faultline user create` only ever produces an owner —
+group sees no projects. `polundra user create` only ever produces an owner —
 create a member from the dashboard's **Administration → Users** screen (or
 [invite one by link](#inviting-users-by-link)), then grant it a project:
 
 ```sh
-docker compose exec faultline faultline group create --name backend
-docker compose exec faultline faultline group members --name backend --add member@example.com
-docker compose exec faultline faultline group projects --name backend --add web
+docker compose exec polundra polundra group create --name backend
+docker compose exec polundra polundra group members --name backend --add member@example.com
+docker compose exec polundra polundra group projects --name backend --add web
 ```
 
 Send an event with that key's DSN and watch it appear in the project's stream:
 
 ```sh
-curl -i "http://localhost:8080/api/1/envelope/?sentry_key=$FAULTLINE_KEY" \
+curl -i "http://localhost:8080/api/1/envelope/?sentry_key=$POLUNDRA_KEY" \
   --data-binary $'{"event_id":"9ec79c33ec9942ab8353589fcb2e04dc"}\n{"type":"event"}\n{"event_id":"9ec79c33ec9942ab8353589fcb2e04dc","level":"error","message":"hello from curl","exception":{"values":[{"type":"DemoError","value":"hello from curl"}]}}\n'
 ```
 
 Replace `1` with your project's numeric id (the last segment of the DSN) and
-`$FAULTLINE_KEY` with the key's public value. A `200` with `{"id":"…"}` means it
+`$POLUNDRA_KEY` with the key's public value. A `200` with `{"id":"…"}` means it
 was accepted. This same DSN is what you paste into any Sentry SDK's `init` call.
 
 The key is read from the `X-Sentry-Auth` header first, then from the
@@ -215,7 +215,7 @@ match the one in the path, otherwise the request is rejected with `401`. The
 DSN's host is not compared, so the tunnel may forward through any proxy.
 
 SDKs released before envelopes post one JSON event to the legacy
-`POST /api/<project id>/store/` instead. Faultline accepts it as a one-event
+`POST /api/<project id>/store/` instead. Polundra accepts it as a one-event
 envelope: the same key authentication (`X-Sentry-Auth` or `sentry_key`; a store
 body has no `dsn`, so a request with neither gets `401`), allowed domains, rate
 limits, inbound filters, durable ingestion and metrics, and the same `200`
@@ -232,8 +232,8 @@ Sentry's *Security Headers* setup points them at. Point the policy at it with
 either directive, or both while browsers move from one to the other:
 
 ```http
-Content-Security-Policy: default-src 'self'; report-uri https://faultline.example.com/api/1/security/?sentry_key=<public key>; report-to csp-endpoint
-Reporting-Endpoints: csp-endpoint="https://faultline.example.com/api/1/security/?sentry_key=<public key>"
+Content-Security-Policy: default-src 'self'; report-uri https://polundra.example.com/api/1/security/?sentry_key=<public key>; report-to csp-endpoint
+Reporting-Endpoints: csp-endpoint="https://polundra.example.com/api/1/security/?sentry_key=<public key>"
 ```
 
 Use `Content-Security-Policy-Report-Only` to collect violations without
@@ -310,12 +310,12 @@ built-in scrubbing and report an error for each envelope until the rule is fixed
 
 Events and user feedback are kept for 30 days and request spans for 7, then
 TimescaleDB drops them a whole chunk at a time. Set
-`FAULTLINE_EVENT_RETENTION_DAYS` and `FAULTLINE_SPAN_RETENTION_DAYS` (1 to 3650)
+`POLUNDRA_EVENT_RETENTION_DAYS` and `POLUNDRA_SPAN_RETENTION_DAYS` (1 to 3650)
 to change that (user feedback follows the event setting), and apply the change
 explicitly, like a schema change:
 
 ```sh
-docker compose exec faultline faultline migrate up
+docker compose exec polundra polundra migrate up
 ```
 
 `migrate up` replaces only a policy whose interval differs from the setting and
@@ -396,9 +396,9 @@ each dropped. The defaults for all projects are set with:
 
 | Variable | Default | |
 |---|---|---|
-| `FAULTLINE_SPIKE_PROTECTION_ENABLED` | `true` | whether projects without their own setting are protected |
-| `FAULTLINE_SPIKE_PROTECTION_MULTIPLIER` | `10` | the multiple of the usual rate, 2 to 1,000 |
-| `FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR` | `1000` | the minimum limit, 1 to 10,000,000 |
+| `POLUNDRA_SPIKE_PROTECTION_ENABLED` | `true` | whether projects without their own setting are protected |
+| `POLUNDRA_SPIKE_PROTECTION_MULTIPLIER` | `10` | the multiple of the usual rate, 2 to 1,000 |
+| `POLUNDRA_SPIKE_PROTECTION_FLOOR_PER_HOUR` | `1000` | the minimum limit, 1 to 10,000,000 |
 
 A spike starts with its first dropped event and ends after an hour without one;
 each start notifies the channels that chose event spikes, once (see
@@ -449,7 +449,7 @@ spill log is replayed, it is still written to the spill log.
 
 ## User feedback
 
-Faultline stores the feedback Sentry SDKs send: the `feedback` envelope item of
+Polundra stores the feedback Sentry SDKs send: the `feedback` envelope item of
 the User Feedback API (`Sentry.captureFeedback`, the feedback widget) and the
 legacy `user_report` item. Each submission keeps its message, the name, contact
 email and page URL the user gave, its environment and release; screenshots and
@@ -468,7 +468,7 @@ card numbers are replaced, and so is a field whose name (`name`,
 `contact_email`, `message`, `url`) the project lists as sensitive. An email is
 otherwise stored as sent, like `user.email` in an event. A blank message is
 ignored and one longer than 4096 characters rejects the envelope, as Sentry does.
-Feedback is kept as long as events (`FAULTLINE_EVENT_RETENTION_DAYS`).
+Feedback is kept as long as events (`POLUNDRA_EVENT_RETENTION_DAYS`).
 
 `GET /api/v1/issues/<id>/feedback` and `GET /api/v1/projects/<slug>/feedback`
 return the newest submissions and their total, `limit` up to 100 (default 50).
@@ -478,7 +478,7 @@ is not provided.
 ## Android: readable stack traces
 
 R8 and ProGuard rename classes and methods, so an Android crash arrives as
-`a.b.c`. Upload the build's `mapping.txt` and Faultline retraces the frames each
+`a.b.c`. Upload the build's `mapping.txt` and Polundra retraces the frames each
 time an issue is opened. Events are stored as the SDK sent them, and grouping and
 fingerprints still see the obfuscated names.
 
@@ -488,13 +488,13 @@ creation; the list afterwards shows only a prefix. The same is available over th
 API with `POST /api/v1/projects/<slug>/artifact-tokens` and a JSON body of
 `{"name": "gradle"}`, whose reply carries the `raw_token`.
 
-With the Sentry Android Gradle plugin, point it at Faultline. `org` must be set
-but Faultline ignores its value, and `projectName` is the project slug:
+With the Sentry Android Gradle plugin, point it at Polundra. `org` must be set
+but Polundra ignores its value, and `projectName` is the project slug:
 
 ```kotlin
 sentry {
-    url = "https://faultline.example.com"
-    org = "faultline"
+    url = "https://polundra.example.com"
+    org = "polundra"
     projectName = "web"
     // export SENTRY_AUTH_TOKEN=<raw_token>
 }
@@ -503,8 +503,8 @@ sentry {
 The plugin uploads the mapping by default. Or upload one by hand:
 
 ```sh
-SENTRY_AUTH_TOKEN=<raw_token> sentry-cli --url https://faultline.example.com \
-  upload-proguard --org faultline --project web path/to/mapping.txt
+SENTRY_AUTH_TOKEN=<raw_token> sentry-cli --url https://polundra.example.com \
+  upload-proguard --org polundra --project web path/to/mapping.txt
 ```
 
 Both `sentry-cli` 2.x (one multipart request) and 3.x (chunked) work; the protocols
@@ -523,37 +523,37 @@ so each project keeps only its 30 most recently used mappings, and separately
 its 30 most recently used native debug files; older ones are deleted as new
 ones arrive. A crash retraced or symbolicated with a file counts as a use, as
 does re-uploading it, so the build your users run outlives a run of local
-builds. Set `FAULTLINE_DEBUG_FILE_RETENTION` to change the count, or to `0` to
+builds. Set `POLUNDRA_DEBUG_FILE_RETENTION` to change the count, or to `0` to
 keep everything.
 
 Each project may store 1 GiB of source maps, mappings, and native debug files
 combined, counted as stored (gzip-compressed) bytes; an upload that would
 exceed it is refused with `413`. Re-uploading content the project already holds
-always succeeds. Set `FAULTLINE_ARTIFACT_QUOTA_BYTES` to change the cap, or to
+always succeeds. Set `POLUNDRA_ARTIFACT_QUOTA_BYTES` to change the cap, or to
 `0` to remove it.
 
 ## Apple native symbols
 
-Faultline accepts the Mach-O files inside Apple dSYM bundles through the
+Polundra accepts the Mach-O files inside Apple dSYM bundles through the
 current chunked debug-file protocol. Create an artifact token for the target
 project, then run:
 
 ```sh
-SENTRY_AUTH_TOKEN=<raw_token> sentry-cli --url https://faultline.example.com \
-  debug-files upload --org faultline --project web path/to/App.app.dSYM
+SENTRY_AUTH_TOKEN=<raw_token> sentry-cli --url https://polundra.example.com \
+  debug-files upload --org polundra --project web path/to/App.app.dSYM
 ```
 
 Thin and universal Mach-O files are supported. Each architecture is indexed by
 its embedded `LC_UUID`; filenames are never trusted as debug identifiers, and a
 universal file is stored and charged only once. When an event's
-`debug_meta.images` names that UUID, Faultline translates `instruction_addr`
+`debug_meta.images` names that UUID, Polundra translates `instruction_addr`
 from the reported image load address and resolves the best available function,
 source file, and line from DWARF while leaving the stored event unchanged.
 
 Uploads are project-scoped and immutable by UUID. Re-uploading identical
 content is a no-op; different content under an occupied UUID is rejected.
 Retention and the quota apply as for [ProGuard mappings](#android-readable-stack-traces).
-Faultline does not provide stack walking, source bundles, BCSymbolMap handling,
+Polundra does not provide stack walking, source bundles, BCSymbolMap handling,
 Apple system symbols, or the legacy `upload-dsym` endpoint.
 
 ## Notifications
@@ -655,11 +655,11 @@ A Telegram channel can send through a proxy, for a server that cannot reach
 `api.telegram.org` itself. MTProto proxy links (`tg://proxy?...`) do not work:
 they carry Telegram's app protocol, not the HTTPS Bot API. The proxy address is
 checked like a webhook URL (see below), so a proxy on the same Docker network
-needs `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` or its network in
-`FAULTLINE_NOTIFY_ALLOWED_NETWORKS`, and one on loopback needs its address there.
+needs `POLUNDRA_NOTIFY_ALLOW_PRIVATE=true` or its network in
+`POLUNDRA_NOTIFY_ALLOWED_NETWORKS`, and one on loopback needs its address there.
 The password is stored like the bot token and shown masked.
 
-Set `FAULTLINE_PUBLIC_URL` (for example `https://faultline.example.com`) to put a
+Set `POLUNDRA_PUBLIC_URL` (for example `https://polundra.example.com`) to put a
 link to the issue in each message; without it messages carry no link. The same
 setting turns on OAuth sign-in for MCP clients (see [MCP](#mcp)).
 
@@ -683,20 +683,20 @@ address it was not saved for.
 
 A Telegram channel can put **Resolve** and **Ignore** buttons under each message
 (*Resolve and Ignore buttons* on the channel). A press is honoured only from a
-Telegram account linked to a Faultline user who can see the issue's project,
+Telegram account linked to a Polundra user who can see the issue's project,
 with exactly the access that user has in the dashboard; anyone else gets a
 refusal. The message is then edited to show the new status and who set it, and
 offers **Unresolve**. Each button carries the issue and the action signed with a
 key the server keeps in the database, so it cannot be edited into another issue
 or action, or replayed through another bot.
 
-Faultline reads the presses by long polling (`getUpdates`), so the server needs
+Polundra reads the presses by long polling (`getUpdates`), so the server needs
 no public URL; outbound requests go through the channel's proxy. **A bot with
-buttons must be used by Faultline alone**: Telegram gives each update to one
+buttons must be used by Polundra alone**: Telegram gives each update to one
 reader and refuses `getUpdates` while the bot has a webhook, so another program
-on the same bot either misses updates or stops Faultline from seeing them (the
-server logs `HTTP 409` then and retries every minute). Faultline never removes a
-webhook itself. With several Faultline instances, one of them polls each bot at
+on the same bot either misses updates or stops Polundra from seeing them (the
+server logs `HTTP 409` then and retries every minute). Polundra never removes a
+webhook itself. With several Polundra instances, one of them polls each bot at
 a time.
 
 Accounts are linked through an instance bot, which also sends personal
@@ -704,8 +704,8 @@ messages; without it nobody can link, so the buttons answer every press with a
 refusal:
 
 ```
-FAULTLINE_TELEGRAM_BOT_TOKEN=123456789:AA...   # from @BotFather; a bot nothing else uses
-FAULTLINE_TELEGRAM_PROXY=socks5://user:password@proxy.example.com:1080   # optional
+POLUNDRA_TELEGRAM_BOT_TOKEN=123456789:AA...   # from @BotFather; a bot nothing else uses
+POLUNDRA_TELEGRAM_PROXY=socks5://user:password@proxy.example.com:1080   # optional
 ```
 
 Each user links their account under *My account → Telegram messages*: *Link
@@ -713,7 +713,7 @@ Telegram* opens `https://t.me/<bot>?start=<code>`, and pressing *Start* links
 the account. The code works once, for 10 minutes, only in a private chat with
 the instance bot, and only its SHA-256 is stored. Channel bots do not take
 codes: whoever created a channel's bot holds its token and could read a code
-sent to it. One Telegram account belongs to one Faultline user; linking it
+sent to it. One Telegram account belongs to one Polundra user; linking it
 again moves it. *Unlink* ends it.
 
 A linked user gets a personal message when an issue is
@@ -732,7 +732,7 @@ A webhook receives `POST` with a JSON body:
   "delivery_id": 42,
   "sent_at": "2026-10-15T09:30:00Z",
   "project": { "slug": "shop", "name": "Shop" },
-  "issue": { "id": 7, "title": "TypeError: x is undefined", "culprit": "app.js", "level": "error", "url": "https://faultline.example.com/shop/issues/7?environment=production&event=0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11" },
+  "issue": { "id": 7, "title": "TypeError: x is undefined", "culprit": "app.js", "level": "error", "url": "https://polundra.example.com/shop/issues/7?environment=production&event=0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11" },
   "environment": "production",
   "event_id": "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
   "threshold": null,
@@ -743,7 +743,7 @@ A webhook receives `POST` with a JSON body:
 
 `event` is `issue.new`, `issue.regression`, `issue.escalation` (an ignored issue
 is back), `issue.threshold`, `issue.resolved`, `issue.ignored`,
-`issue.unresolved`, `release.new` or `project.spike`, also sent as the `X-Faultline-Event` header;
+`issue.unresolved`, `release.new` or `project.spike`, also sent as the `X-Polundra-Event` header;
 `release` names the release of a `release.new` event and is `null` otherwise;
 `issue.url` is `null` without a public URL. An `issue.threshold` delivery
 carries the rule it reached, `"threshold": {"count": 100, "window_minutes": 10}`,
@@ -755,14 +755,14 @@ delivery queued before the server recorded it. A `project.spike` delivery has
 `"issue": null` and `"spike": {"limit_per_hour": 870, "baseline_per_hour": 87, "url": "…/shop/settings/filters#spike-protection"}`,
 where `baseline_per_hour` is `null` while the project has less than a day of
 history; every other event sends `"spike": null`. A retry
-repeats the same `X-Faultline-Delivery` id, so a receiver can drop duplicates.
-With a signing secret set, `X-Faultline-Timestamp` carries Unix seconds and
-`X-Faultline-Signature` is `sha256=` followed by the hex HMAC-SHA256, under the
+repeats the same `X-Polundra-Delivery` id, so a receiver can drop duplicates.
+With a signing secret set, `X-Polundra-Timestamp` carries Unix seconds and
+`X-Polundra-Signature` is `sha256=` followed by the hex HMAC-SHA256, under the
 secret, of the timestamp, a `.`, and the raw body. Redirects are not followed.
 
 To feed a service that expects its own format, give the webhook a body template
 and custom headers. Headers (up to 10, for example `Authorization: Bearer …`)
-are sent with every request; the `X-Faultline-*` headers, `Host`, `User-Agent`
+are sent with every request; the `X-Polundra-*` headers, `Host`, `User-Agent`
 and the connection headers cannot be set. A `Content-Type` header replaces
 `application/json`. The template is a Go
 [`text/template`](https://pkg.go.dev/text/template) rendered for each delivery,
@@ -791,32 +791,32 @@ cannot break the body; `{{truncate 100 .Issue.Title}}` shortens a string. For
 example, a Rocket.Chat-style receiver:
 
 ```
-{"text": {{json .Text}}, "alias": "Faultline", "level": {{json .Issue.Level}}}
+{"text": {{json .Text}}, "alias": "Polundra", "level": {{json .Issue.Level}}}
 ```
 
 `range`, `define` and `template` are refused, and a body over 64 KiB fails the
 delivery. With a signing secret, the signature covers the rendered body.
 
-The request leaves from the Faultline server, which can reach what an outside
+The request leaves from the Polundra server, which can reach what an outside
 caller cannot, so no channel URL (webhook, Slack, Discord, Teams, Google Chat,
 ntfy, Gotify or Zulip) is allowed to point inside. The operator opens what a
 receiver needs with two settings:
 
-- `FAULTLINE_NOTIFY_ALLOW_PRIVATE=true` opens every private range
+- `POLUNDRA_NOTIFY_ALLOW_PRIVATE=true` opens every private range
   (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`,
   `100.64.0.0/10`): a receiver on the same network, such as n8n, Mattermost or
   an internal service by its container name.
-- `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` opens only the ranges it lists, as
+- `POLUNDRA_NOTIFY_ALLOWED_NETWORKS` opens only the ranges it lists, as
   comma-separated CIDR prefixes or single addresses, for example
-  `FAULTLINE_NOTIFY_ALLOWED_NETWORKS=172.20.0.0/16,10.8.0.12`. A prefix with host
+  `POLUNDRA_NOTIFY_ALLOWED_NETWORKS=172.20.0.0/16,10.8.0.12`. A prefix with host
   bits set (`10.0.0.5/8`) is refused at startup.
 
 Loopback (`localhost`, `127.0.0.0/8`, `::1`) and link-local (`169.254.0.0/16`,
-`fe80::/10`) stay refused unless `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` lists a
+`fe80::/10`) stay refused unless `POLUNDRA_NOTIFY_ALLOWED_NETWORKS` lists a
 prefix inside them, such as `127.0.0.1/32` for a receiver on the same host when
-Faultline runs outside a container; a broad prefix such as `0.0.0.0/0` opens
+Polundra runs outside a container; a broad prefix such as `0.0.0.0/0` opens
 the private ranges but not these. Listing loopback lets every project owner's
-channel reach every service listening on the host, Faultline's own port
+channel reach every service listening on the host, Polundra's own port
 included, so list a single address, and only when that is acceptable.
 The cloud metadata addresses (`169.254.169.254`, `fd00:ec2::254`,
 `100.100.100.200`), multicast and unspecified addresses are always refused. The check
@@ -853,7 +853,7 @@ Each tracker needs only what its API asks for:
   template, and where the answer holds the task's id and URL.
 
 A task carries the issue's title, location, level, environment, release, counts,
-the latest event's stack trace and, with `FAULTLINE_PUBLIC_URL` set, a link back.
+the latest event's stack trace and, with `POLUNDRA_PUBLIC_URL` set, a link back.
 What the application reported is put inside code, so it cannot mention people or
 add markup.
 
@@ -873,7 +873,7 @@ set others, such as `/data/task/key`. When the answer has no page URL, build it 
 the id: `https://tracker.example.com/issue/{{.ID}}`. *Preview* shows the request for
 a sample issue without sending it.
 
-Faultline asks the tracker once and never retries in the background, so one click
+Polundra asks the tracker once and never retries in the background, so one click
 makes at most one task. An issue has one task per integration; a second click, or a
 colleague's, gets the first task's link. When the tracker's answer is lost or
 unreadable, the task may exist all the same: the issue says so and offers to attach
@@ -883,7 +883,7 @@ Tokens and header values are stored in the database in plain text, like those of
 notification channels, and are never returned by the API; changing an integration's
 URL needs them entered again. Requests follow the network rules of notification
 channels, so a self-hosted tracker on a private address needs
-`FAULTLINE_NOTIFY_ALLOW_PRIVATE` or `FAULTLINE_NOTIFY_ALLOWED_NETWORKS` (see
+`POLUNDRA_NOTIFY_ALLOW_PRIVATE` or `POLUNDRA_NOTIFY_ALLOWED_NETWORKS` (see
 [Notifications](#notifications)).
 
 ## AI assistant prompts
@@ -893,7 +893,7 @@ button. It opens a prompt for Claude Code, Cursor or another coding assistant,
 for a platform you pick (browser JavaScript, Node.js, React Native, Android, iOS,
 Python, Go, Java/Kotlin, .NET, PHP). The prompt has the assistant install the
 official Sentry SDK, configure this project's DSN, release and environment, set up
-source map, ProGuard/R8 or dSYM uploads with `sentry-cli` against this Faultline
+source map, ProGuard/R8 or dSYM uploads with `sentry-cli` against this Polundra
 through an [artifact token](#android-readable-stack-traces) read from
 `SENTRY_AUTH_TOKEN`, and send a test error. Owners get their DSN in the prompt;
 for members the assistant asks for it. The prompt is built in the browser and is
@@ -901,7 +901,7 @@ sent nowhere.
 
 ## MCP
 
-Faultline serves the [Model Context Protocol](https://modelcontextprotocol.io) at
+Polundra serves the [Model Context Protocol](https://modelcontextprotocol.io) at
 `/mcp` (Streamable HTTP, stateless). A connection is one of two kinds, fixed when
 you create it: an *issue connection*, with which an AI assistant looks up the errors
 it is asked to fix, or an *admin connection*, with which an owner's assistant sets up
@@ -953,9 +953,9 @@ Three tools write, and only over a connection with write access:
   which can quote an event.
 
 Every change these tools make is in the issue's *History*, except a task's link. A call
-that did not succeed writes a `faultline: audit:` line to the server log with the user, the
+that did not succeed writes a `polundra: audit:` line to the server log with the user, the
 token or grant id, the tool, the issue and the outcome, without the other arguments:
-`refused` when Faultline turned it down, `failed` when something broke.
+`refused` when Polundra turned it down, `failed` when something broke.
 
 Removing a task's link and deleting issues stay in the dashboard.
 
@@ -989,7 +989,7 @@ These change settings:
   Linear, GitHub, GitLab, Jira, YouTrack or a custom tracker, of a project or for all
   projects. A preview shows the request for a sample issue and sends nothing.
 
-Each answers with what changed and, when `FAULTLINE_PUBLIC_URL` is set, a link to the
+Each answers with what changed and, when `POLUNDRA_PUBLIC_URL` is set, a link to the
 settings page that shows it. A field you leave out stays as it is, and lists are edited
 by adding and removing items. Webhook URLs, tokens and header values are never
 returned: the URL of a webhook or a custom tracker is shown as its host and last four
@@ -1027,7 +1027,7 @@ and on the consent page of an OAuth client:
 - *Admin* (`mcp:admin`) — an admin connection. Only an owner can grant it, and the
   consent page never preselects it. The owner role is checked on every request: after a
   demotion the connection lists only the projects that user can read. Each tool
-  call writes a `faultline: audit:` line to the server log with the user, the token
+  call writes a `polundra: audit:` line to the server log with the user, the token
   or grant id, the tool name and the project's slug, without the other arguments.
 
 Tokens and connected apps list their access on the *AI assistants* page. Tokens
@@ -1040,17 +1040,17 @@ and apps connected before write access existed stay read-only.
 
 ### Sign in with the browser (OAuth)
 
-When `FAULTLINE_PUBLIC_URL` is an `https` URL with no path, for example
-`https://faultline.example.com` (or `http` on `localhost`, `127.0.0.1` or `[::1]`
-for local use), `/mcp` is an OAuth protected resource and Faultline is its own
+When `POLUNDRA_PUBLIC_URL` is an `https` URL with no path, for example
+`https://polundra.example.com` (or `http` on `localhost`, `127.0.0.1` or `[::1]`
+for local use), `/mcp` is an OAuth protected resource and Polundra is its own
 authorization server, following the MCP authorization spec. A client then needs
 only the URL:
 
 ```bash
-claude mcp add --transport http faultline https://faultline.example.com/mcp
+claude mcp add --transport http polundra https://polundra.example.com/mcp
 ```
 
-The same URL works as a Claude.ai custom connector. The client opens Faultline in
+The same URL works as a Claude.ai custom connector. The client opens Polundra in
 the browser; you sign in as usual (password or single sign-on) and approve it on a
 consent page that names the app, the host it returns to, and whether it identified
 itself with a metadata document or registered itself. Nothing is issued without
@@ -1067,13 +1067,13 @@ assistants → Your connected apps* or your account is deactivated.
 
 Clients identify themselves with a metadata document at an `https` URL or register
 at `/oauth/register`; only public clients with PKCE (`S256`) and redirects to
-`https` or a loopback address are accepted. Faultline fetches metadata documents
-from public addresses only, whatever `FAULTLINE_NOTIFY_ALLOW_PRIVATE` and
-`FAULTLINE_NOTIFY_ALLOWED_NETWORKS` say. When the server cannot reach a client's
+`https` or a loopback address are accepted. Polundra fetches metadata documents
+from public addresses only, whatever `POLUNDRA_NOTIFY_ALLOW_PRIVATE` and
+`POLUNDRA_NOTIFY_ALLOWED_NETWORKS` say. When the server cannot reach a client's
 document (a host that blocks the server's region, for example), it logs the
-cause, and `FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS=false` stops advertising
+cause, and `POLUNDRA_OAUTH_CLIENT_METADATA_DOCUMENTS=false` stops advertising
 metadata documents so clients register at `/oauth/register` instead. With
-any other `FAULTLINE_PUBLIC_URL`, or none, OAuth is off, the server logs why at
+any other `POLUNDRA_PUBLIC_URL`, or none, OAuth is off, the server logs why at
 startup, and clients connect with a personal API token.
 
 ### Personal API tokens
@@ -1086,19 +1086,19 @@ deactivated, and cannot sign in to the dashboard. *Connect an AI assistant* on
 the same page shows the settings below for your instance. For Claude Code:
 
 ```bash
-claude mcp add --transport http faultline https://faultline.example.com/mcp --header "Authorization: Bearer fl_pat_…"
+claude mcp add --transport http polundra https://polundra.example.com/mcp --header "Authorization: Bearer fl_pat_…"
 ```
 
 For VS Code, `.mcp.json` in the workspace root, with the token in the
-`FAULTLINE_TOKEN` environment variable:
+`POLUNDRA_TOKEN` environment variable:
 
 ```json
 {
   "mcpServers": {
-    "faultline": {
+    "polundra": {
       "type": "http",
-      "url": "https://faultline.example.com/mcp",
-      "headers": { "Authorization": "Bearer ${FAULTLINE_TOKEN}" }
+      "url": "https://polundra.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${POLUNDRA_TOKEN}" }
     }
   }
 }
@@ -1111,7 +1111,7 @@ Event messages, stack frames and tags are written by the applications that repor
 them, and feedback by the people who use those applications. An assistant reads them as
 data; review what it proposes before acting on it. Answers keep that text inside code
 spans and blocks it cannot close, and say that it is data, so it cannot pass for
-Faultline's own words.
+Polundra's own words.
 Text planted in an event can try to steer an assistant, so give write access only
 to a client that asks before calling `update_issue` or `merge_issues`. For unattended
 use give the assistant [an account of its own](#agents) instead of your token.
@@ -1122,7 +1122,7 @@ An agent that runs without a person at hand (a nightly triage job, a coding agen
 should not hold a personal token: that token reaches every project its owner reads and
 acts in their name. An owner creates an agent on the *AI assistants* page instead:
 
-1. *New agent*: name it and choose the projects it may read. Faultline creates the
+1. *New agent*: name it and choose the projects it may read. Polundra creates the
    account together with a group of its own that grants them; change them later under
    *Groups*. An agent added to another group reads that group's projects too, and
    *Groups → Projects* names the agents of a group for that reason.
@@ -1137,7 +1137,7 @@ Over MCP an agent has only these tools: `list_projects`, `search_issues`, `get_i
 `list_tag_values`, `list_issue_tasks`.
 A token with *Read and write* access adds only `update_issue`, which changes the status,
 assignee and title of an issue. An agent never merges issues or creates tracker tasks:
-Faultline could not take that back. It has no password, no single sign-on, no two-factor
+Polundra could not take that back. It has no password, no single sign-on, no two-factor
 authentication and no role to change. People can assign it an issue of a project it reads;
 the list of assignees marks it *Agent*. `get_event` leaves out the payload
 and the stack trace of an event larger than 256 KB, and a token gets HTTP 429 after 120 requests in a minute.
@@ -1146,15 +1146,15 @@ Give write access only to an agent whose job needs it: text planted in an event 
 the model resolve or hide an issue it should not. An agent may make 30 changes at once and
 then one every 2 minutes; past that `update_issue` changes nothing and says when to try
 again. Status, assignee and title count separately. A restart of the server starts the
-count anew, and several Faultline instances each keep their own. Each change is in the issue's
+count anew, and several Polundra instances each keep their own. Each change is in the issue's
 *History* with the mark *Agent* and the values before and after: to undo one, set the
 earlier value again from the issue's page. If an agent goes wrong, revoke its token first.
 
 *Disable* revokes every token of the agent for good: enabled again, it needs a new one.
 Creating, disabling and enabling an agent, and issuing and revoking its tokens, each write
-a `faultline: audit:` line to the server log with the owner's and the agent's id.
+a `polundra: audit:` line to the server log with the owner's and the agent's id.
 
-Faultline cannot stop planted text from steering a model that reads it, only limit what
+Polundra cannot stop planted text from steering a model that reads it, only limit what
 the agent reaches here. The rest is up to where it runs: give it a disposable runner
 without production secrets, restrict its network to what the job needs, and take its work
 only as a pull request that a person reviews. Events and feedback can hold names and
@@ -1162,30 +1162,30 @@ e-mail addresses, which the agent passes to its model provider: check your
 [data scrubbing](#data-scrubbing) rules first.
 
 An older version would take agents for members who may merge issues and create tasks. To go
-back to one without agents, first run `faultline migrate down` with the current image, one
-migration at a time, until `faultline migrate version` prints `62 clean`. This deletes the
+back to one without agents, first run `polundra migrate down` with the current image, one
+migration at a time, until `polundra migrate version` prints `62 clean`. This deletes the
 agents, their tokens and the history of issues.
 
 ### Skill for admin connections
 
-[`skills/faultline-admin`](skills/faultline-admin/SKILL.md) is an
+[`skills/polundra-admin`](skills/polundra-admin/SKILL.md) is an
 [agent skill](https://agentskills.io) that walks an assistant through three jobs over an
 admin connection: connecting a service end to end, setting up Slack alerts, and silencing
 a noisy source. For Claude Code, install it for all your projects:
 
 ```bash
-mkdir -p ~/.claude/skills/faultline-admin
-curl -fsSL https://raw.githubusercontent.com/ramilS/faultline/main/skills/faultline-admin/SKILL.md \
-  -o ~/.claude/skills/faultline-admin/SKILL.md
+mkdir -p ~/.claude/skills/polundra-admin
+curl -fsSL https://raw.githubusercontent.com/ramilS/polundra/main/skills/polundra-admin/SKILL.md \
+  -o ~/.claude/skills/polundra-admin/SKILL.md
 ```
 
-Use `.claude/skills/faultline-admin` in a repository instead to share it with a team.
-Claude Code then picks it up on its own, or when you type `/faultline-admin`. For another
+Use `.claude/skills/polundra-admin` in a repository instead to share it with a team.
+Claude Code then picks it up on its own, or when you type `/polundra-admin`. For another
 assistant that supports skills, copy the folder to where it looks for them.
 
 ## Inviting users by link
 
-Faultline sends no email. Instead an owner creates an invite under **Administration →
+Polundra sends no email. Instead an owner creates an invite under **Administration →
 Users → Invite by link**: the invitee's email address, optionally a group to
 join, and how long the link stays valid (1, 7, 14 or 30 days; 7 by default).
 The dashboard shows the link `https://<your host>/invite/<token>` once; send it
@@ -1247,7 +1247,7 @@ the reset is written to the server log. An owner who is locked out themselves
 resets it from the host:
 
 ```sh
-docker compose exec faultline faultline user mfa-reset --email admin@example.com
+docker compose exec polundra polundra user mfa-reset --email admin@example.com
 ```
 
 What it does not cover:
@@ -1259,7 +1259,7 @@ What it does not cover:
   not two-factor authentication is on; the browser consent for an MCP client
   happens in a signed-in dashboard session, which already passed it.
 - **The TOTP secret is stored in the database in plain text**, like notification
-  credentials: faultline has no encryption key for stored secrets. Anyone who can
+  credentials: polundra has no encryption key for stored secrets. Anyone who can
   read the database can generate codes, so protect it and its backups as you would
   the password hashes next to it. Recovery codes are stored only as SHA-256 hashes.
 
@@ -1278,13 +1278,13 @@ places:
   immediately.
 
 Every provider uses the same redirect URI, `/api/v1/auth/sso/callback` on your
-Faultline host: `FAULTLINE_OIDC_REDIRECT_URL` when set, otherwise derived from
-`FAULTLINE_PUBLIC_URL` when that is `https` (or `localhost`). Register it with
+Polundra host: `POLUNDRA_OIDC_REDIRECT_URL` when set, otherwise derived from
+`POLUNDRA_PUBLIC_URL` when that is `https` (or `localhost`). Register it with
 each provider. Without either, providers cannot be added through the API.
 
 ### What every provider is configured with
 
-- **Issuer**: Faultline reads the endpoints and signing keys from the issuer's
+- **Issuer**: Polundra reads the endpoints and signing keys from the issuer's
   `/.well-known/openid-configuration`, and refuses a document that names another
   issuer. `https` only (`http` is accepted for `localhost`).
 - **Client id and secret**: a confidential client using the authorization-code
@@ -1298,7 +1298,7 @@ each provider. Without either, providers cannot be added through the API.
   subject). Map only claims the provider itself verifies: a claim the user can
   edit lets them choose their own email or groups.
 - **Allowed domains and allowed groups**: at least one entry in either list is
-  required — Faultline never admits everyone a provider knows. Both are matched
+  required — Polundra never admits everyone a provider knows. Both are matched
   **exactly**: `company.com` admits that domain only, not `evil-company.com` or
   `eu.company.com`, and the group `eng` is not `engineering`. With both lists
   set an account needs both. The email must be present and `email_verified`
@@ -1312,37 +1312,37 @@ add it again. **Deleting a provider unlinks every account linked through it**:
 the accounts stay, and their members sign in another way. The client secret is
 stored in the database in plain text, like notification credentials, and is
 never returned by the API: leave it empty when editing to keep it. Before
-saving, Faultline runs discovery against the issuer, so a typo is refused
+saving, Polundra runs discovery against the issuer, so a typo is refused
 instead of breaking the sign-in page.
 
 ### Environment variables
 
 | Variable | Meaning |
 |---|---|
-| `FAULTLINE_OIDC_CLIENT_ID` | OAuth client id. **This one is the switch** for the environment's provider: it is off while this is unset. |
-| `FAULTLINE_OIDC_PROVIDER` | `google` (default), `zitadel` or `generic`. |
-| `FAULTLINE_OIDC_ISSUER` | `https://accounts.google.com` for Google; your instance URL for Zitadel, e.g. `https://auth.example.com`; the issuer URL for any other provider. |
-| `FAULTLINE_OIDC_CLIENT_SECRET` | OAuth client secret. |
-| `FAULTLINE_OIDC_REDIRECT_URL` | The redirect URI registered with the provider, Faultline's `/api/v1/auth/sso/callback`. Required with `FAULTLINE_OIDC_CLIENT_ID`; on its own it sets the redirect URI for providers added through the API. |
-| `FAULTLINE_OIDC_ALLOWED_HD` | Google only. Comma-separated Workspace domains permitted to sign in. |
-| `FAULTLINE_OIDC_ALLOWED_ORGS` | Zitadel only. Comma-separated organization ids permitted to sign in. |
-| `FAULTLINE_OIDC_ALLOWED_DOMAINS` | `generic` only. Comma-separated domains permitted to sign in. |
-| `FAULTLINE_OIDC_ALLOWED_GROUPS` | `generic` only. Comma-separated groups permitted to sign in. |
-| `FAULTLINE_OIDC_SLUG` | `generic` only, `oidc` by default. The provider's slug. |
-| `FAULTLINE_OIDC_SCOPES` | `generic` only. Extra scopes, separated by spaces or commas. |
-| `FAULTLINE_OIDC_USERINFO` | `generic` only, `false` by default. `true` also reads claims from the userinfo endpoint. |
-| `FAULTLINE_OIDC_EMAIL_CLAIM`, `FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM`, `FAULTLINE_OIDC_NAME_CLAIM`, `FAULTLINE_OIDC_DOMAIN_CLAIM`, `FAULTLINE_OIDC_GROUPS_CLAIM` | `generic` only. Claim names, when they differ from the defaults above. |
-| `FAULTLINE_OIDC_NAME` | Optional. The button label: `Google`, `Zitadel` or `SSO` by default. |
-| `FAULTLINE_OIDC_LINK_BY_EMAIL` | Optional, `true` by default, as before this switch existed. `false` refuses a first sign-in whose email belongs to an existing account. |
-| `FAULTLINE_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Takes effect only if a provider exists at startup. |
+| `POLUNDRA_OIDC_CLIENT_ID` | OAuth client id. **This one is the switch** for the environment's provider: it is off while this is unset. |
+| `POLUNDRA_OIDC_PROVIDER` | `google` (default), `zitadel` or `generic`. |
+| `POLUNDRA_OIDC_ISSUER` | `https://accounts.google.com` for Google; your instance URL for Zitadel, e.g. `https://auth.example.com`; the issuer URL for any other provider. |
+| `POLUNDRA_OIDC_CLIENT_SECRET` | OAuth client secret. |
+| `POLUNDRA_OIDC_REDIRECT_URL` | The redirect URI registered with the provider, Polundra's `/api/v1/auth/sso/callback`. Required with `POLUNDRA_OIDC_CLIENT_ID`; on its own it sets the redirect URI for providers added through the API. |
+| `POLUNDRA_OIDC_ALLOWED_HD` | Google only. Comma-separated Workspace domains permitted to sign in. |
+| `POLUNDRA_OIDC_ALLOWED_ORGS` | Zitadel only. Comma-separated organization ids permitted to sign in. |
+| `POLUNDRA_OIDC_ALLOWED_DOMAINS` | `generic` only. Comma-separated domains permitted to sign in. |
+| `POLUNDRA_OIDC_ALLOWED_GROUPS` | `generic` only. Comma-separated groups permitted to sign in. |
+| `POLUNDRA_OIDC_SLUG` | `generic` only, `oidc` by default. The provider's slug. |
+| `POLUNDRA_OIDC_SCOPES` | `generic` only. Extra scopes, separated by spaces or commas. |
+| `POLUNDRA_OIDC_USERINFO` | `generic` only, `false` by default. `true` also reads claims from the userinfo endpoint. |
+| `POLUNDRA_OIDC_EMAIL_CLAIM`, `POLUNDRA_OIDC_EMAIL_VERIFIED_CLAIM`, `POLUNDRA_OIDC_NAME_CLAIM`, `POLUNDRA_OIDC_DOMAIN_CLAIM`, `POLUNDRA_OIDC_GROUPS_CLAIM` | `generic` only. Claim names, when they differ from the defaults above. |
+| `POLUNDRA_OIDC_NAME` | Optional. The button label: `Google`, `Zitadel` or `SSO` by default. |
+| `POLUNDRA_OIDC_LINK_BY_EMAIL` | Optional, `true` by default, as before this switch existed. `false` refuses a first sign-in whose email belongs to an existing account. |
+| `POLUNDRA_SSO_ONLY_MEMBERS` | Optional, `false` by default. `true` turns off password sign-in for members; see [below](#password-sign-in-only-for-the-owner). Takes effect only if a provider exists at startup. |
 
-Once `FAULTLINE_OIDC_CLIENT_ID` is set, the issuer, secret, redirect URL and the
+Once `POLUNDRA_OIDC_CLIENT_ID` is set, the issuer, secret, redirect URL and the
 allowlist of the chosen provider are required, and the variables of the other
 providers must stay empty: the process refuses to start rather than falling back
 to a permissive default. It also refuses to start when a provider added through
 the API has the environment provider's slug.
 
-`FAULTLINE_OIDC_ALLOWED_HD` is matched exactly, case-insensitively, against
+`POLUNDRA_OIDC_ALLOWED_HD` is matched exactly, case-insensitively, against
 the `hd` claim inside the verified ID token. It is not the email domain:
 configuring `company.com` admits `hd == "company.com"` and nothing else — not
 somebody whose address merely ends in `@company.com`. A personal Google account
@@ -1351,9 +1351,9 @@ dashboard, the *Google Workspace* preset sets the domain claim to `hd` for the
 same effect.
 
 For Zitadel, register a Web application with a client secret and the redirect
-URI above. Faultline requests the `urn:zitadel:iam:user:resourceowner` scope
+URI above. Polundra requests the `urn:zitadel:iam:user:resourceowner` scope
 and reads the profile from the userinfo endpoint, so the application's "User
-Info inside ID Token" option is not needed. `FAULTLINE_OIDC_ALLOWED_ORGS` is
+Info inside ID Token" option is not needed. `POLUNDRA_OIDC_ALLOWED_ORGS` is
 matched exactly against `urn:zitadel:iam:user:resourceowner:id`, the id of
 the organization that owns the user — the organization id from the Zitadel
 console, not its name or domain. A user of another organization on the same
@@ -1369,13 +1369,13 @@ What a first sign-in produces:
 
 - A **member** account with no group membership. Members reach projects only
   through groups, and there is no seed group, so a new member sees no projects
-  until an owner adds them to one (**Administration → Groups**, or `faultline group
+  until an owner adds them to one (**Administration → Groups**, or `polundra group
   members --add`). This is deliberate: no IdP attribute is mapped to a
-  faultline role, so signing in cannot grant access to anything.
+  polundra role, so signing in cannot grant access to anything.
 - No [two-factor](#two-factor-authentication) step: the identity provider
   owns it.
 - A session that lasts **12 hours**, against 7 days for a password session.
-  Faultline speaks no SCIM, so it never learns that an IdP account was
+  Polundra speaks no SCIM, so it never learns that an IdP account was
   disabled; session expiry is its only revocation mechanism, and the shorter
   lifetime is what bounds how long a disabled IdP account keeps working.
 
@@ -1402,7 +1402,7 @@ first Zitadel sign-in.
 
 The sign-in callback is rate-limited **per source address**, not per account,
 because at that point in the flow there is no account yet to key on. If you
-terminate TLS at a reverse proxy, faultline sees the proxy's address for
+terminate TLS at a reverse proxy, polundra sees the proxy's address for
 everyone, so the limit becomes deployment-wide: five sign-ins burst, then one
 every twelve seconds. A team arriving together drains that in about two
 minutes — a refused caller re-clicks the sign-in button — but it is worth
@@ -1410,7 +1410,7 @@ knowing before you conclude SSO is broken.
 
 ### Password sign-in only for the owner
 
-With `FAULTLINE_SSO_ONLY_MEMBERS=true` members sign in only through the
+With `POLUNDRA_SSO_ONLY_MEMBERS=true` members sign in only through the
 identity provider:
 
 - A member's password sign-in fails with the same *invalid credentials* as a
@@ -1435,80 +1435,80 @@ identity provider:
 next to `sso.providers`, the slug and name of each provider.
 
 > **Before enabling this in production, complete one manual sign-in against
-> the real provider.** The automated tests verify faultline's own OIDC handling
+> the real provider.** The automated tests verify polundra's own OIDC handling
 > against a locally signed token, with real signatures and real discovery — but
 > a test IdP cannot reproduce a provider-specific quirk. That gap is known and
 > accepted; the manual sign-in is what closes it.
 
 ## Metrics
 
-Faultline can serve Prometheus metrics at `GET /metrics`. It is off by default
-and never served on the public listener: set `FAULTLINE_METRICS_ADDR` to a
+Polundra can serve Prometheus metrics at `GET /metrics`. It is off by default
+and never served on the public listener: set `POLUNDRA_METRICS_ADDR` to a
 second address, and only that listener answers `/metrics`.
 
 ```sh
-FAULTLINE_METRICS_ADDR=:9090
-FAULTLINE_METRICS_TOKEN=$(openssl rand -hex 24)   # optional, 16 characters minimum
+POLUNDRA_METRICS_ADDR=:9090
+POLUNDRA_METRICS_TOKEN=$(openssl rand -hex 24)   # optional, 16 characters minimum
 ```
 
 With a token set, a scrape must send `Authorization: Bearer <token>`; anything
 else gets `401`. Without one, whoever can reach the address can read the
 metrics, so leave the token empty only when the address is reachable by your
 scraper alone. Compose passes both variables through but does not publish the
-port: a Prometheus on the same Docker network scrapes `faultline:9090`.
+port: a Prometheus on the same Docker network scrapes `polundra:9090`.
 
 ```yaml
 scrape_configs:
-  - job_name: faultline
+  - job_name: polundra
     static_configs:
-      - targets: ["faultline:9090"]
+      - targets: ["polundra:9090"]
     authorization:
-      credentials_file: /etc/prometheus/faultline-token
+      credentials_file: /etc/prometheus/polundra-token
 ```
 
 No metric carries a project, issue or key label, so nothing tenant-specific is
 published and the number of series is fixed:
 
-- `faultline_ingest_envelopes_accepted_total`, and
-  `faultline_ingest_envelopes_rejected_total{reason}` with `reason` one of
+- `polundra_ingest_envelopes_accepted_total`, and
+  `polundra_ingest_envelopes_rejected_total{reason}` with `reason` one of
   `auth`, `origin`, `size`, `parse`, `rate_limit`, `spike_protection`, `spill_full`, `internal`.
-- `faultline_ingest_events_accepted_total` — error events in accepted
+- `polundra_ingest_events_accepted_total` — error events in accepted
   envelopes, counted before deduplication.
-- `faultline_ingest_envelope_items_total{type,outcome}` — items of accepted
+- `polundra_ingest_envelope_items_total{type,outcome}` — items of accepted
   envelopes. `outcome` is `stored` for `event`, `transaction`, `feedback` and
   `user_report`, and `dropped`
   for every other type (sessions, client reports, attachments…); a type outside
   Sentry's documented list is counted as `other`.
-- `faultline_ingest_request_duration_seconds{outcome}` — a histogram of the
+- `polundra_ingest_request_duration_seconds{outcome}` — a histogram of the
   ingest endpoint's own time per request, `accepted` or `rejected`.
-- `faultline_spill_sealed_segments`, `faultline_spill_bytes`,
-  `faultline_spill_max_bytes` — the durable spill log's replay backlog, present
-  only with `FAULTLINE_SPILL_ENABLED=true`. Ingest answers `429` once
-  `faultline_spill_bytes` would pass the maximum.
-- `faultline_notification_deliveries_total{outcome}` — deliveries that were
+- `polundra_spill_sealed_segments`, `polundra_spill_bytes`,
+  `polundra_spill_max_bytes` — the durable spill log's replay backlog, present
+  only with `POLUNDRA_SPILL_ENABLED=true`. Ingest answers `429` once
+  `polundra_spill_bytes` would pass the maximum.
+- `polundra_notification_deliveries_total{outcome}` — deliveries that were
   `sent`, `retried`, `abandoned`, or `muted` by a mute rule and dropped unsent,
-  and `faultline_notification_deliveries_pending`
+  and `polundra_notification_deliveries_pending`
   — the outbox size, read from the database on each scrape.
-- `faultline_tracker_create_total{kind,outcome}` — tasks asked of issue trackers:
+- `polundra_tracker_create_total{kind,outcome}` — tasks asked of issue trackers:
   `linked`, `failed`, or `conflict` when the issue already had one, and
-  `faultline_tracker_create_duration_seconds{kind}` — a histogram of the time the
+  `polundra_tracker_create_duration_seconds{kind}` — a histogram of the time the
   tracker took.
-- `faultline_db_pool_*` — the connection pool: connections in use, idle and in
+- `polundra_db_pool_*` — the connection pool: connections in use, idle and in
   total against the limit, and how often and how long acquires waited.
 - The standard `go_*` and `process_*` collectors.
 
-A failed outbox query drops only `faultline_notification_deliveries_pending`
+A failed outbox query drops only `polundra_notification_deliveries_pending`
 from that scrape and is logged; the rest is still served. If the metrics
 address cannot be bound, the process stops instead of running without it.
 
 ## Repository layout
 
-- `cmd/faultline` — the single server process entrypoint
+- `cmd/polundra` — the single server process entrypoint
 - `internal` — backend module boundaries and infrastructure
 - `web` — the embedded React dashboard
 - `migrations` — PostgreSQL and TimescaleDB migrations
 - `skills` — agent skills for assistants connected over [MCP](#mcp)
-- `e2e` — real Sentry SDKs run against a disposable Faultline; see
+- `e2e` — real Sentry SDKs run against a disposable Polundra; see
   [e2e/README.md](e2e/README.md) for why unit tests cannot replace it
 
 ## Development
@@ -1550,4 +1550,4 @@ order.
 
 ## License
 
-Faultline is released under the [MIT License](LICENSE).
+Polundra is released under the [MIT License](LICENSE).

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 type changePersonResponse struct {

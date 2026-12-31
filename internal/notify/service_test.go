@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 type memoryChannels struct {
@@ -101,7 +101,7 @@ func validTelegram() ChannelInput {
 
 func validWebhook() ChannelInput {
 	return ChannelInput{
-		Name: "Hook", Kind: KindWebhook, Target: "https://hooks.example/faultline",
+		Name: "Hook", Kind: KindWebhook, Target: "https://hooks.example/polundra",
 		Enabled: true, NotifyNew: true, Environments: []string{}, MinLevel: "debug",
 	}
 }
@@ -164,7 +164,7 @@ func TestCreateNormalizesInput(t *testing.T) {
 	repository := newMemoryChannels()
 	input := validTelegram()
 	input.Name = "  Ops chat "
-	input.Target = " @faultline_alerts "
+	input.Target = " @polundra_alerts "
 	input.Environments = []string{" production", "production", "staging "}
 
 	if _, err := NewService(repository, nil, ServiceOptions{}).Create(t.Context(), 1, input); err != nil {
@@ -172,7 +172,7 @@ func TestCreateNormalizesInput(t *testing.T) {
 	}
 
 	stored := repository.lastCreate
-	if stored.Name != "Ops chat" || stored.Target != "@faultline_alerts" || !reflect.DeepEqual(stored.Environments, []string{"production", "staging"}) {
+	if stored.Name != "Ops chat" || stored.Target != "@polundra_alerts" || !reflect.DeepEqual(stored.Environments, []string{"production", "staging"}) {
 		t.Fatalf("stored input = %+v", stored)
 	}
 }
@@ -220,13 +220,13 @@ func TestSendTestUsesTheStoredDestination(t *testing.T) {
 	repository.secrets[3] = "123456789:token"
 	transport := &recordingTransport{}
 
-	err := NewService(repository, transport, ServiceOptions{PublicURL: "https://faultline.example/"}).SendTest(t.Context(), 1, 3, ProjectRef{Slug: "shop", Name: "Shop", IconEmoji: "🛒"})
+	err := NewService(repository, transport, ServiceOptions{PublicURL: "https://polundra.example/"}).SendTest(t.Context(), 1, 3, ProjectRef{Slug: "shop", Name: "Shop", IconEmoji: "🛒"})
 
 	if err != nil {
 		t.Fatalf("SendTest = %v", err)
 	}
 	want := Destination{Kind: KindTelegram, Target: "-100", Secret: "123456789:token"}
-	if !reflect.DeepEqual(transport.destination, want) || transport.notification.ProjectEmoji != "🛒" || transport.notification.Trigger != TriggerTest || transport.notification.IssueURL != "https://faultline.example/shop/issues" {
+	if !reflect.DeepEqual(transport.destination, want) || transport.notification.ProjectEmoji != "🛒" || transport.notification.Trigger != TriggerTest || transport.notification.IssueURL != "https://polundra.example/shop/issues" {
 		t.Fatalf("sent %+v to %+v", transport.notification, transport.destination)
 	}
 }
@@ -276,7 +276,7 @@ func TestCreateAcceptsPrivateAddressesWhenAllowedAndAnyHostname(t *testing.T) {
 		allowPrivate bool
 	}{
 		{"http://10.0.0.5/hook", true},
-		{"http://n8n:5678/webhook/faultline", false},
+		{"http://n8n:5678/webhook/polundra", false},
 		{"https://hooks.example.com/x", false},
 	} {
 		input := validWebhook()
@@ -561,9 +561,9 @@ func TestInstanceTestMessageLinksNowhere(t *testing.T) {
 	repository := newMemoryChannels(Channel{ID: 3, Kind: KindWebhook, Target: "https://hooks.example/x"})
 	transport := &recordingTransport{}
 
-	err := NewService(repository, transport, ServiceOptions{PublicURL: "https://faultline.example/"}).SendTest(t.Context(), InstanceScope, 3, ProjectRef{Name: "Faultline"})
+	err := NewService(repository, transport, ServiceOptions{PublicURL: "https://polundra.example/"}).SendTest(t.Context(), InstanceScope, 3, ProjectRef{Name: "Polundra"})
 
-	if err != nil || transport.notification.IssueURL != "" || transport.notification.ProjectName != "Faultline" {
+	if err != nil || transport.notification.IssueURL != "" || transport.notification.ProjectName != "Polundra" {
 		t.Fatalf("SendTest = %v, sent %+v", err, transport.notification)
 	}
 }

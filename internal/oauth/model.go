@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 const (

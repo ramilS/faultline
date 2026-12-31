@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 const (

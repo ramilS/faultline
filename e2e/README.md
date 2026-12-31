@@ -2,7 +2,7 @@
 
 Twelve tasks of unit and integration tests assert against our reading of the
 Sentry ingestion protocol. A bug in that reading is shared by the code and its
-tests, so only a real Sentry SDK talking to a real, running Faultline can find
+tests, so only a real Sentry SDK talking to a real, running Polundra can find
 it. This harness is that check.
 
 Two SDK families, deliberately:
@@ -16,11 +16,11 @@ other test of the source map upload protocol — unit and integration alike —
 parses a bundle that our own code also built, so a divergence between our
 reading of the wire format and the real CLI's would stay green through both
 sides changing together. Only a real `sentry-cli` talking to a real,
-running Faultline can catch that.
+running Polundra can catch that.
 
 Each family runs twice: the current major from `e2e/`, and the previous major
 from `e2e/legacy/` (`@sentry/node` 10, `sentry-sdk` 2). Clients in the field do
-not upgrade when Faultline does, so a protocol change that only the newest SDK
+not upgrade when Polundra does, so a protocol change that only the newest SDK
 survives is a regression. `e2e/legacy/` is left out of `dependabot.yml` on
 purpose; move a version there by hand when a new major lands in `e2e/`. Each
 run asserts the major it loaded, so a resolution mistake cannot test the same
@@ -41,7 +41,7 @@ through a real call stack. The harness asserts on the resulting issue's
   oldest-first, so the outer exception is the last element — nothing in the
   unit tests independently proves that ordering; only a real SDK can.
 - **Culprit** must name the function that threw, not the process entry point.
-  Sentry's `stacktrace.frames` are caller-to-callee; Faultline reverses them
+  Sentry's `stacktrace.frames` are caller-to-callee; Polundra reverses them
   to callee-first before reading the first in-app frame. If that reversal
   were backwards, culprit would be the entry point on every issue.
 
@@ -57,7 +57,7 @@ or directly:
 ./e2e/run.sh
 ```
 
-`FAULTLINE_PORT` (default `18080`) selects the port the disposable server
+`POLUNDRA_PORT` (default `18080`) selects the port the disposable server
 binds — port 8080 is commonly taken locally.
 
 ## What it does
@@ -67,13 +67,13 @@ binds — port 8080 is commonly taken locally.
 
 1. Starts a disposable TimescaleDB container (same image and pattern as
    `internal/testdatabase`, used by `make test-integration`).
-2. Builds the `faultline` binary and runs `faultline migrate up` against it.
+2. Builds the `polundra` binary and runs `polundra migrate up` against it.
 3. Seeds a project, an ingest key, and an artifact token **directly via
    SQL** — keys are stored in plaintext, so this needs no admin-login dance,
    matching established local practice for ingestion E2E on this repo.
-4. Starts `faultline` on `FAULTLINE_PORT` and waits for `/readyz`.
-5. Exports the seeded DSN and project id as `FAULTLINE_E2E_DSN` and
-   `FAULTLINE_E2E_PROJECT_ID`, plus the DB container name and a random nonce,
+4. Starts `polundra` on `POLUNDRA_PORT` and waits for `/readyz`.
+5. Exports the seeded DSN and project id as `POLUNDRA_E2E_DSN` and
+   `POLUNDRA_E2E_PROJECT_ID`, plus the DB container name and a random nonce,
    then runs the `sentry-cli` checks followed by the SDK checks, current and
    previous major of each.
 
@@ -81,7 +81,7 @@ binds — port 8080 is commonly taken locally.
 
 Installs its own dependencies (`e2e/package.json` — deliberately outside the
 root npm workspace, so `@sentry/node` never enters the production dependency
-graph), initializes the SDK against `FAULTLINE_E2E_DSN`, and throws a real
+graph), initializes the SDK against `POLUNDRA_E2E_DSN`, and throws a real
 nested error three call frames deep. `Sentry.captureException` +
 `Sentry.flush` deliver it over the query-string auth path.
 
@@ -89,7 +89,7 @@ nested error three call frames deep. `Sentry.captureException` +
 
 Same shape, run against a throwaway virtualenv (`e2e/.venv`, created and
 populated from `e2e/requirements.txt` by `run.sh`). Delivers over the
-`X-Sentry-Auth` header path — the second auth form Faultline accepts.
+`X-Sentry-Auth` header path — the second auth form Polundra accepts.
 
 ### The real `sentry-cli` check (inline in `run.sh`)
 
@@ -110,7 +110,7 @@ The check itself, run by `run.sh` for each CLI before the SDK checks:
    this step the manifest carries no debug-id header and the assertion below
    can never pass.
 3. Runs the upload under a release of its own, authenticated with the seeded
-   artifact bearer token, against the running Faultline.
+   artifact bearer token, against the running Polundra.
 4. Asserts on the **shape of the stored rows**, not merely a 200: it queries
    `source_map_refs` directly via SQL for that release's release+path ref and
    a debug-id ref, and confirms both point at the same `blob_id` — proving the one file the
@@ -139,7 +139,7 @@ consistently to verification.
 ## Why real SDKs, not a hand-written HTTP client
 
 A hand-written fixture that posts a Sentry-shaped envelope would only prove
-that Faultline agrees with our own reading of the spec — the exact thing
+that Polundra agrees with our own reading of the spec — the exact thing
 under test. `@sentry/node` and `sentry-sdk` are Sentry's own client
 implementations: their envelope construction, auth headers, gzip framing, and
 frame/exception ordering come from Sentry, not from us.
@@ -150,8 +150,8 @@ If a run is interrupted in a way the trap can't catch (e.g. `kill -9` on the
 shell itself), remove the stray container by name:
 
 ```sh
-docker ps -a --filter name=faultline-e2e-db
-docker rm --force faultline-e2e-db-<pid>
+docker ps -a --filter name=polundra-e2e-db
+docker rm --force polundra-e2e-db-<pid>
 ```
 
 `e2e/node_modules` and `e2e/.venv` are left in place between runs (like any

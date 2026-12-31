@@ -5,8 +5,8 @@ package postgres_test
 import (
 	"testing"
 
-	"github.com/ramilS/faultline/internal/testdatabase"
-	"github.com/ramilS/faultline/migrations"
+	"github.com/ramilS/polundra/internal/testdatabase"
+	"github.com/ramilS/polundra/migrations"
 )
 
 func TestRollingBackAgentAccountsRemovesAssignedAgents(t *testing.T) {

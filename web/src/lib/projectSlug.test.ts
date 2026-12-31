@@ -4,16 +4,16 @@ import { test } from "node:test";
 import { pathInProject, projectSlugFromPath, slugFromName } from "./projectSlug.ts";
 
 const cases: ReadonlyArray<[string, string | null, string]> = [
-  ["/faultline/issues", "faultline", "stream"],
-  ["/faultline/issues/123", "faultline", "issue detail"],
-  ["/faultline/settings/keys", "faultline", "settings"],
+  ["/polundra/issues", "polundra", "stream"],
+  ["/polundra/issues/123", "polundra", "issue detail"],
+  ["/polundra/settings/keys", "polundra", "settings"],
   ["/my-app-2/issues", "my-app-2", "slug with digits and dashes"],
   ["/projects", null, "the projects index is not a project"],
   ["/login", null, "login is not a project"],
   ["/issues", null, "the every-project issue list is not a project"],
   ["/", null, "root"],
   ["", null, "empty path"],
-  ["/faultline", "faultline", "bare project path"]
+  ["/polundra", "polundra", "bare project path"]
 ];
 
 for (const [path, expected, reason] of cases) {
@@ -31,7 +31,7 @@ test("reserved segments never resolve to a project", () => {
 });
 
 test("a trailing slash does not change the slug", () => {
-  assert.equal(projectSlugFromPath("/faultline/"), "faultline");
+  assert.equal(projectSlugFromPath("/polundra/"), "polundra");
 });
 
 test("switching the project keeps the settings section and nothing else", () => {

@@ -33,12 +33,12 @@ const github: TrackerIntegration = {
   target: "https://api.github.com",
   header_names: [],
   body_template: "",
-  settings: { repository: "acme/shop", labels: ["bug", "faultline"] }
+  settings: { repository: "acme/shop", labels: ["bug", "polundra"] }
 };
 
 const FILLED: Record<TrackerKind, Partial<TrackerFormValues>> = {
   linear: { team: " ENG ", labels: "a1b2c3d4-0000-4000-8000-000000000000" },
-  github: { repository: " acme/shop ", labels: "bug, faultline, bug" },
+  github: { repository: " acme/shop ", labels: "bug, polundra, bug" },
   gitlab: { project: "acme/shop" },
   jira: { target: "https://acme.atlassian.net", email: "bot@example.com", project: "SHOP" },
   youtrack: { target: "https://acme.youtrack.cloud", project: "SHOP" },
@@ -54,7 +54,7 @@ const create = (kind: TrackerKind, changes: Partial<TrackerFormValues> = {}) => 
 test("each kind sends only its own settings", () => {
   const settings = (kind: TrackerKind) => toTrackerInput(filled(kind), false, false).settings;
   assert.deepEqual(settings("linear"), { team: "ENG", labels: ["a1b2c3d4-0000-4000-8000-000000000000"] });
-  assert.deepEqual(settings("github"), { repository: "acme/shop", labels: ["bug", "faultline"] });
+  assert.deepEqual(settings("github"), { repository: "acme/shop", labels: ["bug", "polundra"] });
   assert.deepEqual(settings("gitlab"), { project: "acme/shop", labels: [] });
   assert.deepEqual(settings("jira"), { email: "bot@example.com", project: "SHOP", issue_type: "Task", labels: [] });
   assert.deepEqual(settings("youtrack"), { project: "SHOP" });

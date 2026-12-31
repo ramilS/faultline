@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 func TestAdminToolsAreTypedAndHonestAboutWhatTheyDestroy(t *testing.T) {
@@ -112,7 +112,7 @@ func TestGetProjectSettingsLeadsWithWhatNeedsAttention(t *testing.T) {
 func TestGetProjectSettingsOfAHealthyProject(t *testing.T) {
 	answer := callAdmin(t, newAdminWorld().connect(t), "get_project_settings", `{"project":"web"}`)
 
-	assertContains(t, answer.text, "Nothing needs attention.", "https://aaaa1111bbbb@faultline.example/7")
+	assertContains(t, answer.text, "Nothing needs attention.", "https://aaaa1111bbbb@polundra.example/7")
 }
 
 func TestProjectSettingsListEveryItem(t *testing.T) {
@@ -227,7 +227,7 @@ func TestCreateProjectAnswersWithTheDSN(t *testing.T) {
 
 	answer := callAdmin(t, world.connect(t), "create_project", `{"slug":"billing","name":"Billing","platform":"go"}`)
 
-	assertContains(t, answer.text, "```\nhttps://cccc2222dddd@faultline.example/8\n```", dashboardURL+"/billing/settings/keys")
+	assertContains(t, answer.text, "```\nhttps://cccc2222dddd@polundra.example/8\n```", dashboardURL+"/billing/settings/keys")
 	if key := world.keys[len(world.keys)-1]; key.RateLimitRPS != 200 || key.RateLimitBurst != 1000 || key.ProjectID != 8 {
 		t.Fatalf("created key = %+v, want the dashboard's default limits", key)
 	}
@@ -310,7 +310,7 @@ func TestManageDSNKey(t *testing.T) {
 	session := world.connect(t)
 
 	created := callAdmin(t, session, "manage_dsn_key", `{"project":"web","action":"create"}`)
-	assertContains(t, created.text, "https://cccc2222dddd@faultline.example/7")
+	assertContains(t, created.text, "https://cccc2222dddd@polundra.example/7")
 
 	revoked := callAdmin(t, session, "manage_dsn_key", `{"project":"web","action":"revoke","key_id":21}`)
 	assertContains(t, revoked.text, "Revoked DSN key 21", "aaaa••••bbbb")

@@ -1,4 +1,4 @@
-// Package migration runs Faultline's embedded database migrations.
+// Package migration runs Polundra's embedded database migrations.
 package migration
 
 import (
@@ -13,7 +13,7 @@ import (
 	pgxmigrate "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 
-	"github.com/ramilS/faultline/migrations"
+	"github.com/ramilS/polundra/migrations"
 )
 
 // Action identifies a supported migration operation.

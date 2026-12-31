@@ -73,12 +73,12 @@ func TestTOTPURICarriesTheSecretAndParameters(t *testing.T) {
 	if uri.Scheme != "otpauth" || uri.Host != "totp" {
 		t.Fatalf("uri = %s, want otpauth://totp/...", uri)
 	}
-	if label := strings.TrimPrefix(uri.Path, "/"); label != "Faultline:ann+ops@example.com" {
+	if label := strings.TrimPrefix(uri.Path, "/"); label != "Polundra:ann+ops@example.com" {
 		t.Fatalf("label = %q", label)
 	}
 	query := uri.Query()
 	want := map[string]string{
-		"secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "Faultline",
+		"secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "issuer": "Polundra",
 		"algorithm": "SHA1", "digits": "6", "period": "30",
 	}
 	for key, value := range want {

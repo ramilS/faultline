@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 type issueLabelStore struct {

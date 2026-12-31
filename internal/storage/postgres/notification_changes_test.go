@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 func TestIssueChangesCarryTheBatchEventsWithTheirTags(t *testing.T) {

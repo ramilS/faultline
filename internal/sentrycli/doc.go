@@ -3,7 +3,7 @@
 // bundler plugin, which wraps the same binary — requires to upload source maps.
 //
 // Chunks are addressed by SHA-1 because sentry-cli fixes that choice; the
-// assembled map content is addressed by SHA-256 the way the rest of Faultline
+// assembled map content is addressed by SHA-256 the way the rest of Polundra
 // addresses artifacts. The two are distinct types here so neither can be
 // passed where the other belongs.
 //

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Capture two envelopes from a real SDK, one per run.
 # usage: capture.sh <language> <name> <image> <command...>
-# The program in <language>/src reads its DSN from FAULTLINE_CAPTURE_DSN.
+# The program in <language>/src reads its DSN from POLUNDRA_CAPTURE_DSN.
 set -eu
 language=$1
 name=$2
@@ -31,7 +31,7 @@ for run in 1 2; do
   docker run --rm \
     --add-host=host.docker.internal:host-gateway \
     -v "$root/$language/src:/work" -w /work \
-    -e "FAULTLINE_CAPTURE_DSN=http://fixturekey@host.docker.internal:$port/1" \
+    -e "POLUNDRA_CAPTURE_DSN=http://fixturekey@host.docker.internal:$port/1" \
     "$image" "$@"
   wait "$listener"
 done

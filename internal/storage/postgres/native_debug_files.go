@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/native"
+	"github.com/ramilS/polundra/internal/native"
 )
 
 type nativeDebugFileRepository struct {

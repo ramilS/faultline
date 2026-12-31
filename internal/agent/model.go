@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 const maxNameRunes = 60

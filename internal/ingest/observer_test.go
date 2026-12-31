@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/spill"
+	"github.com/ramilS/polundra/internal/spill"
 )
 
 type recordingObserver struct {

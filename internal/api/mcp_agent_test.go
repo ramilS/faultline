@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 func (w *triageWorld) agentDependencies(scope apitoken.Scope) api.MCPDependencies {

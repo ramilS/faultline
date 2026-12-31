@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 // emptySpikeStore reports a project with no history, so only the floor

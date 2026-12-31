@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/sentrycli"
-	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sourcemap"
 )
 
 const (
@@ -160,7 +160,7 @@ func newSentryCLIFixture(t *testing.T) (*SentryCLIHandler, *sentryCLIFixture) {
 	return handler, fixture
 }
 
-// The org segment is accepted and discarded — Faultline has no organizations,
+// The org segment is accepted and discarded — Polundra has no organizations,
 // and authorization rests entirely on the artifact token. A
 // handler that validated the segment would reject every correctly configured
 // plugin.
@@ -1050,7 +1050,7 @@ func buildBundleZip(t *testing.T, manifest string, entries map[string]string) []
 	return buf.Bytes()
 }
 
-const emptyMultipartContentType = "multipart/form-data; boundary=faultline-empty-boundary"
+const emptyMultipartContentType = "multipart/form-data; boundary=polundra-empty-boundary"
 
 // emptyMultipart produces a valid multipart body with no parts, for tests
 // that only need UploadChunks to authenticate and run its sweep without
@@ -1059,7 +1059,7 @@ func emptyMultipart(t *testing.T) *bytes.Reader {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	if err := writer.SetBoundary("faultline-empty-boundary"); err != nil {
+	if err := writer.SetBoundary("polundra-empty-boundary"); err != nil {
 		t.Fatalf("set boundary: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -1260,7 +1260,7 @@ func TestListReposReturnsAnEmptyJSONArray(t *testing.T) {
 }
 
 // previous-with-commits must answer with a JSON object sentry-cli can parse
-// as a release, even though Faultline tracks no release history to report.
+// as a release, even though Polundra tracks no release history to report.
 func TestPreviousReleaseWithCommitsReturnsAReleaseObject(t *testing.T) {
 	handler, _ := newSentryCLIFixture(t)
 	recorder := httptest.NewRecorder()
@@ -1362,7 +1362,7 @@ func newChunkUploadRequest(t *testing.T, content []byte) *http.Request {
 	return request
 }
 
-// Faultline does not own the sentry-cli protocol's schema: one additive field
+// Polundra does not own the sentry-cli protocol's schema: one additive field
 // in a CLI patch release must not turn every upload into a 400, for a feature
 // whose premise is that it works with no configuration. The declared fields
 // must still take effect — leniency about unknown keys is not leniency about

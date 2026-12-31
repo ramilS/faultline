@@ -60,7 +60,7 @@ describe("AppShell", () => {
     ["before any project was opened", "/issues"],
     ["for a project that does not exist", "/bogus/issues", "shop"]
   ])("offers no project links %s", (_, address, lastProject = "") => {
-    window.localStorage.setItem("faultline.lastProject", lastProject);
+    window.localStorage.setItem("polundra.lastProject", lastProject);
     render(
       <MemoryRouter initialEntries={[address]}>
         <AppShell />

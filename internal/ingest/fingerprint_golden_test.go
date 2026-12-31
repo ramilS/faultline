@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const (

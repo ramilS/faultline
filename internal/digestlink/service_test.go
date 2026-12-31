@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/polundra/internal/access"
 )
 
 var fixedNow = time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)

@@ -2,7 +2,7 @@
 // aggregate issue deltas and flush them to a storage.EventSink.
 package pipeline
 
-import "github.com/ramilS/faultline/internal/storage"
+import "github.com/ramilS/polundra/internal/storage"
 
 // Item is a single accepted event dispatched to a shard. The event row already
 // carries its computed fingerprint; Title, Culprit, and Tags feed the issue and

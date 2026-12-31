@@ -657,7 +657,7 @@ func TestResolveReadsDebugMetaFromTheCapturedBrowserEvent(t *testing.T) {
 	}
 	exception, err := json.Marshal(map[string]any{
 		"type":  "Error",
-		"value": "faultline sourcemap fixture",
+		"value": "polundra sourcemap fixture",
 		"stacktrace": map[string]any{"frames": []any{map[string]any{
 			"filename": capturedCodeFile, "function": "a", "lineno": 1, "colno": 100, "in_app": true,
 		}}},

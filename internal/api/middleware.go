@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 type userContextKey struct{}
@@ -105,7 +105,7 @@ func (h *AuthHandler) RequireOwner(next http.Handler) http.Handler {
 //     this function's X-Forwarded-Proto-derived scheme check (requestScheme,
 //     below) fails closed. An https Origin therefore satisfies a cleartext
 //     request, an Origin carrying a path satisfies the comparison, and Check
-//     has no option for supplying the external scheme faultline's
+//     has no option for supplying the external scheme polundra's
 //     TLS-terminating proxy strips.
 //   - Check also honours a client-supplied Sec-Fetch-Site: same-origin and
 //     skips the Origin comparison entirely, so a forged header defeats it

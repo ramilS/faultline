@@ -40,20 +40,20 @@ afterEach(() => {
 
 describe("claudeCodeCommand", () => {
   it("adds the instance's MCP endpoint with the token as a bearer header", () => {
-    expect(claudeCodeCommand("https://faultline.example.com", "fl_pat_x_y")).toBe(
-      'claude mcp add --transport http faultline https://faultline.example.com/mcp --header "Authorization: Bearer fl_pat_x_y"'
+    expect(claudeCodeCommand("https://polundra.example.com", "fl_pat_x_y")).toBe(
+      'claude mcp add --transport http polundra https://polundra.example.com/mcp --header "Authorization: Bearer fl_pat_x_y"'
     );
   });
 });
 
 describe("vsCodeConfig", () => {
   it("declares an HTTP server whose bearer token comes from the environment", () => {
-    expect(JSON.parse(vsCodeConfig("https://faultline.example.com"))).toEqual({
+    expect(JSON.parse(vsCodeConfig("https://polundra.example.com"))).toEqual({
       mcpServers: {
-        faultline: {
+        polundra: {
           type: "http",
-          url: "https://faultline.example.com/mcp",
-          headers: { Authorization: "Bearer ${FAULTLINE_TOKEN}" }
+          url: "https://polundra.example.com/mcp",
+          headers: { Authorization: "Bearer ${POLUNDRA_TOKEN}" }
         }
       }
     });
@@ -88,7 +88,7 @@ describe("ApiTokensSection", () => {
 
     expect((await screen.findByLabelText("API token")).textContent).toBe("fl_pat_secret_value");
     expect(screen.getByLabelText("Claude Code command").textContent).toBe(
-      `claude mcp add --transport http faultline ${window.location.origin}/mcp --header "Authorization: Bearer fl_pat_secret_value"`
+      `claude mcp add --transport http polundra ${window.location.origin}/mcp --header "Authorization: Bearer fl_pat_secret_value"`
     );
     expect(createApiToken).toHaveBeenCalledWith("Claude Code", 90, "read");
 

@@ -1,4 +1,4 @@
-// Package metrics exposes Faultline's operational metrics in the Prometheus
+// Package metrics exposes Polundra's operational metrics in the Prometheus
 // format. No metric carries a project, issue or key label: every label value
 // comes from a closed set, so cardinality is fixed and nothing tenant-specific
 // is published.
@@ -10,13 +10,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 const (
-	namespace        = "faultline"
+	namespace        = "polundra"
 	ingestSubsystem  = "ingest"
 	trackerSubsystem = "tracker"
 	outcomeLabel     = "outcome"
@@ -80,7 +80,7 @@ func New() *Registry {
 		}),
 		envelopeItems: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace, Subsystem: ingestSubsystem, Name: "envelope_items_total",
-			Help: "Items in accepted envelopes, by item type and whether Faultline stores or drops that type.",
+			Help: "Items in accepted envelopes, by item type and whether Polundra stores or drops that type.",
 		}, []string{"type", outcomeLabel}),
 		ingestDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Namespace: namespace, Subsystem: ingestSubsystem, Name: "request_duration_seconds",

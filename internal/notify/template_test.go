@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 func TestRenderBodyTemplateExposesTheDocumentedVariables(t *testing.T) {
@@ -106,8 +106,8 @@ func TestWebhookSendsTheTemplateWithCustomHeaders(t *testing.T) {
 		t.Fatalf("body = %s", captured.body)
 	}
 	if captured.header.Get("Authorization") != "Bearer s3cret" || captured.header.Get("Content-Type") != "application/vnd.alert+json" ||
-		captured.header.Get("X-Faultline-Delivery") != "9" ||
-		captured.header.Get("X-Faultline-Signature") != "sha256="+WebhookSignature("signing-key", "1760000000", captured.body) {
+		captured.header.Get("X-Polundra-Delivery") != "9" ||
+		captured.header.Get("X-Polundra-Signature") != "sha256="+WebhookSignature("signing-key", "1760000000", captured.body) {
 		t.Fatalf("headers = %v", captured.header)
 	}
 }

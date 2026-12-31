@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 type stubSSOAdministration struct {
@@ -26,7 +26,7 @@ func (s *stubSSOAdministration) List(context.Context) ([]auth.ProviderView, erro
 }
 
 func (s *stubSSOAdministration) CallbackURL() string {
-	return "https://faultline.example/api/v1/auth/sso/callback"
+	return "https://polundra.example/api/v1/auth/sso/callback"
 }
 
 func (s *stubSSOAdministration) Create(_ context.Context, settings auth.ProviderSettings) (auth.ProviderView, error) {
@@ -71,7 +71,7 @@ func TestSSOProviderListNeverCarriesTheSecret(t *testing.T) {
 
 	recorder := serveSSOProviders(api.NewSSOProviderHandler(admin, api.Options{}), http.MethodGet, "/api/v1/settings/sso-providers", "")
 
-	want := `{"callback_url":"https://faultline.example/api/v1/auth/sso/callback","providers":[{"slug":"corp","name":"Corp",` +
+	want := `{"callback_url":"https://polundra.example/api/v1/auth/sso/callback","providers":[{"slug":"corp","name":"Corp",` +
 		`"issuer":"https://idp.example","client_id":"client","client_secret_set":true,"scopes":[],"use_userinfo":false,` +
 		`"claims":{"email":"","email_verified":"","name":"","domain":"","groups":"roles"},"allowed_domains":[],` +
 		`"allowed_groups":["eng"],"link_by_email":true,"source":"api","created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-01T10:00:00Z"}]}` + "\n"
@@ -130,7 +130,7 @@ func TestSSOProviderErrorsMapToStatuses(t *testing.T) {
 		{auth.ErrNotFound, http.StatusNotFound, "provider not found"},
 		{auth.ErrConflict, http.StatusConflict, "already exists"},
 		{auth.ErrProviderReadOnly, http.StatusConflict, "configured in the environment"},
-		{auth.ErrCallbackURLUnknown, http.StatusConflict, "FAULTLINE_PUBLIC_URL"},
+		{auth.ErrCallbackURLUnknown, http.StatusConflict, "POLUNDRA_PUBLIC_URL"},
 		{fmt.Errorf("%w: 404 body <html>secret page</html>", auth.ErrProviderUnavailable), http.StatusUnprocessableEntity, "did not answer OpenID Connect discovery"},
 		{errors.New("database down"), http.StatusInternalServerError, "internal server error"},
 	}

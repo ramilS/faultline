@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/polundra/internal/access"
 )
 
 type fakeRepository struct {

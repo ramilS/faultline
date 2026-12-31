@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/outbound"
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/outbound"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 const (

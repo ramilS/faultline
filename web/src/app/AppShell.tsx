@@ -49,7 +49,7 @@ export function AppShell() {
     <div className="flex min-h-dvh">
       <aside className="bg-card/40 sticky top-0 hidden h-dvh w-60 shrink-0 flex-col self-start border-r lg:flex">
         <div className="flex h-12 shrink-0 items-center border-b px-5">
-          <span className="text-sm font-semibold tracking-tight">Faultline</span>
+          <span className="text-sm font-semibold tracking-tight">Polundra</span>
         </div>
 
         <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3" aria-label="Main">
@@ -75,7 +75,7 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="bg-background/80 sticky top-0 z-20 flex h-(--app-top-bar-height) items-center gap-2 border-b px-4 backdrop-blur sm:px-6 lg:static lg:h-12">
-          <span className="text-sm font-semibold tracking-tight lg:hidden">Faultline</span>
+          <span className="text-sm font-semibold tracking-tight lg:hidden">Polundra</span>
           <div className="min-w-0 flex-1 lg:max-w-64">
             <ProjectSwitcher />
           </div>

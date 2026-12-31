@@ -12,10 +12,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const notificationChannelColumns = `
@@ -494,7 +494,7 @@ func NewNotificationQueue(pool *pgxpool.Pool) notify.Queue {
 }
 
 // Claim first drops deliveries whose channel was disabled after they were
-// queued, then leases the due ones. SKIP LOCKED lets several Faultline
+// queued, then leases the due ones. SKIP LOCKED lets several Polundra
 // instances drain the same queue without claiming a row twice.
 func (queue *notificationQueue) Claim(ctx context.Context, now time.Time, limit int, lease time.Duration) ([]notify.PendingDelivery, error) {
 	tx, err := queue.pool.Begin(ctx)

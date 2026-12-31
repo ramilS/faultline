@@ -11,10 +11,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/issue"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/issue"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 func countRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, query string, args ...any) int64 {

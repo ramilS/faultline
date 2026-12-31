@@ -6,12 +6,12 @@ import (
 	"io"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/platform/config"
-	"github.com/ramilS/faultline/internal/telegrambot"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/platform/config"
+	"github.com/ramilS/polundra/internal/telegrambot"
 )
 
 type telegramStore interface {
@@ -42,7 +42,7 @@ func startTelegram(ctx context.Context, configuration config.Config, database *r
 		return telegramRuntime{}, err
 	}
 	report := func(err error) {
-		fmt.Fprintf(stderr, "faultline: telegram: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: telegram: %v\n", err)
 	}
 	handler := telegrambot.NewHandler(database.Telegram, users, scopes, issues, signer, telegrambot.HandlerOptions{ReportError: report})
 	poller, err := telegrambot.NewPoller(database.Telegram, handler, telegrambot.PollerOptions{

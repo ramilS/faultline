@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/artifactcatalog"
+	"github.com/ramilS/polundra/internal/artifactcatalog"
 )
 
 type artifactCatalogRepository struct{ pool *pgxpool.Pool }

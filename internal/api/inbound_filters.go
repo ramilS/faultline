@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 const inboundFiltersBodyLimit = 64 << 10

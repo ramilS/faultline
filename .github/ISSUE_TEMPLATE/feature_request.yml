@@ -1,5 +1,5 @@
 name: Feature request
-description: Something Faultline should do that it does not do today.
+description: Something Polundra should do that it does not do today.
 labels: [enhancement]
 body:
   - type: textarea

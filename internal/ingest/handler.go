@@ -3,9 +3,9 @@ package ingest
 import (
 	"time"
 
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/spike"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/spike"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // Dispatcher hands an accepted event to the persistence pipeline. The hint is

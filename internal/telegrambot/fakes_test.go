@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
 )
 
 const (
@@ -47,7 +47,7 @@ type fakeBotAPI struct {
 
 func newFakeBotAPI(t *testing.T) *fakeBotAPI {
 	t.Helper()
-	fake := &fakeBotAPI{updates: map[string][]Update{}, failWith: map[string]string{}, username: "faultline_test_bot"}
+	fake := &fakeBotAPI{updates: map[string][]Update{}, failWith: map[string]string{}, username: "polundra_test_bot"}
 	fake.server = httptest.NewServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(fake.server.Close)
 	return fake

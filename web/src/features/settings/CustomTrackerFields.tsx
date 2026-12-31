@@ -36,7 +36,7 @@ export function CustomTrackerFields({ values, errors, onChange }: CustomTrackerF
         id="tracker-body-template"
         label="Body template (optional)"
         error={null}
-        hint={`Go text/template. Blank sends Faultline's JSON payload. Variables: ${TASK_TEMPLATE_VARIABLES}. {{json .Title}} writes a quoted JSON string.`}
+        hint={`Go text/template. Blank sends Polundra's JSON payload. Variables: ${TASK_TEMPLATE_VARIABLES}. {{json .Title}} writes a quoted JSON string.`}
       >
         <textarea
           id="tracker-body-template"

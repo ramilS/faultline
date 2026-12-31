@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 type stubIntegrations struct {
@@ -80,7 +80,7 @@ func createWith(t *testing.T, links *stubLinks, provider *stubProvider) (Link, [
 	var observed []observation
 	var reported []string
 	service := NewService(nil, links, provider, Options{
-		PublicURL: "https://faultline.example/",
+		PublicURL: "https://polundra.example/",
 		Observe: func(kind Kind, outcome Outcome, _ time.Duration) {
 			observed = append(observed, observation{kind, outcome})
 		},
@@ -102,7 +102,7 @@ func TestCreateTaskLinksTheTaskEvenWhenTheClientLeaves(t *testing.T) {
 	if provider.ctxErr != nil {
 		t.Errorf("the tracker was called with a cancelled context")
 	}
-	if provider.draft.IssueURL != "https://faultline.example/shop/issues/7" || provider.draft.ProjectName != "Shop" {
+	if provider.draft.IssueURL != "https://polundra.example/shop/issues/7" || provider.draft.ProjectName != "Shop" {
 		t.Errorf("draft = %+v", provider.draft)
 	}
 	if !reflect.DeepEqual(observed, []observation{{KindGitHub, OutcomeLinked}}) {

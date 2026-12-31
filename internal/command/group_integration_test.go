@@ -11,16 +11,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/platform/config"
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/platform/config"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 // TestGroupCommandsGrantAccessEndToEnd is the bootstrap scenario the CLI
 // exists for: with no grandfathering group and no seed data, granting a
 // member access to a project on a fresh deployment has no route but
-// `faultline group`. This test drives that exact sequence — create ->
+// `polundra group`. This test drives that exact sequence — create ->
 // members --add -> projects --add -> list — against a migrated database and
 // confirms the member's resolved project access matches what was granted.
 func TestGroupCommandsGrantAccessEndToEnd(t *testing.T) {

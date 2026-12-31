@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/telegrambot"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/telegrambot"
 )
 
 const telegramPreferencesBodyLimit = 16 << 10

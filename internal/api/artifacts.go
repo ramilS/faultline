@@ -12,11 +12,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const artifactTokenBodyLimit = 16 << 10

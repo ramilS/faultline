@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	nativedebug "github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/proguard"
-	"github.com/ramilS/faultline/internal/sentrycli"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	nativedebug "github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/proguard"
+	"github.com/ramilS/polundra/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const (
@@ -39,7 +39,7 @@ const (
 // SentryCLIHandler serves the chunk-upload, artifact-bundle and release
 // endpoints sentry-cli — and therefore every @sentry/* bundler plugin —
 // requires. Every route authenticates on a project artifact bearer token; the
-// {org} path segment is accepted and discarded, because Faultline has no
+// {org} path segment is accepted and discarded, because Polundra has no
 // organizations and the token alone decides what a caller may write.
 type SentryCLIHandler struct {
 	artifacts    ArtifactService
@@ -259,7 +259,7 @@ type assembleRequest struct {
 	Chunks   []string `json:"chunks"`
 	Projects []string `json:"projects"`
 	Version  *string  `json:"version"`
-	// Dist is decoded and discarded: Faultline addresses a release+path ref by
+	// Dist is decoded and discarded: Polundra addresses a release+path ref by
 	// (release_id, generated_path) alone, so two dists of one release collide
 	// on that key and the last upload wins. Distributions are a design
 	// non-goal; accepting the field costs nothing and refusing it would fail a
@@ -279,7 +279,7 @@ type assembleResponse struct {
 
 // AssembleBundle reassembles a bundle from staged chunks and stores its source
 // maps, synchronously. Sentry assembles asynchronously and the client polls;
-// Faultline answers terminally on the first call because an async state
+// Polundra answers terminally on the first call because an async state
 // machine would need a job table and a worker — this binary promises no
 // background workers.
 //
@@ -542,7 +542,7 @@ const (
 )
 
 // sweepAbandonedChunks deletes chunks no assemble ever consumed. It runs from
-// the upload path rather than a background worker: Faultline ships as one
+// the upload path rather than a background worker: Polundra ships as one
 // binary with no worker, and an abandoned upload is precisely a case where no
 // later request for that project will arrive. Throttled because one upload
 // sends many chunk requests back to back and DeleteExpired's DELETE still
@@ -586,19 +586,19 @@ const releaseVersionField = "version"
 // internal/sentrycli/testdata/ shows them: version and projects on both,
 // dateStarted only on create, dateReleased only on finalize. Any other key
 // the CLI sends is ignored — releaseRequest is decoded leniently, because
-// Faultline does not own this protocol's schema.
+// Polundra does not own this protocol's schema.
 type releaseRequest struct {
 	Version  string   `json:"version"`
 	Projects []string `json:"projects"`
 	// DateStarted is accepted and discarded: sentry-cli sends it on every
-	// release create, and Faultline tracks no "started" timestamp separate
+	// release create, and Polundra tracks no "started" timestamp separate
 	// from the release row itself.
 	DateStarted  *string `json:"dateStarted"`
 	DateReleased *string `json:"dateReleased"`
 	// Refs is declared, rather than left to the lenient decode, so that this
 	// comment sits on the field a reader looks for. The bundler plugin calls
 	// setCommits on its default configuration (`setCommits !== false` is true
-	// for undefined). Faultline tracks no repositories and discards the value;
+	// for undefined). Polundra tracks no repositories and discards the value;
 	// README says so, rather than the acceptance implying support.
 	Refs any `json:"refs"`
 }
@@ -692,7 +692,7 @@ func (h *SentryCLIHandler) releaseRequest(w http.ResponseWriter, r *http.Request
 	return token, input, true
 }
 
-// ListRepos answers set-commits --auto's first probe. Faultline tracks no
+// ListRepos answers set-commits --auto's first probe. Polundra tracks no
 // repositories, but the response must still be a JSON array: against the
 // sentry-cli version in internal/sentrycli/testdata/VERSION, returning an
 // object instead makes the CLI silently skip the rest of set-commits.
@@ -705,7 +705,7 @@ func (h *SentryCLIHandler) ListRepos(w http.ResponseWriter, r *http.Request) {
 
 // PreviousReleaseWithCommits answers set-commits --auto's second probe. A
 // real Sentry server returns the release preceding {version} together with
-// its commits; Faultline tracks neither release ordering nor commit history,
+// its commits; Polundra tracks neither release ordering nor commit history,
 // so it returns the requested version alone. sentry-cli's
 // own git check runs after this call and fails locally when no repository is
 // present, so this response's content is never actually consulted on that

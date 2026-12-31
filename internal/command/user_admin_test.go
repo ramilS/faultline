@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/platform/config"
-	migration "github.com/ramilS/faultline/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/platform/config"
+	migration "github.com/ramilS/polundra/internal/platform/migrate"
 )
 
 func TestParseUserArgumentsRejectsUnknownSubcommand(t *testing.T) {
@@ -75,7 +75,7 @@ func TestUserDeactivateWithEmailSwallowingForceFailsCleanly(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("run() = %d, want 2; stderr = %q", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "faultline user deactivate --email <email>") {
+	if !strings.Contains(stderr.String(), "polundra user deactivate --email <email>") {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
 }
@@ -277,9 +277,9 @@ func TestUserPasswordMapsEveryFailureToACuratedMessage(t *testing.T) {
 		err  error
 		want string
 	}{
-		"too short":    {auth.ErrPasswordTooShort, "faultline: password must be at least 12 Unicode code points\n"},
-		"invalid utf8": {auth.ErrPasswordInvalidUTF8, "faultline: password must be valid UTF-8\n"},
-		"server fault": {fmt.Errorf("set password: %w", errors.New("connection reset")), "faultline: could not update password\n"},
+		"too short":    {auth.ErrPasswordTooShort, "polundra: password must be at least 12 Unicode code points\n"},
+		"invalid utf8": {auth.ErrPasswordInvalidUTF8, "polundra: password must be valid UTF-8\n"},
+		"server fault": {fmt.Errorf("set password: %w", errors.New("connection reset")), "polundra: could not update password\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repository := &fakeUserRepository{usersByEmail: map[string]auth.User{
@@ -310,10 +310,10 @@ func TestPrintUsageListsAllUserSubcommands(t *testing.T) {
 	var buffer bytes.Buffer
 	printUsage(&buffer)
 	for _, want := range []string{
-		"faultline user create --email <email> --name <name>",
-		"faultline user list",
-		"faultline user deactivate --email <email>",
-		"faultline user password --email <email>",
+		"polundra user create --email <email> --name <name>",
+		"polundra user list",
+		"polundra user deactivate --email <email>",
+		"polundra user password --email <email>",
 	} {
 		if !strings.Contains(buffer.String(), want) {
 			t.Fatalf("usage = %q, want to contain %q", buffer.String(), want)

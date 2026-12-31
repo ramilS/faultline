@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/platform/config"
-	migration "github.com/ramilS/faultline/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/platform/config"
+	migration "github.com/ramilS/polundra/internal/platform/migrate"
 )
 
 type fakeUserCreator struct {
@@ -61,7 +61,7 @@ func TestUserCreatePromptsTwiceAndCreatesNormalizedUser(t *testing.T) {
 	if creator.password != "correct horse" {
 		t.Fatalf("CreateUser password = %q, want prompted password", creator.password)
 	}
-	// `faultline user create` is the only path that produces an owner in a
+	// `polundra user create` is the only path that produces an owner in a
 	// fresh install: the migration's bootstrap promotion only fires once the
 	// users table is non-empty. If this regresses to auth.RoleMember, a new
 	// deployment ends up with nobody able to administer it.
@@ -125,7 +125,7 @@ func TestUserCreateRejectsInvalidArgumentsBeforeConfigurationOrDatabase(t *testi
 			if configurationCalls != 0 || databaseCalls != 0 {
 				t.Fatalf("configuration/database calls = %d/%d, want 0/0", configurationCalls, databaseCalls)
 			}
-			if !strings.Contains(stderr.String(), "usage: faultline user create --email <email> --name <name>") {
+			if !strings.Contains(stderr.String(), "usage: polundra user create --email <email> --name <name>") {
 				t.Fatalf("stderr = %q", stderr.String())
 			}
 		})

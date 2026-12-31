@@ -32,12 +32,12 @@ const Image = "timescale/timescaledb:latest-pg18@sha256:6b38681d5832254df944b5af
 
 // ContainerLabel marks every container the integration suite starts, shared
 // one and dedicated alike, so a sweep can find leftovers without depending on
-// any naming scheme: `docker rm -f $(docker ps -aq --filter label=faultline-itest)`.
-const ContainerLabel = "faultline-itest"
+// any naming scheme: `docker rm -f $(docker ps -aq --filter label=polundra-itest)`.
+const ContainerLabel = "polundra-itest"
 
 const (
-	postgresUser        = "faultline"
-	postgresPassword    = "faultline-integration"
+	postgresUser        = "polundra"
+	postgresPassword    = "polundra-integration"
 	maintenanceDatabase = "postgres"
 )
 

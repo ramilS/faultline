@@ -63,7 +63,7 @@ export function AssistantsPage() {
 
   return (
     <>
-      <PageHeader title="AI assistants" description="Connect AI to Faultline over MCP: assistants that act as you, and agents that work on their own.">
+      <PageHeader title="AI assistants" description="Connect AI to Polundra over MCP: assistants that act as you, and agents that work on their own.">
         <ConnectAssistantDialog oauthEnabled={oauthEnabled} />
       </PageHeader>
 

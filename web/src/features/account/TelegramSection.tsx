@@ -50,8 +50,8 @@ export function TelegramSection({ isOwner }: TelegramSectionProps) {
         {isOwner && (
           <>
             {" "}
-            To turn it on, set <code className="font-mono text-xs break-all">FAULTLINE_TELEGRAM_BOT_TOKEN</code> and restart
-            Faultline.
+            To turn it on, set <code className="font-mono text-xs break-all">POLUNDRA_TELEGRAM_BOT_TOKEN</code> and restart
+            Polundra.
           </>
         )}
       </p>
@@ -99,7 +99,7 @@ function LinkTelegram({ onChecked }: LinkTelegramProps) {
         </p>
       ) : (
         <p>
-          Send <code className="bg-muted rounded px-1 font-mono break-all">{command}</code> to the Faultline
+          Send <code className="bg-muted rounded px-1 font-mono break-all">{command}</code> to the Polundra
           Telegram bot in a private chat.
         </p>
       )}
@@ -155,7 +155,7 @@ function LinkedTelegram({ link, personal, projects, onChanged }: LinkedTelegramP
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p>
           Linked to <span className="font-medium">{account}</span> <RelativeTime iso={link.linked_at} />. Buttons under
-          Faultline messages act as you.
+          Polundra messages act as you.
         </p>
         <Button
           variant="outline"

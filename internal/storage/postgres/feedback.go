@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/feedback"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/feedback"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // feedbackEventLookback bounds how far before a feedback's receipt its

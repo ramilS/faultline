@@ -281,7 +281,7 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (Client, *
 		switch {
 		case errors.Is(err, errClientMetadataUnfetched):
 			s.reportError(err)
-			return Client{}, &Refusal{Message: "Faultline could not fetch the client's metadata document."}, nil
+			return Client{}, &Refusal{Message: "Polundra could not fetch the client's metadata document."}, nil
 		case errors.Is(err, errClientMetadataUnusable):
 			return Client{}, &Refusal{Message: "The client's metadata document is not usable: " + strings.TrimPrefix(err.Error(), errClientMetadataUnusable.Error()+": ") + "."}, nil
 		case err != nil:
@@ -291,7 +291,7 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (Client, *
 	}
 	client, err := s.repository.FindClient(ctx, clientID)
 	if errors.Is(err, ErrNotFound) || (err == nil && client.Kind != ClientKindDynamic) {
-		return Client{}, &Refusal{Message: "This client is not registered with Faultline."}, nil
+		return Client{}, &Refusal{Message: "This client is not registered with Polundra."}, nil
 	}
 	if err != nil {
 		return Client{}, nil, fmt.Errorf("find client: %w", err)

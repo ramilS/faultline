@@ -3,26 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Faultline — Self-hosted Sentry alternative for error tracking</title>
+  <title>Polundra — Self-hosted Sentry alternative for error tracking</title>
   <meta name="description" content="Open-source, self-hosted error tracking that speaks the Sentry protocol. Keep your Sentry SDKs, run one Go binary plus TimescaleDB. Source maps, ProGuard, dSYMs, MCP.">
-  <link rel="canonical" href="https://ramils.github.io/faultline/">
+  <link rel="canonical" href="https://ramils.github.io/polundra/">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Faultline">
-  <meta property="og:url" content="https://ramils.github.io/faultline/">
-  <meta property="og:title" content="Faultline — Sentry-compatible error tracking in one Go binary">
-  <meta property="og:description" content="Keep your Sentry SDKs. Point the DSN at Faultline. One binary plus TimescaleDB, self-hosted and MIT-licensed.">
-  <meta property="og:image" content="https://ramils.github.io/faultline/og.png">
+  <meta property="og:site_name" content="Polundra">
+  <meta property="og:url" content="https://ramils.github.io/polundra/">
+  <meta property="og:title" content="Polundra — Sentry-compatible error tracking in one Go binary">
+  <meta property="og:description" content="Keep your Sentry SDKs. Point the DSN at Polundra. One binary plus TimescaleDB, self-hosted and MIT-licensed.">
+  <meta property="og:image" content="https://ramils.github.io/polundra/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Faultline: Sentry-compatible error tracking in one Go binary">
+  <meta property="og:image:alt" content="Polundra: Sentry-compatible error tracking in one Go binary">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Faultline — Sentry-compatible error tracking in one Go binary">
-  <meta name="twitter:description" content="Keep your Sentry SDKs. Point the DSN at Faultline. One binary plus TimescaleDB.">
-  <meta name="twitter:image" content="https://ramils.github.io/faultline/og.png">
+  <meta name="twitter:title" content="Polundra — Sentry-compatible error tracking in one Go binary">
+  <meta name="twitter:description" content="Keep your Sentry SDKs. Point the DSN at Polundra. One binary plus TimescaleDB.">
+  <meta name="twitter:image" content="https://ramils.github.io/polundra/og.png">
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -36,25 +36,25 @@
     "@graph": [
       {
         "@type": "WebSite",
-        "@id": "https://ramils.github.io/faultline/#website",
-        "url": "https://ramils.github.io/faultline/",
-        "name": "Faultline",
+        "@id": "https://ramils.github.io/polundra/#website",
+        "url": "https://ramils.github.io/polundra/",
+        "name": "Polundra",
         "inLanguage": "en"
       },
       {
         "@type": "SoftwareApplication",
-        "@id": "https://ramils.github.io/faultline/#software",
-        "name": "Faultline",
+        "@id": "https://ramils.github.io/polundra/#software",
+        "name": "Polundra",
         "description": "Self-hosted, Sentry-compatible error tracking in one Go binary. Any Sentry SDK reports to it unchanged.",
-        "url": "https://ramils.github.io/faultline/",
+        "url": "https://ramils.github.io/polundra/",
         "applicationCategory": "DeveloperApplication",
         "applicationSubCategory": "Error tracking",
         "operatingSystem": "Linux, Docker",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "image": "https://ramils.github.io/faultline/og.png",
-        "screenshot": "https://ramils.github.io/faultline/screenshots/issues-light.webp",
+        "image": "https://ramils.github.io/polundra/og.png",
+        "screenshot": "https://ramils.github.io/polundra/screenshots/issues-light.webp",
         "featureList": [
           "Sentry protocol ingestion",
           "Source map, ProGuard/R8 and Apple dSYM symbolication",
@@ -68,12 +68,12 @@
           "Two-factor authentication",
           "Prometheus metrics"
         ],
-        "sameAs": ["https://github.com/ramilS/faultline"]
+        "sameAs": ["https://github.com/ramilS/polundra"]
       },
       {
         "@type": "SoftwareSourceCode",
-        "name": "Faultline",
-        "codeRepository": "https://github.com/ramilS/faultline",
+        "name": "Polundra",
+        "codeRepository": "https://github.com/ramilS/polundra",
         "programmingLanguage": ["Go", "TypeScript"],
         "license": "https://opensource.org/licenses/MIT"
       }
@@ -93,12 +93,12 @@
 
   <header class="nav">
     <div class="wrap nav-inner">
-      <a class="brand" href="#main" aria-label="Faultline home">
+      <a class="brand" href="#main" aria-label="Polundra home">
         <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
           <rect class="brand-tile" width="32" height="32" rx="7"/>
           <path class="brand-line" d="M6 12 L13 12 L11 17 L21 17 L19 22 L26 22" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        Faultline
+        Polundra
       </a>
       <nav class="nav-links" aria-label="Sections">
         <a href="#features">Features</a>
@@ -113,7 +113,7 @@
           <svg class="sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           <svg class="moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
-        <a class="btn btn-ghost gh-btn" href="https://github.com/ramilS/faultline">
+        <a class="btn btn-ghost gh-btn" href="https://github.com/ramilS/polundra">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
           GitHub
         </a>
@@ -128,10 +128,10 @@
         <div class="hero-copy reveal">
           <p class="eyebrow"><span class="dot"></span> Open-source Sentry alternative · MIT</p>
           <h1>Sentry-compatible error tracking in <span class="accent-text">one Go binary.</span></h1>
-          <p class="lede">Keep your Sentry SDKs and point their <code>dsn</code> at Faultline. You get grouped issues, readable stack traces and alerts, without running Kafka, ClickHouse and the rest of the Sentry stack.</p>
+          <p class="lede">Keep your Sentry SDKs and point their <code>dsn</code> at Polundra. You get grouped issues, readable stack traces and alerts, without running Kafka, ClickHouse and the rest of the Sentry stack.</p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="#quickstart">Get started in 5 minutes</a>
-            <a class="btn btn-ghost" href="https://github.com/ramilS/faultline">Star on GitHub</a>
+            <a class="btn btn-ghost" href="https://github.com/ramilS/polundra">Star on GitHub</a>
           </div>
           <ul class="hero-facts">
             <li><strong>2</strong> containers</li>
@@ -261,10 +261,10 @@
         <div class="reveal">
           <p class="kicker">Drop-in</p>
           <h2>The only line you change is the DSN.</h2>
-          <p class="muted">Copy the DSN Faultline shows next to the project's ingest key into your SDK's <code>init</code> call. Events show up in the project's issue list.</p>
+          <p class="muted">Copy the DSN Polundra shows next to the project's ingest key into your SDK's <code>init</code> call. Events show up in the project's issue list.</p>
           <ul class="checks">
             <li>Python, Go, Ruby, PHP, Rust and Scala are verified against events captured from the real SDKs</li>
-            <li>An end-to-end suite runs the real Sentry SDKs against a disposable Faultline instance</li>
+            <li>An end-to-end suite runs the real Sentry SDKs against a disposable Polundra instance</li>
           </ul>
         </div>
         <div class="code-card reveal">
@@ -318,16 +318,16 @@
           </div>
           <div class="stack-vs mono">vs</div>
           <div class="stack-col">
-            <p class="stack-title">Faultline</p>
+            <p class="stack-title">Polundra</p>
             <ul class="stack-boxes light">
-              <li class="big">faultline <small>Go binary + embedded dashboard</small></li>
+              <li class="big">polundra <small>Go binary + embedded dashboard</small></li>
               <li class="big">TimescaleDB</li>
             </ul>
           </div>
         </div>
         <div class="fit reveal">
           <div>
-            <h3>Choose Faultline when you want</h3>
+            <h3>Choose Polundra when you want</h3>
             <ul class="checks">
               <li>Sentry SDKs reporting to a server you run yourself, in a single container</li>
               <li>Readable browser and mobile stack traces from the standard Sentry tooling</li>
@@ -368,8 +368,8 @@ docker compose up --build -d</pre><button class="copy-btn" data-copy-target="qs-
             <span class="step-n mono">02</span>
             <div>
               <h3>Create the schema and the first owner</h3>
-              <div class="code-wrap"><pre class="code mono" id="qs-2">docker compose exec faultline faultline migrate up
-docker compose exec faultline faultline user create \
+              <div class="code-wrap"><pre class="code mono" id="qs-2">docker compose exec polundra polundra migrate up
+docker compose exec polundra polundra user create \
   --email admin@example.com --name "Administrator"</pre><button class="copy-btn" data-copy-target="qs-2" type="button">Copy</button></div>
             </div>
           </li>
@@ -389,12 +389,12 @@ docker compose exec faultline faultline user create \
         <header class="reveal">
           <p class="kicker">FAQ</p>
           <h2>Before you switch</h2>
-          <p class="muted">For anything not covered here, see the <a href="https://github.com/ramilS/faultline#readme">README</a> or the <a href="https://github.com/ramilS/faultline/issues">issue tracker</a>.</p>
+          <p class="muted">For anything not covered here, see the <a href="https://github.com/ramilS/polundra#readme">README</a> or the <a href="https://github.com/ramilS/polundra/issues">issue tracker</a>.</p>
         </header>
         <div class="faq reveal">
           <details open>
-            <summary>Is Faultline a drop-in replacement for Sentry?</summary>
-            <p>For error tracking, yes. Faultline speaks the Sentry ingestion protocol, so you keep your SDKs and change only the <code>dsn</code>. Performance dashboards, session replay, profiling, release health, and uptime and cron monitoring are out of scope: Faultline accepts that data and discards it.</p>
+            <summary>Is Polundra a drop-in replacement for Sentry?</summary>
+            <p>For error tracking, yes. Polundra speaks the Sentry ingestion protocol, so you keep your SDKs and change only the <code>dsn</code>. Performance dashboards, session replay, profiling, release health, and uptime and cron monitoring are out of scope: Polundra accepts that data and discards it.</p>
           </details>
           <details>
             <summary>Which Sentry SDKs work with it?</summary>
@@ -418,7 +418,7 @@ docker compose exec faultline faultline user create \
           </details>
           <details>
             <summary>Is there a hosted plan?</summary>
-            <p>No. Faultline is self-hosted only and MIT-licensed.</p>
+            <p>No. Polundra is self-hosted only and MIT-licensed.</p>
           </details>
         </div>
       </div>
@@ -427,10 +427,10 @@ docker compose exec faultline faultline user create \
     <section class="cta">
       <div class="wrap cta-inner reveal">
         <h2>Run error tracking on your own server.</h2>
-        <p class="muted">Faultline is MIT-licensed and developed in the open on GitHub.</p>
+        <p class="muted">Polundra is MIT-licensed and developed in the open on GitHub.</p>
         <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/ramilS/faultline">View on GitHub</a>
-          <a class="btn btn-ghost" href="https://github.com/ramilS/faultline#readme">Read the docs</a>
+          <a class="btn btn-primary" href="https://github.com/ramilS/polundra">View on GitHub</a>
+          <a class="btn btn-ghost" href="https://github.com/ramilS/polundra#readme">Read the docs</a>
         </div>
       </div>
     </section>
@@ -438,12 +438,12 @@ docker compose exec faultline faultline user create \
 
   <footer class="footer">
     <div class="wrap footer-inner">
-      <span>Faultline · <a href="https://github.com/ramilS/faultline/blob/main/LICENSE">MIT License</a></span>
+      <span>Polundra · <a href="https://github.com/ramilS/polundra/blob/main/LICENSE">MIT License</a></span>
       <nav class="footer-links" aria-label="Project links">
-        <a href="https://github.com/ramilS/faultline">GitHub</a>
-        <a href="https://github.com/ramilS/faultline#readme">Docs</a>
-        <a href="https://github.com/ramilS/faultline/blob/main/CONTRIBUTING.md">Contributing</a>
-        <a href="https://github.com/ramilS/faultline/issues">Issues</a>
+        <a href="https://github.com/ramilS/polundra">GitHub</a>
+        <a href="https://github.com/ramilS/polundra#readme">Docs</a>
+        <a href="https://github.com/ramilS/polundra/blob/main/CONTRIBUTING.md">Contributing</a>
+        <a href="https://github.com/ramilS/polundra/issues">Issues</a>
       </nav>
       <span class="muted footer-note">Not affiliated with Sentry. Sentry is a trademark of Functional Software, Inc.; the name refers to its open ingestion protocol and SDKs.</span>
     </div>

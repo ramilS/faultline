@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"regexp"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 var youtrackEntityID = regexp.MustCompile(`^\d+-\d+$`)

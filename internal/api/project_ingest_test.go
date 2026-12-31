@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 func putProjectSetting(t *testing.T, handler http.HandlerFunc, setting, body string) *httptest.ResponseRecorder {

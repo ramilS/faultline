@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/platform/httpjson"
-	"github.com/ramilS/faultline/internal/spike"
-	"github.com/ramilS/faultline/internal/spill"
+	"github.com/ramilS/polundra/internal/platform/httpjson"
+	"github.com/ramilS/polundra/internal/spike"
+	"github.com/ramilS/polundra/internal/spill"
 )
 
 type sentryAcceptedResponse struct {

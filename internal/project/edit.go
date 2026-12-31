@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/alloweddomains"
-	"github.com/ramilS/faultline/internal/listedit"
+	"github.com/ramilS/polundra/internal/alloweddomains"
+	"github.com/ramilS/polundra/internal/listedit"
 )
 
 // NoEventRateLimit in ProjectEdit.EventRateLimitPerMinute removes the limit.

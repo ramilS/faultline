@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/sourcemap"
 )
 
 type artifactServiceStub struct {

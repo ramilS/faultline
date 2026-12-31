@@ -164,4 +164,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/ramilS/faultline
+        - github.com/ramilS/polundra

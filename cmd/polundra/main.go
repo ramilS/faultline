@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/ramilS/faultline/internal/command"
+	"github.com/ramilS/polundra/internal/command"
 )
 
 func main() {

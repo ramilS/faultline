@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const PRODUCT = "Faultline";
+const PRODUCT = "Polundra";
 
 /** Page name first, so a tab strip of narrow tabs still shows the part that differs. */
 export function documentTitle(page: string | null): string {

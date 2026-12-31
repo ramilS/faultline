@@ -11,7 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/apitoken"
+	"github.com/ramilS/polundra/internal/apitoken"
 )
 
 func listedTools(t *testing.T, session *mcp.ClientSession) []*mcp.Tool {
@@ -66,8 +66,8 @@ func TestReadmeListsExactlyTheToolsOfAnAgent(t *testing.T) {
 }
 
 func TestAdminSkillNamesOnlyWhatTheAdminConnectionHas(t *testing.T) {
-	skill := readRepositoryFile(t, "skills/faultline-admin/SKILL.md")
-	if !strings.HasPrefix(skill, "---\nname: faultline-admin\ndescription: ") {
+	skill := readRepositoryFile(t, "skills/polundra-admin/SKILL.md")
+	if !strings.HasPrefix(skill, "---\nname: polundra-admin\ndescription: ") {
 		t.Fatalf("skill starts with %.80q, want its frontmatter", skill)
 	}
 	schemas, err := json.Marshal(listedTools(t, newAdminWorld().connect(t)))

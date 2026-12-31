@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/platform/config"
+	"github.com/ramilS/polundra/internal/platform/config"
 )
 
 // Open creates a configured pool and verifies connectivity before returning it.

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/spill"
+	"github.com/ramilS/polundra/internal/spill"
 )
 
 const testPublicKey = "sentry-test-public-key"
@@ -393,7 +393,7 @@ func TestServeSentryAcceptsTheKeyFromTheEnvelopeHeaderDSN(t *testing.T) {
 	handler, store := newTunnelTestHandler(t, 10)
 	recorder := httptest.NewRecorder()
 
-	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://"+testPublicKey+"@faultline.example.com/1"))))
+	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://"+testPublicKey+"@polundra.example.com/1"))))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200: %s", recorder.Code, recorder.Body)
@@ -407,7 +407,7 @@ func TestServeSentryAcceptsAGzipTunnelEnvelope(t *testing.T) {
 	handler, _ := newTunnelTestHandler(t, 10)
 	var compressed bytes.Buffer
 	writer := gzip.NewWriter(&compressed)
-	if _, err := writer.Write([]byte(tunnelEnvelopeBody("https://" + testPublicKey + "@faultline.example.com/1"))); err != nil {
+	if _, err := writer.Write([]byte(tunnelEnvelopeBody("https://" + testPublicKey + "@polundra.example.com/1"))); err != nil {
 		t.Fatalf("gzip write: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -428,7 +428,7 @@ func TestServeSentryRejectsAnEnvelopeHeaderDSNForAnotherProject(t *testing.T) {
 	handler, store := newTunnelTestHandler(t, 10)
 	recorder := httptest.NewRecorder()
 
-	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://project-2-key@faultline.example.com/2"))))
+	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://project-2-key@polundra.example.com/2"))))
 
 	if recorder.Code != http.StatusUnauthorized || !strings.Contains(recorder.Body.String(), "invalid credentials") {
 		t.Fatalf("got %d %s, want 401 invalid credentials", recorder.Code, recorder.Body)
@@ -442,7 +442,7 @@ func TestServeSentryRejectsADSNKeyOfAnotherProjectEvenWhenTheDSNNamesThePathProj
 	handler, _ := newTunnelTestHandler(t, 10)
 	recorder := httptest.NewRecorder()
 
-	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://project-2-key@faultline.example.com/1"))))
+	handler.ServeSentry(recorder, tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://project-2-key@polundra.example.com/1"))))
 
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("got %d, want 401: %s", recorder.Code, recorder.Body)
@@ -450,7 +450,7 @@ func TestServeSentryRejectsADSNKeyOfAnotherProjectEvenWhenTheDSNNamesThePathProj
 }
 
 func TestServeSentryRejectsAMalformedEnvelopeHeaderDSN(t *testing.T) {
-	for _, dsn := range []string{"not a dsn", "https://faultline.example.com/1", "https://" + testPublicKey + "@faultline.example.com/", "ftp://" + testPublicKey + "@faultline.example.com/1"} {
+	for _, dsn := range []string{"not a dsn", "https://polundra.example.com/1", "https://" + testPublicKey + "@polundra.example.com/", "ftp://" + testPublicKey + "@polundra.example.com/1"} {
 		t.Run(dsn, func(t *testing.T) {
 			handler, _ := newTunnelTestHandler(t, 10)
 			recorder := httptest.NewRecorder()
@@ -468,7 +468,7 @@ func TestServeSentryPrefersTheRequestKeyOverTheEnvelopeHeaderDSN(t *testing.T) {
 	t.Run("query key wins over a DSN naming another project", func(t *testing.T) {
 		handler, store := newTunnelTestHandler(t, 10)
 		recorder := httptest.NewRecorder()
-		body := tunnelEnvelopeBody("https://project-2-key@faultline.example.com/2")
+		body := tunnelEnvelopeBody("https://project-2-key@polundra.example.com/2")
 
 		handler.ServeSentry(recorder, sentryRequest("1", testPublicKey, body))
 
@@ -482,7 +482,7 @@ func TestServeSentryPrefersTheRequestKeyOverTheEnvelopeHeaderDSN(t *testing.T) {
 
 	t.Run("an unknown header key does not fall back to a valid DSN", func(t *testing.T) {
 		handler, _ := newTunnelTestHandler(t, 10)
-		request := tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://"+testPublicKey+"@faultline.example.com/1")))
+		request := tunnelRequest("1", strings.NewReader(tunnelEnvelopeBody("https://"+testPublicKey+"@polundra.example.com/1")))
 		request.Header.Set("X-Sentry-Auth", "Sentry sentry_key=unknown-key")
 		recorder := httptest.NewRecorder()
 
@@ -496,7 +496,7 @@ func TestServeSentryPrefersTheRequestKeyOverTheEnvelopeHeaderDSN(t *testing.T) {
 
 func TestServeSentryChargesTheEnvelopeHeaderDSNKeysRateLimit(t *testing.T) {
 	handler, _ := newTunnelTestHandler(t, 1)
-	body := tunnelEnvelopeBody("https://" + testPublicKey + "@faultline.example.com/1")
+	body := tunnelEnvelopeBody("https://" + testPublicKey + "@polundra.example.com/1")
 
 	first := httptest.NewRecorder()
 	handler.ServeSentry(first, tunnelRequest("1", strings.NewReader(body)))

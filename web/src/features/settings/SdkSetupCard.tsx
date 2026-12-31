@@ -16,7 +16,7 @@ interface SdkSetupCardProps {
 }
 
 /**
- * How to point this project's SDK at Faultline. Renders nothing for a platform
+ * How to point this project's SDK at Polundra. Renders nothing for a platform
  * with no checked snippet — the page header already says to set the DSN, and
  * an unverified snippet would be worse than saying so.
  */

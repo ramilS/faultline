@@ -1,6 +1,6 @@
 # Build output
 /bin/
-/faultline
+/polundra
 /internal/dashboard/dist/*
 !/internal/dashboard/dist/.gitkeep
 /web/dist/

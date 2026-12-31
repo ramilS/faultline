@@ -33,7 +33,7 @@ fn run_checkout() -> Result<(), CheckoutError> {
 }
 
 fn main() {
-    let dsn = env::var("FAULTLINE_CAPTURE_DSN").expect("FAULTLINE_CAPTURE_DSN");
+    let dsn = env::var("POLUNDRA_CAPTURE_DSN").expect("POLUNDRA_CAPTURE_DSN");
     let _guard = sentry::init(
         sentry::ClientOptions::new()
             .dsn(&dsn)

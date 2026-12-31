@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/feedback"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/feedback"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 type stubFeedbackRepository struct {

@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // The fixtures follow the envelope examples of the Sentry developer docs

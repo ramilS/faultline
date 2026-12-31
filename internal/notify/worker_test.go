@@ -64,7 +64,7 @@ func runOnce(t *testing.T, delivery PendingDelivery, sendErr error) ([]queueCall
 	transport := &fakeTransport{err: sendErr}
 	var outcomes []DeliveryOutcome
 	worker := NewWorker(queue, transport, WorkerOptions{
-		PublicURL:       "https://faultline.example",
+		PublicURL:       "https://polundra.example",
 		Now:             func() time.Time { return workerNow },
 		ObserveDelivery: func(outcome DeliveryOutcome) { outcomes = append(outcomes, outcome) },
 	})
@@ -87,7 +87,7 @@ func TestWorkerCompletesADeliveredNotificationWithAnIssueLink(t *testing.T) {
 	if len(outcomes) != 1 || outcomes[0] != DeliverySent {
 		t.Fatalf("observed outcomes = %v, want [%s]", outcomes, DeliverySent)
 	}
-	if sent[0].IssueURL != "https://faultline.example/shop/issues/7?environment=production&event=e1" {
+	if sent[0].IssueURL != "https://polundra.example/shop/issues/7?environment=production&event=e1" {
 		t.Fatalf("IssueURL = %q", sent[0].IssueURL)
 	}
 }

@@ -1,5 +1,5 @@
 """Verifies sentry-sdk — the X-Sentry-Auth header auth family — against a
-real, running Faultline. run.sh seeds the project/key, starts the server, and
+real, running Polundra. run.sh seeds the project/key, starts the server, and
 exports the env vars this script reads; it is not runnable standalone.
 """
 
@@ -18,15 +18,15 @@ def require_env(name: str) -> str:
     return value
 
 
-DSN = require_env("FAULTLINE_E2E_DSN")
-PROJECT_ID = require_env("FAULTLINE_E2E_PROJECT_ID")
-DB_CONTAINER = require_env("FAULTLINE_E2E_DB_CONTAINER")
-NONCE = require_env("FAULTLINE_E2E_NONCE")
-EXPECTED_MAJOR = os.environ.get("FAULTLINE_E2E_SDK_MAJOR")
+DSN = require_env("POLUNDRA_E2E_DSN")
+PROJECT_ID = require_env("POLUNDRA_E2E_PROJECT_ID")
+DB_CONTAINER = require_env("POLUNDRA_E2E_DB_CONTAINER")
+NONCE = require_env("POLUNDRA_E2E_NONCE")
+EXPECTED_MAJOR = os.environ.get("POLUNDRA_E2E_SDK_MAJOR")
 
 OUTER_MESSAGE = f"py outer failure {NONCE}"
 INNER_MESSAGE = f"py inner cause {NONCE}"
-# Faultline's titleFor renders "Type: Value"; RuntimeError is the type of the
+# Polundra's titleFor renders "Type: Value"; RuntimeError is the type of the
 # outer `raise ... from` below.
 EXPECTED_TITLE = f"RuntimeError: {OUTER_MESSAGE}"
 
@@ -39,7 +39,7 @@ def read_manifest_file() -> None:
 
 def parse_manifest() -> None:
     # The throw site: the culprit assertion below must name this function,
-    # not start_import (the entry point), proving Faultline reversed
+    # not start_import (the entry point), proving Polundra reversed
     # Sentry's caller-to-callee frame order.
     try:
         read_manifest_file()
@@ -62,7 +62,7 @@ def query_issue() -> tuple[str, str] | None:
         "ORDER BY first_seen DESC LIMIT 1;"
     )
     result = subprocess.run(
-        ["docker", "exec", "-i", DB_CONTAINER, "psql", "-tA", "-U", "faultline", "-d", "faultline", "-c", sql],
+        ["docker", "exec", "-i", DB_CONTAINER, "psql", "-tA", "-U", "polundra", "-d", "polundra", "-c", sql],
         capture_output=True,
         text=True,
         check=True,

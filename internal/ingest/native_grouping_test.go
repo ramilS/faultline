@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 func cocoaFixtureEvent(t *testing.T, build string) Event {

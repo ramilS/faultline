@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 // Repository resolves project access from durable storage.

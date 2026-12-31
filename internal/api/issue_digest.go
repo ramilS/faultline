@@ -8,9 +8,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/issuedigest"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/issuedigest"
 )
 
 const digestContentType = "text/markdown; charset=utf-8"

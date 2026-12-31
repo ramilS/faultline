@@ -19,9 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	migration "github.com/ramilS/faultline/internal/platform/migrate"
-	"github.com/ramilS/faultline/internal/testdatabase"
-	"github.com/ramilS/faultline/migrations"
+	migration "github.com/ramilS/polundra/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/testdatabase"
+	"github.com/ramilS/polundra/migrations"
 )
 
 func TestMigrate(t *testing.T) {
@@ -794,7 +794,7 @@ func TestMigrateDownFromAdminScopeDropsAdminCredentialsAndKeepsTheRest(t *testin
 			FROM owner, unnest(ARRAY['read', 'read_write', 'admin']) AS scope
 		)
 		INSERT INTO oauth_grants (user_id, client_id, scope, resource)
-		SELECT owner.id, client.id, scope, 'https://faultline.example/mcp'
+		SELECT owner.id, client.id, scope, 'https://polundra.example/mcp'
 		FROM owner, client, unnest(ARRAY['mcp:read', 'mcp:admin']) AS scope
 	`); err != nil {
 		t.Fatalf("seed credentials: %v", err)

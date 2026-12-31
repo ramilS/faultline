@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/listedit"
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/listedit"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 // IntegrationEdit changes only the fields that are set.

@@ -40,7 +40,7 @@ export function SsoProviderDialog({ open, provider, onClose, onSaved }: SsoProvi
           <DialogHeader>
             <DialogTitle>{provider === null ? "Add identity provider" : `Edit ${provider.name}`}</DialogTitle>
             <DialogDescription>
-              Faultline checks the issuer's OpenID Connect discovery before saving.
+              Polundra checks the issuer's OpenID Connect discovery before saving.
             </DialogDescription>
           </DialogHeader>
           <SsoProviderForm key={provider?.slug ?? "new"} provider={provider} onSaved={onSaved} onCancel={onClose} />

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 type agentBody struct {

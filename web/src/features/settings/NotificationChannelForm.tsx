@@ -175,7 +175,7 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
               id="channel-body-template"
               label="Body template (optional)"
               error={null}
-              hint={`Go text/template. Blank sends Faultline's JSON payload. Variables: ${TEMPLATE_VARIABLES}. {{json .Issue.Title}} writes a quoted JSON string; {{truncate 100 .Issue.Title}} shortens.`}
+              hint={`Go text/template. Blank sends Polundra's JSON payload. Variables: ${TEMPLATE_VARIABLES}. {{json .Issue.Title}} writes a quoted JSON string; {{truncate 100 .Issue.Title}} shortens.`}
             >
               <textarea
                 id="channel-body-template"
@@ -231,7 +231,7 @@ export function NotificationChannelForm({ slug, channel, onSaved, onCancel }: No
               onChange={(checked) => update({ telegramButtons: checked })}
             />
             <p className="text-muted-foreground text-xs">
-              A press counts only from a Telegram account linked to a Faultline user who can see the project. Faultline then
+              A press counts only from a Telegram account linked to a Polundra user who can see the project. Polundra then
               reads this bot&apos;s updates, so the bot must not be used by anything else.
             </p>
           </div>

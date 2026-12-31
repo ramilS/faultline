@@ -14,7 +14,7 @@ import (
 var richNotification = Notification{
 	Trigger: TriggerRegression, ProjectSlug: "shop", ProjectName: "Shop", ProjectEmoji: "🛒", IssueID: 7,
 	Title: "TypeError: x is undefined", Culprit: "app.js in render", Level: "fatal", Environment: "production",
-	IssueURL: "https://faultline.example/shop/issues/7?environment=production",
+	IssueURL: "https://polundra.example/shop/issues/7?environment=production",
 }
 
 func decodeJSON(t *testing.T, body []byte) map[string]any {
@@ -38,7 +38,7 @@ func TestPresetsSendTheirServicesPayload(t *testing.T) {
 			text, _ := decodeJSON(t, captured.body)["text"].(string)
 			if !strings.Contains(text, "*🔁 Regression* · 🛒 Shop") || !strings.Contains(text, ">TypeError: x is undefined") ||
 				!strings.Contains(text, "`fatal`") || !strings.Contains(text, "`production`") ||
-				!strings.Contains(text, "<https://faultline.example/shop/issues/7?environment=production|Open in Faultline →>") {
+				!strings.Contains(text, "<https://polundra.example/shop/issues/7?environment=production|Open in Polundra →>") {
 				t.Fatalf("text = %q", text)
 			}
 		}},
@@ -62,7 +62,7 @@ func TestPresetsSendTheirServicesPayload(t *testing.T) {
 		}},
 		{kind: KindGoogleChat, path: "/v1/spaces/S/messages", check: func(t *testing.T, captured *capturedRequest) {
 			text, _ := decodeJSON(t, captured.body)["text"].(string)
-			if !strings.Contains(text, "TypeError: x is undefined") || !strings.Contains(text, "<"+richNotification.IssueURL+"|Open in Faultline →>") {
+			if !strings.Contains(text, "TypeError: x is undefined") || !strings.Contains(text, "<"+richNotification.IssueURL+"|Open in Polundra →>") {
 				t.Fatalf("text = %q", text)
 			}
 		}},
@@ -94,7 +94,7 @@ func TestPresetsSendTheirServicesPayload(t *testing.T) {
 			}
 			if form.Get("type") != "stream" || form.Get("to") != `"ops"` || form.Get("topic") != "errors" ||
 				!strings.Contains(form.Get("content"), "```text\nTypeError: x is undefined\nat app.js in render\n```") ||
-				!strings.Contains(form.Get("content"), "[Open in Faultline →]("+richNotification.IssueURL+")") {
+				!strings.Contains(form.Get("content"), "[Open in Polundra →]("+richNotification.IssueURL+")") {
 				t.Fatalf("form = %v", form)
 			}
 			want := "Basic " + base64.StdEncoding.EncodeToString([]byte("bot@zulip.example:zulip-key"))
@@ -207,7 +207,7 @@ func TestNtfyTopicSplitsServerRootFromTopic(t *testing.T) {
 	cases := map[string][2]string{
 		"https://ntfy.sh/alerts":                {"https://ntfy.sh/", "alerts"},
 		"https://push.example.com/ntfy/alerts/": {"https://push.example.com/ntfy/", "alerts"},
-		"http://10.0.0.5:8080/faultline-errors": {"http://10.0.0.5:8080/", "faultline-errors"},
+		"http://10.0.0.5:8080/polundra-errors":  {"http://10.0.0.5:8080/", "polundra-errors"},
 	}
 	for target, want := range cases {
 		root, topic, err := ntfyTopic(target)

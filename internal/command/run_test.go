@@ -17,20 +17,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/artifactcatalog"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/platform/config"
-	migration "github.com/ramilS/faultline/internal/platform/migrate"
-	"github.com/ramilS/faultline/internal/proguard"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/sentrycli"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/artifactcatalog"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/platform/config"
+	migration "github.com/ramilS/polundra/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/proguard"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 type fakePool struct{ closed bool }
@@ -686,7 +686,7 @@ func TestRunReportsServerFailureAndClosesPool(t *testing.T) {
 	if code := run(t.Context(), nil, io.Discard, &stderr, dependencies); code != 1 {
 		t.Fatalf("run() = %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), "faultline: server: listener failed") {
+	if !strings.Contains(stderr.String(), "polundra: server: listener failed") {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
 	if !pool.closed {
@@ -741,7 +741,7 @@ func TestRunMigrateUpReportsRetentionFailure(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("run() = %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), "faultline: retention: unexpected retention") {
+	if !strings.Contains(stderr.String(), "polundra: retention: unexpected retention") {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
 }
@@ -772,7 +772,7 @@ func TestRunReportsConfigurationFailure(t *testing.T) {
 }
 
 func validConfig() config.Config {
-	return config.Config{Address: ":8080", Database: config.DatabaseConfig{URL: "postgres://db/faultline", MaxConns: 1}}
+	return config.Config{Address: ":8080", Database: config.DatabaseConfig{URL: "postgres://db/polundra", MaxConns: 1}}
 }
 
 func testDependencies(

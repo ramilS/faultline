@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 // selectTrackerLinks takes the age in seconds at which a pending link is stale

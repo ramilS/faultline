@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/platform/config"
+	"github.com/ramilS/polundra/internal/platform/config"
 )
 
 func TestPoolConfigAppliesDatabaseConfiguration(t *testing.T) {
 	database := config.DatabaseConfig{
-		URL:               "postgres://faultline:secret@db:5432/faultline?sslmode=disable",
+		URL:               "postgres://polundra:secret@db:5432/polundra?sslmode=disable",
 		MaxConns:          32,
 		MinConns:          4,
 		MaxConnLifetime:   45 * time.Minute,
@@ -27,7 +27,7 @@ func TestPoolConfigAppliesDatabaseConfiguration(t *testing.T) {
 	if got.MaxConnLifetime != database.MaxConnLifetime || got.MaxConnIdleTime != database.MaxConnIdleTime || got.HealthCheckPeriod != database.HealthCheckPeriod {
 		t.Fatalf("pool durations were not applied: %#v", got)
 	}
-	if got.ConnConfig.Host != "db" || got.ConnConfig.Database != "faultline" || got.ConnConfig.User != "faultline" {
+	if got.ConnConfig.Host != "db" || got.ConnConfig.Database != "polundra" || got.ConnConfig.User != "polundra" {
 		t.Fatalf("connection URL was not parsed: %#v", got.ConnConfig)
 	}
 }
@@ -46,7 +46,7 @@ func TestPoolConfigRejectsMalformedURL(t *testing.T) {
 // real database: an invalid config is rejected before anything dials out.
 func TestOpenRejectsZeroHealthCheckPeriod(t *testing.T) {
 	database := config.DatabaseConfig{
-		URL:      "postgres://faultline:secret@db:5432/faultline?sslmode=disable",
+		URL:      "postgres://polundra:secret@db:5432/polundra?sslmode=disable",
 		MaxConns: 1,
 		// HealthCheckPeriod left at its zero value.
 	}

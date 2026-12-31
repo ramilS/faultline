@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/agent"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/agent"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 type agentWorld struct {

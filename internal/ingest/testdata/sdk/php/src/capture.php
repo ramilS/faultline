@@ -22,7 +22,7 @@ function runCheckout(): void
     chargeCard();
 }
 
-\Sentry\init(['dsn' => getenv('FAULTLINE_CAPTURE_DSN')]);
+\Sentry\init(['dsn' => getenv('POLUNDRA_CAPTURE_DSN')]);
 
 try {
     runCheckout();

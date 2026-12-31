@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/auth"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/auth"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 const ownerPassword = "owner-horse-battery"

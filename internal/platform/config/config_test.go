@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 func TestLoadUsesDatabaseDefaults(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://faultline:secret@localhost/faultline")
+	t.Setenv("DATABASE_URL", "postgres://polundra:secret@localhost/polundra")
 
 	got, err := Load()
 	if err != nil {
@@ -22,7 +22,7 @@ func TestLoadUsesDatabaseDefaults(t *testing.T) {
 		t.Fatalf("Address = %q, want :8080", got.Address)
 	}
 	want := DatabaseConfig{
-		URL:                "postgres://faultline:secret@localhost/faultline",
+		URL:                "postgres://polundra:secret@localhost/polundra",
 		MaxConns:           10,
 		MinConns:           0,
 		MaxConnLifetime:    time.Hour,
@@ -38,8 +38,8 @@ func TestLoadUsesDatabaseDefaults(t *testing.T) {
 
 func TestLoadUsesConfiguredValues(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("FAULTLINE_ADDR", "127.0.0.1:9090")
-	t.Setenv("DATABASE_URL", "postgres://db/faultline")
+	t.Setenv("POLUNDRA_ADDR", "127.0.0.1:9090")
+	t.Setenv("DATABASE_URL", "postgres://db/polundra")
 	t.Setenv("DATABASE_MAX_CONNS", "24")
 	t.Setenv("DATABASE_MIN_CONNS", "3")
 	t.Setenv("DATABASE_MAX_CONN_LIFETIME", "45m")
@@ -64,7 +64,7 @@ func TestLoadUsesConfiguredValues(t *testing.T) {
 
 func TestLoadCookieSecureDefaultsToTrue(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://db/faultline")
+	t.Setenv("DATABASE_URL", "postgres://db/polundra")
 
 	got, err := Load()
 	if err != nil {
@@ -79,8 +79,8 @@ func TestLoadCookieSecureUsesExplicitBoolean(t *testing.T) {
 	for _, value := range []string{"true", "false"} {
 		t.Run(value, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_COOKIE_SECURE", value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_COOKIE_SECURE", value)
 
 			got, err := Load()
 			if err != nil {
@@ -96,11 +96,11 @@ func TestLoadCookieSecureUsesExplicitBoolean(t *testing.T) {
 
 func TestLoadCookieSecureRejectsInvalidBoolean(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://db/faultline")
-	t.Setenv("FAULTLINE_COOKIE_SECURE", "yes")
+	t.Setenv("DATABASE_URL", "postgres://db/polundra")
+	t.Setenv("POLUNDRA_COOKIE_SECURE", "yes")
 
 	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "FAULTLINE_COOKIE_SECURE must be a boolean") {
+	if err == nil || !strings.Contains(err.Error(), "POLUNDRA_COOKIE_SECURE must be a boolean") {
 		t.Fatalf("Load() error = %v", err)
 	}
 }
@@ -126,7 +126,7 @@ func TestLoadRejectsInvalidDatabaseConfiguration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			clearEnvironment(t)
 			if tt.name != "missing URL" {
-				t.Setenv("DATABASE_URL", "postgres://db/faultline")
+				t.Setenv("DATABASE_URL", "postgres://db/polundra")
 			}
 			if tt.key != "" {
 				t.Setenv(tt.key, tt.value)
@@ -142,7 +142,7 @@ func TestLoadRejectsInvalidDatabaseConfiguration(t *testing.T) {
 
 func TestLoadRejectsMinimumAboveMaximum(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://db/faultline")
+	t.Setenv("DATABASE_URL", "postgres://db/polundra")
 	t.Setenv("DATABASE_MAX_CONNS", "2")
 	t.Setenv("DATABASE_MIN_CONNS", "3")
 
@@ -163,7 +163,7 @@ func TestLoadDurabilityDefaults(t *testing.T) {
 	if d.SpillEnabled {
 		t.Fatal("spill should default to disabled")
 	}
-	if d.SpillDir != "/var/lib/faultline/spill" || d.SpillSegmentBytes != 16777216 ||
+	if d.SpillDir != "/var/lib/polundra/spill" || d.SpillSegmentBytes != 16777216 ||
 		d.SpillSegmentMaxAge != 2*time.Second || d.SpillFsyncInterval != 50*time.Millisecond ||
 		d.SpillMaxBytes != 2147483648 {
 		t.Fatalf("unexpected durability defaults: %+v", d)
@@ -173,8 +173,8 @@ func TestLoadDurabilityDefaults(t *testing.T) {
 func TestLoadDurabilityFromEnv(t *testing.T) {
 	clearEnvironment(t)
 	t.Setenv("DATABASE_URL", "postgres://x")
-	t.Setenv("FAULTLINE_SPILL_ENABLED", "true")
-	t.Setenv("FAULTLINE_SPILL_SEGMENT_MAX_AGE", "5s")
+	t.Setenv("POLUNDRA_SPILL_ENABLED", "true")
+	t.Setenv("POLUNDRA_SPILL_SEGMENT_MAX_AGE", "5s")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -186,25 +186,25 @@ func TestLoadDurabilityFromEnv(t *testing.T) {
 
 func TestLoadSSODisabledByDefault(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
+	t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
 	if cfg.SSO.Enabled() {
-		t.Fatal("SSO must be disabled when FAULTLINE_OIDC_CLIENT_ID is unset")
+		t.Fatal("SSO must be disabled when POLUNDRA_OIDC_CLIENT_ID is unset")
 	}
 }
 
 func TestLoadSSORejectsEmptyDomainAllowlist(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-	t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
-	t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-	t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
-	t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
-	t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "")
+	t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+	t.Setenv("POLUNDRA_OIDC_CLIENT_ID", "client")
+	t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+	t.Setenv("POLUNDRA_OIDC_ISSUER", "https://accounts.google.com")
+	t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "https://polundra.example/api/v1/auth/sso/callback")
+	t.Setenv("POLUNDRA_OIDC_ALLOWED_HD", "")
 
 	if _, err := Load(); err == nil {
 		t.Fatal("Load() must fail when SSO is configured with no allowed domain")
@@ -213,12 +213,12 @@ func TestLoadSSORejectsEmptyDomainAllowlist(t *testing.T) {
 
 func TestLoadSSONormalizesDomains(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-	t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
-	t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-	t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
-	t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
-	t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", " Example.COM , second.example ")
+	t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+	t.Setenv("POLUNDRA_OIDC_CLIENT_ID", "client")
+	t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+	t.Setenv("POLUNDRA_OIDC_ISSUER", "https://accounts.google.com")
+	t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "https://polundra.example/api/v1/auth/sso/callback")
+	t.Setenv("POLUNDRA_OIDC_ALLOWED_HD", " Example.COM , second.example ")
 
 	cfg, err := Load()
 	if err != nil {
@@ -245,14 +245,14 @@ func TestLoadSSOOnlyMembers(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-			t.Setenv("FAULTLINE_SSO_ONLY_MEMBERS", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+			t.Setenv("POLUNDRA_SSO_ONLY_MEMBERS", testCase.value)
 			if testCase.clientID != "" {
-				t.Setenv("FAULTLINE_OIDC_CLIENT_ID", testCase.clientID)
-				t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-				t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
-				t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
-				t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "example.com")
+				t.Setenv("POLUNDRA_OIDC_CLIENT_ID", testCase.clientID)
+				t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+				t.Setenv("POLUNDRA_OIDC_ISSUER", "https://accounts.google.com")
+				t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "https://polundra.example/api/v1/auth/sso/callback")
+				t.Setenv("POLUNDRA_OIDC_ALLOWED_HD", "example.com")
 			}
 
 			cfg, err := Load()
@@ -268,32 +268,32 @@ func TestLoadSSOOnlyMembers(t *testing.T) {
 
 func TestLoadGenericSSO(t *testing.T) {
 	base := map[string]string{
-		"FAULTLINE_OIDC_PROVIDER":       "generic",
-		"FAULTLINE_OIDC_ISSUER":         "https://idp.corp.example/realms/corp",
-		"FAULTLINE_OIDC_SCOPES":         "groups offline_access",
-		"FAULTLINE_OIDC_GROUPS_CLAIM":   "roles",
-		"FAULTLINE_OIDC_ALLOWED_GROUPS": "Engineering Team, ops",
-		"FAULTLINE_OIDC_USERINFO":       "true",
-		"FAULTLINE_OIDC_LINK_BY_EMAIL":  "false",
+		"POLUNDRA_OIDC_PROVIDER":       "generic",
+		"POLUNDRA_OIDC_ISSUER":         "https://idp.corp.example/realms/corp",
+		"POLUNDRA_OIDC_SCOPES":         "groups offline_access",
+		"POLUNDRA_OIDC_GROUPS_CLAIM":   "roles",
+		"POLUNDRA_OIDC_ALLOWED_GROUPS": "Engineering Team, ops",
+		"POLUNDRA_OIDC_USERINFO":       "true",
+		"POLUNDRA_OIDC_LINK_BY_EMAIL":  "false",
 	}
 	cases := map[string]struct {
 		override map[string]string
 		wantErr  bool
 	}{
 		"groups allowlist":                {nil, false},
-		"domains allowlist":               {map[string]string{"FAULTLINE_OIDC_ALLOWED_GROUPS": "", "FAULTLINE_OIDC_ALLOWED_DOMAINS": "Corp.Example"}, false},
-		"no allowlist":                    {map[string]string{"FAULTLINE_OIDC_ALLOWED_GROUPS": ""}, true},
-		"google allowlist on generic":     {map[string]string{"FAULTLINE_OIDC_ALLOWED_HD": "corp.example"}, true},
-		"generic setting on google":       {map[string]string{"FAULTLINE_OIDC_PROVIDER": "google", "FAULTLINE_OIDC_ALLOWED_HD": "corp.example"}, true},
-		"not a boolean for link by email": {map[string]string{"FAULTLINE_OIDC_LINK_BY_EMAIL": "maybe"}, true},
+		"domains allowlist":               {map[string]string{"POLUNDRA_OIDC_ALLOWED_GROUPS": "", "POLUNDRA_OIDC_ALLOWED_DOMAINS": "Corp.Example"}, false},
+		"no allowlist":                    {map[string]string{"POLUNDRA_OIDC_ALLOWED_GROUPS": ""}, true},
+		"google allowlist on generic":     {map[string]string{"POLUNDRA_OIDC_ALLOWED_HD": "corp.example"}, true},
+		"generic setting on google":       {map[string]string{"POLUNDRA_OIDC_PROVIDER": "google", "POLUNDRA_OIDC_ALLOWED_HD": "corp.example"}, true},
+		"not a boolean for link by email": {map[string]string{"POLUNDRA_OIDC_LINK_BY_EMAIL": "maybe"}, true},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/api/v1/auth/sso/callback")
+			t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_ID", "client")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+			t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "https://polundra.example/api/v1/auth/sso/callback")
 			for key, value := range base {
 				t.Setenv(key, value)
 			}
@@ -330,18 +330,18 @@ func TestLoadSSOCallbackURL(t *testing.T) {
 	cases := map[string]struct {
 		redirect, public, want string
 	}{
-		"explicit redirect":       {"https://sso.example/api/v1/auth/sso/callback", "https://faultline.example", "https://sso.example/api/v1/auth/sso/callback"},
-		"derived from public url": {"", "https://faultline.example", "https://faultline.example/api/v1/auth/sso/callback"},
-		"plaintext public url":    {"", "http://faultline.example", ""},
+		"explicit redirect":       {"https://sso.example/api/v1/auth/sso/callback", "https://polundra.example", "https://sso.example/api/v1/auth/sso/callback"},
+		"derived from public url": {"", "https://polundra.example", "https://polundra.example/api/v1/auth/sso/callback"},
+		"plaintext public url":    {"", "http://polundra.example", ""},
 		"loopback public url":     {"", "http://localhost:8080", "http://localhost:8080/api/v1/auth/sso/callback"},
 		"neither":                 {"", "", ""},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", testCase.redirect)
-			t.Setenv("FAULTLINE_PUBLIC_URL", testCase.public)
+			t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+			t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", testCase.redirect)
+			t.Setenv("POLUNDRA_PUBLIC_URL", testCase.public)
 
 			cfg, err := Load()
 			if err != nil {
@@ -356,18 +356,18 @@ func TestLoadSSOCallbackURL(t *testing.T) {
 
 func TestLoadSSORequiresEverySetting(t *testing.T) {
 	for _, missing := range []string{
-		"FAULTLINE_OIDC_CLIENT_SECRET",
-		"FAULTLINE_OIDC_ISSUER",
-		"FAULTLINE_OIDC_REDIRECT_URL",
+		"POLUNDRA_OIDC_CLIENT_SECRET",
+		"POLUNDRA_OIDC_ISSUER",
+		"POLUNDRA_OIDC_REDIRECT_URL",
 	} {
 		t.Run(missing, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-			t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
-			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/cb")
-			t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "example.com")
+			t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_ID", "client")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+			t.Setenv("POLUNDRA_OIDC_ISSUER", "https://accounts.google.com")
+			t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "https://polundra.example/cb")
+			t.Setenv("POLUNDRA_OIDC_ALLOWED_HD", "example.com")
 			t.Setenv(missing, "")
 
 			if _, err := Load(); err == nil {
@@ -379,18 +379,18 @@ func TestLoadSSORequiresEverySetting(t *testing.T) {
 
 func TestLoadSSORejectsPlaintextURLs(t *testing.T) {
 	cases := map[string]string{
-		"FAULTLINE_OIDC_ISSUER":       "http://accounts.example.com",
-		"FAULTLINE_OIDC_REDIRECT_URL": "http://faultline.example/cb",
+		"POLUNDRA_OIDC_ISSUER":       "http://accounts.example.com",
+		"POLUNDRA_OIDC_REDIRECT_URL": "http://polundra.example/cb",
 	}
 	for name, plaintext := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-			t.Setenv("FAULTLINE_OIDC_ISSUER", "https://accounts.google.com")
-			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/cb")
-			t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "example.com")
+			t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_ID", "client")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+			t.Setenv("POLUNDRA_OIDC_ISSUER", "https://accounts.google.com")
+			t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "https://polundra.example/cb")
+			t.Setenv("POLUNDRA_OIDC_ALLOWED_HD", "example.com")
 			t.Setenv(name, plaintext)
 
 			if _, err := Load(); err == nil {
@@ -402,12 +402,12 @@ func TestLoadSSORejectsPlaintextURLs(t *testing.T) {
 
 func TestLoadSSOPermitsLoopbackOverHTTP(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-	t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
-	t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-	t.Setenv("FAULTLINE_OIDC_ISSUER", "http://localhost:8081/realms/faultline")
-	t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "http://localhost:8080/api/v1/auth/sso/callback")
-	t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", "example.com")
+	t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+	t.Setenv("POLUNDRA_OIDC_CLIENT_ID", "client")
+	t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+	t.Setenv("POLUNDRA_OIDC_ISSUER", "http://localhost:8081/realms/polundra")
+	t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "http://localhost:8080/api/v1/auth/sso/callback")
+	t.Setenv("POLUNDRA_OIDC_ALLOWED_HD", "example.com")
 
 	if _, err := Load(); err != nil {
 		t.Fatalf("Load() rejected a loopback development setup: %v", err)
@@ -429,14 +429,14 @@ func TestLoadSSOProviderAllowlists(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://localhost/faultline")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_ID", "client")
-			t.Setenv("FAULTLINE_OIDC_CLIENT_SECRET", "secret")
-			t.Setenv("FAULTLINE_OIDC_ISSUER", "https://auth.example.com")
-			t.Setenv("FAULTLINE_OIDC_REDIRECT_URL", "https://faultline.example/cb")
-			t.Setenv("FAULTLINE_OIDC_PROVIDER", testCase.provider)
-			t.Setenv("FAULTLINE_OIDC_ALLOWED_HD", testCase.domains)
-			t.Setenv("FAULTLINE_OIDC_ALLOWED_ORGS", testCase.organizations)
+			t.Setenv("DATABASE_URL", "postgres://localhost/polundra")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_ID", "client")
+			t.Setenv("POLUNDRA_OIDC_CLIENT_SECRET", "secret")
+			t.Setenv("POLUNDRA_OIDC_ISSUER", "https://auth.example.com")
+			t.Setenv("POLUNDRA_OIDC_REDIRECT_URL", "https://polundra.example/cb")
+			t.Setenv("POLUNDRA_OIDC_PROVIDER", testCase.provider)
+			t.Setenv("POLUNDRA_OIDC_ALLOWED_HD", testCase.domains)
+			t.Setenv("POLUNDRA_OIDC_ALLOWED_ORGS", testCase.organizations)
 
 			cfg, err := Load()
 			if testCase.wantErr {
@@ -462,51 +462,51 @@ func TestLoadSSOProviderAllowlists(t *testing.T) {
 func clearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
-		"FAULTLINE_ADDR",
-		"FAULTLINE_COOKIE_SECURE",
-		"FAULTLINE_SSO_ONLY_MEMBERS",
-		"FAULTLINE_TELEGRAM_BOT_TOKEN",
-		"FAULTLINE_TELEGRAM_PROXY",
-		"FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS",
+		"POLUNDRA_ADDR",
+		"POLUNDRA_COOKIE_SECURE",
+		"POLUNDRA_SSO_ONLY_MEMBERS",
+		"POLUNDRA_TELEGRAM_BOT_TOKEN",
+		"POLUNDRA_TELEGRAM_PROXY",
+		"POLUNDRA_OAUTH_CLIENT_METADATA_DOCUMENTS",
 		"DATABASE_URL",
 		"DATABASE_MAX_CONNS",
 		"DATABASE_MIN_CONNS",
 		"DATABASE_MAX_CONN_LIFETIME",
 		"DATABASE_MAX_CONN_IDLE_TIME",
 		"DATABASE_HEALTH_CHECK_PERIOD",
-		"FAULTLINE_DEBUG_FILE_RETENTION",
-		"FAULTLINE_EVENT_RETENTION_DAYS",
-		"FAULTLINE_SPAN_RETENTION_DAYS",
-		"FAULTLINE_SPILL_ENABLED",
+		"POLUNDRA_DEBUG_FILE_RETENTION",
+		"POLUNDRA_EVENT_RETENTION_DAYS",
+		"POLUNDRA_SPAN_RETENTION_DAYS",
+		"POLUNDRA_SPILL_ENABLED",
 		"SPILL_DIR",
-		"FAULTLINE_SPILL_SEGMENT_BYTES",
-		"FAULTLINE_SPILL_SEGMENT_MAX_AGE",
-		"FAULTLINE_SPILL_FSYNC_INTERVAL",
-		"FAULTLINE_SPILL_MAX_BYTES",
-		"FAULTLINE_PUBLIC_URL",
-		"FAULTLINE_NOTIFY_ALLOW_PRIVATE",
-		"FAULTLINE_NOTIFY_ALLOWED_NETWORKS",
-		"FAULTLINE_METRICS_ADDR",
-		"FAULTLINE_METRICS_TOKEN",
-		"FAULTLINE_OIDC_CLIENT_ID",
-		"FAULTLINE_OIDC_CLIENT_SECRET",
-		"FAULTLINE_OIDC_ISSUER",
-		"FAULTLINE_OIDC_REDIRECT_URL",
-		"FAULTLINE_OIDC_ALLOWED_HD",
-		"FAULTLINE_OIDC_PROVIDER",
-		"FAULTLINE_OIDC_ALLOWED_ORGS",
-		"FAULTLINE_OIDC_SLUG",
-		"FAULTLINE_OIDC_NAME",
-		"FAULTLINE_OIDC_SCOPES",
-		"FAULTLINE_OIDC_USERINFO",
-		"FAULTLINE_OIDC_EMAIL_CLAIM",
-		"FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM",
-		"FAULTLINE_OIDC_NAME_CLAIM",
-		"FAULTLINE_OIDC_DOMAIN_CLAIM",
-		"FAULTLINE_OIDC_GROUPS_CLAIM",
-		"FAULTLINE_OIDC_ALLOWED_DOMAINS",
-		"FAULTLINE_OIDC_ALLOWED_GROUPS",
-		"FAULTLINE_OIDC_LINK_BY_EMAIL",
+		"POLUNDRA_SPILL_SEGMENT_BYTES",
+		"POLUNDRA_SPILL_SEGMENT_MAX_AGE",
+		"POLUNDRA_SPILL_FSYNC_INTERVAL",
+		"POLUNDRA_SPILL_MAX_BYTES",
+		"POLUNDRA_PUBLIC_URL",
+		"POLUNDRA_NOTIFY_ALLOW_PRIVATE",
+		"POLUNDRA_NOTIFY_ALLOWED_NETWORKS",
+		"POLUNDRA_METRICS_ADDR",
+		"POLUNDRA_METRICS_TOKEN",
+		"POLUNDRA_OIDC_CLIENT_ID",
+		"POLUNDRA_OIDC_CLIENT_SECRET",
+		"POLUNDRA_OIDC_ISSUER",
+		"POLUNDRA_OIDC_REDIRECT_URL",
+		"POLUNDRA_OIDC_ALLOWED_HD",
+		"POLUNDRA_OIDC_PROVIDER",
+		"POLUNDRA_OIDC_ALLOWED_ORGS",
+		"POLUNDRA_OIDC_SLUG",
+		"POLUNDRA_OIDC_NAME",
+		"POLUNDRA_OIDC_SCOPES",
+		"POLUNDRA_OIDC_USERINFO",
+		"POLUNDRA_OIDC_EMAIL_CLAIM",
+		"POLUNDRA_OIDC_EMAIL_VERIFIED_CLAIM",
+		"POLUNDRA_OIDC_NAME_CLAIM",
+		"POLUNDRA_OIDC_DOMAIN_CLAIM",
+		"POLUNDRA_OIDC_GROUPS_CLAIM",
+		"POLUNDRA_OIDC_ALLOWED_DOMAINS",
+		"POLUNDRA_OIDC_ALLOWED_GROUPS",
+		"POLUNDRA_OIDC_LINK_BY_EMAIL",
 	} {
 		t.Setenv(key, "")
 	}
@@ -526,8 +526,8 @@ func TestLoadArtifactQuotaFromEnv(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_ARTIFACT_QUOTA_BYTES", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_ARTIFACT_QUOTA_BYTES", testCase.value)
 
 			got, err := Load()
 
@@ -555,8 +555,8 @@ func TestLoadDebugFileRetentionFromEnv(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_DEBUG_FILE_RETENTION", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_DEBUG_FILE_RETENTION", testCase.value)
 
 			got, err := Load()
 
@@ -572,7 +572,7 @@ func TestLoadDebugFileRetentionFromEnv(t *testing.T) {
 
 func TestLoadRetentionDefaults(t *testing.T) {
 	clearEnvironment(t)
-	t.Setenv("DATABASE_URL", "postgres://db/faultline")
+	t.Setenv("DATABASE_URL", "postgres://db/polundra")
 
 	got, err := Load()
 	if err != nil {
@@ -585,7 +585,7 @@ func TestLoadRetentionDefaults(t *testing.T) {
 }
 
 func TestLoadRetentionFromEnv(t *testing.T) {
-	for _, name := range []string{"FAULTLINE_EVENT_RETENTION_DAYS", "FAULTLINE_SPAN_RETENTION_DAYS"} {
+	for _, name := range []string{"POLUNDRA_EVENT_RETENTION_DAYS", "POLUNDRA_SPAN_RETENTION_DAYS"} {
 		cases := map[string]struct {
 			value   string
 			want    int
@@ -602,7 +602,7 @@ func TestLoadRetentionFromEnv(t *testing.T) {
 		for caseName, testCase := range cases {
 			t.Run(name+"/"+caseName, func(t *testing.T) {
 				clearEnvironment(t)
-				t.Setenv("DATABASE_URL", "postgres://db/faultline")
+				t.Setenv("DATABASE_URL", "postgres://db/polundra")
 				t.Setenv(name, testCase.value)
 
 				got, err := Load()
@@ -617,7 +617,7 @@ func TestLoadRetentionFromEnv(t *testing.T) {
 					return
 				}
 				days := got.Retention.EventDays
-				if name == "FAULTLINE_SPAN_RETENTION_DAYS" {
+				if name == "POLUNDRA_SPAN_RETENTION_DAYS" {
 					days = got.Retention.SpanDays
 				}
 				if days != testCase.want {
@@ -635,17 +635,17 @@ func TestLoadPublicURL(t *testing.T) {
 		wantErr bool
 	}{
 		"unset means no links":         {"", "", false},
-		"https is kept":                {"https://faultline.example", "https://faultline.example", false},
-		"trailing slashes are trimmed": {"https://faultline.example/errors//", "https://faultline.example/errors", false},
-		"http is allowed":              {"http://faultline.internal:8080", "http://faultline.internal:8080", false},
-		"a bare host is rejected":      {"faultline.example", "", true},
-		"another scheme is rejected":   {"ftp://faultline.example", "", true},
+		"https is kept":                {"https://polundra.example", "https://polundra.example", false},
+		"trailing slashes are trimmed": {"https://polundra.example/errors//", "https://polundra.example/errors", false},
+		"http is allowed":              {"http://polundra.internal:8080", "http://polundra.internal:8080", false},
+		"a bare host is rejected":      {"polundra.example", "", true},
+		"another scheme is rejected":   {"ftp://polundra.example", "", true},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_PUBLIC_URL", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_PUBLIC_URL", testCase.value)
 
 			got, err := Load()
 
@@ -665,19 +665,19 @@ func TestLoadDerivesOAuthFromThePublicURL(t *testing.T) {
 		wantIssuer string
 		wantReason string
 	}{
-		"https root":               {"https://faultline.example/", "https://faultline.example", ""},
+		"https root":               {"https://polundra.example/", "https://polundra.example", ""},
 		"http on loopback":         {"http://127.0.0.1:8080", "http://127.0.0.1:8080", ""},
 		"http on localhost":        {"http://localhost:8080", "http://localhost:8080", ""},
 		"http on ipv6 loopback":    {"http://[::1]:8080", "http://[::1]:8080", ""},
-		"unset":                    {"", "", "FAULTLINE_PUBLIC_URL is not set"},
-		"a path":                   {"https://example.com/faultline", "", "FAULTLINE_PUBLIC_URL has a path, query or credentials; MCP OAuth needs Faultline at the root of its host"},
-		"plain http on a hostname": {"http://faultline.internal", "", "FAULTLINE_PUBLIC_URL is plain http on a non-loopback host; MCP OAuth needs https"},
+		"unset":                    {"", "", "POLUNDRA_PUBLIC_URL is not set"},
+		"a path":                   {"https://example.com/polundra", "", "POLUNDRA_PUBLIC_URL has a path, query or credentials; MCP OAuth needs Polundra at the root of its host"},
+		"plain http on a hostname": {"http://polundra.internal", "", "POLUNDRA_PUBLIC_URL is plain http on a non-loopback host; MCP OAuth needs https"},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_PUBLIC_URL", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_PUBLIC_URL", testCase.value)
 
 			got, err := Load()
 			if err != nil {
@@ -707,9 +707,9 @@ func TestLoadOAuthClientMetadataDocuments(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_PUBLIC_URL", "https://faultline.example")
-			t.Setenv("FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_PUBLIC_URL", "https://polundra.example")
+			t.Setenv("POLUNDRA_OAUTH_CLIENT_METADATA_DOCUMENTS", testCase.value)
 
 			got, err := Load()
 			if testCase.wantErr {
@@ -742,8 +742,8 @@ func TestLoadNotifyAllowPrivate(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_NOTIFY_ALLOW_PRIVATE", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_NOTIFY_ALLOW_PRIVATE", testCase.value)
 
 			got, err := Load()
 
@@ -771,8 +771,8 @@ func TestLoadNotifyAllowedNetworks(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_NOTIFY_ALLOWED_NETWORKS", testCase.value)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_NOTIFY_ALLOWED_NETWORKS", testCase.value)
 
 			got, err := Load()
 
@@ -810,9 +810,9 @@ func TestLoadMetrics(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_METRICS_ADDR", testCase.address)
-			t.Setenv("FAULTLINE_METRICS_TOKEN", testCase.token)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_METRICS_ADDR", testCase.address)
+			t.Setenv("POLUNDRA_METRICS_TOKEN", testCase.token)
 
 			got, err := Load()
 
@@ -844,9 +844,9 @@ func TestLoadTelegram(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			clearEnvironment(t)
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
-			t.Setenv("FAULTLINE_TELEGRAM_BOT_TOKEN", testCase.token)
-			t.Setenv("FAULTLINE_TELEGRAM_PROXY", testCase.proxy)
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
+			t.Setenv("POLUNDRA_TELEGRAM_BOT_TOKEN", testCase.token)
+			t.Setenv("POLUNDRA_TELEGRAM_PROXY", testCase.proxy)
 
 			got, err := Load()
 
@@ -868,15 +868,15 @@ func TestLoadSpikeProtection(t *testing.T) {
 	}{
 		"defaults": {want: spike.Settings{Enabled: true, Multiplier: 10, FloorPerHour: 1000}},
 		"configured": {
-			env:  map[string]string{"FAULTLINE_SPIKE_PROTECTION_ENABLED": "false", "FAULTLINE_SPIKE_PROTECTION_MULTIPLIER": "5", "FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR": "200"},
+			env:  map[string]string{"POLUNDRA_SPIKE_PROTECTION_ENABLED": "false", "POLUNDRA_SPIKE_PROTECTION_MULTIPLIER": "5", "POLUNDRA_SPIKE_PROTECTION_FLOOR_PER_HOUR": "200"},
 			want: spike.Settings{Enabled: false, Multiplier: 5, FloorPerHour: 200},
 		},
-		"multiplier too low": {env: map[string]string{"FAULTLINE_SPIKE_PROTECTION_MULTIPLIER": "1"}, wantErr: "FAULTLINE_SPIKE_PROTECTION_MULTIPLIER must be between 2 and 1000"},
-		"floor zero":         {env: map[string]string{"FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR": "0"}, wantErr: "FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between 1 and 10000000"},
+		"multiplier too low": {env: map[string]string{"POLUNDRA_SPIKE_PROTECTION_MULTIPLIER": "1"}, wantErr: "POLUNDRA_SPIKE_PROTECTION_MULTIPLIER must be between 2 and 1000"},
+		"floor zero":         {env: map[string]string{"POLUNDRA_SPIKE_PROTECTION_FLOOR_PER_HOUR": "0"}, wantErr: "POLUNDRA_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between 1 and 10000000"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("DATABASE_URL", "postgres://db/faultline")
+			t.Setenv("DATABASE_URL", "postgres://db/polundra")
 			for key, value := range tc.env {
 				t.Setenv(key, value)
 			}

@@ -14,7 +14,7 @@ func TestTelegramTextEscapesUserControlledText(t *testing.T) {
 		Culprit:     "render(<App/>)",
 		Level:       "error & <fatal>",
 		Environment: "prod & <blue>",
-		IssueURL:    "https://faultline.example/shop/issues/7?a=1&b=2",
+		IssueURL:    "https://polundra.example/shop/issues/7?a=1&b=2",
 	})
 
 	want := "<b>🆕 New issue</b>\n<b>📁 Shop &amp; Co</b>\n\n" +
@@ -22,7 +22,7 @@ func TestTelegramTextEscapesUserControlledText(t *testing.T) {
 		"<b>Location:</b> <code>render(&lt;App/&gt;)</code>\n" +
 		"<b>Level:</b> ❔ <code>error &amp; &lt;fatal&gt;</code>\n" +
 		"<b>Environment:</b> <code>prod &amp; &lt;blue&gt;</code>\n\n" +
-		`<a href="https://faultline.example/shop/issues/7?a=1&amp;b=2">Open in Faultline →</a>`
+		`<a href="https://polundra.example/shop/issues/7?a=1&amp;b=2">Open in Polundra →</a>`
 	if text != want {
 		t.Fatalf("TelegramText =\n%s\nwant\n%s", text, want)
 	}
@@ -65,7 +65,7 @@ func TestWebhookBodyWireShape(t *testing.T) {
 		Title: "bu4: boom", Culprit: "a.b.c", DisplayTitle: "SourceException: boom", DisplayCulprit: "Source.open (Source.kt)",
 		Level: "error", Environment: "production",
 		EventID:  "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
-		IssueURL: "https://faultline.example/shop/issues/7",
+		IssueURL: "https://polundra.example/shop/issues/7",
 	}, 42, sentAt)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestWebhookBodyWireShape(t *testing.T) {
 	want := `{"event":"issue.regression","delivery_id":42,"sent_at":"2026-10-15T06:30:00Z",` +
 		`"project":{"slug":"shop","name":"Shop"},` +
 		`"issue":{"id":7,"title":"bu4: boom","culprit":"a.b.c","display_title":"SourceException: boom","display_culprit":"Source.open (Source.kt)",` +
-		`"level":"error","url":"https://faultline.example/shop/issues/7"},` +
+		`"level":"error","url":"https://polundra.example/shop/issues/7"},` +
 		`"environment":"production","event_id":"0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11","threshold":null,"release":null,"spike":null}`
 	if string(body) != want {
 		t.Fatalf("body =\n%s\nwant\n%s", body, want)
@@ -124,19 +124,19 @@ func TestIssueURL(t *testing.T) {
 		want                                  string
 	}{
 		"no public URL means no link":     {"", "shop", eventID, "production", ""},
-		"a trailing slash is not doubled": {"https://faultline.example/", "shop", "", "", "https://faultline.example/shop/issues/7"},
-		"the slug is path-escaped":        {"https://faultline.example", "a/b", "", "", "https://faultline.example/a%2Fb/issues/7"},
+		"a trailing slash is not doubled": {"https://polundra.example/", "shop", "", "", "https://polundra.example/shop/issues/7"},
+		"the slug is path-escaped":        {"https://polundra.example", "a/b", "", "", "https://polundra.example/a%2Fb/issues/7"},
 		"the link opens on the event, under its environment": {
-			"https://faultline.example", "shop", eventID, "production",
-			"https://faultline.example/shop/issues/7?environment=production&event=" + eventID,
+			"https://polundra.example", "shop", eventID, "production",
+			"https://polundra.example/shop/issues/7?environment=production&event=" + eventID,
 		},
 		"an event without an environment links to the event alone": {
-			"https://faultline.example", "shop", eventID, "",
-			"https://faultline.example/shop/issues/7?event=" + eventID,
+			"https://polundra.example", "shop", eventID, "",
+			"https://polundra.example/shop/issues/7?event=" + eventID,
 		},
 		"the environment is query-escaped": {
-			"https://faultline.example", "shop", "", "a&b c",
-			"https://faultline.example/shop/issues/7?environment=a%26b+c",
+			"https://polundra.example", "shop", "", "a&b c",
+			"https://polundra.example/shop/issues/7?environment=a%26b+c",
 		},
 	}
 	for name, tc := range cases {

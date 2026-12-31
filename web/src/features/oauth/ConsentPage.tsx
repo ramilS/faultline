@@ -25,7 +25,7 @@ const NOT_ENABLED: View = {
   kind: "problem",
   title: "Connecting apps is not enabled",
   message:
-    "This Faultline server does not offer OAuth sign-in for MCP clients. Ask an owner to set an https FAULTLINE_PUBLIC_URL, or connect with a personal API token instead."
+    "This Polundra server does not offer OAuth sign-in for MCP clients. Ask an owner to set an https POLUNDRA_PUBLIC_URL, or connect with a personal API token instead."
 };
 
 const EXPIRED: View = {
@@ -132,7 +132,7 @@ export function ConsentPage() {
 
   let content: ReactNode;
   if (session.state === "unavailable" && rid !== null) {
-    content = <Problem title="Faultline is unreachable" message={session.message} />;
+    content = <Problem title="Polundra is unreachable" message={session.message} />;
   } else if (view.kind === "problem") {
     content = <Problem title={view.title} message={view.message} />;
   } else if (view.kind === "consent" && session.state === "authenticated") {
@@ -199,7 +199,7 @@ function ConsentDetails({ consent, email, isOwner, pending, refused, onDecide }:
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight break-words">Connect {consent.client_name} to Faultline?</h1>
+        <h1 className="text-xl font-semibold tracking-tight break-words">Connect {consent.client_name} to Polundra?</h1>
         <p className="text-muted-foreground mt-2 text-sm">
           {access === "admin" ? (
             <>It will have admin access to every project, as {user}. It cannot read issues or events.</>
@@ -247,7 +247,7 @@ function ConsentDetails({ consent, email, isOwner, pending, refused, onDecide }:
 
       {!consent.verified && (
         <p className="text-muted-foreground text-xs">
-          The app registered itself, so Faultline cannot confirm who publishes it. Approve only if you just started this
+          The app registered itself, so Polundra cannot confirm who publishes it. Approve only if you just started this
           connection.
         </p>
       )}

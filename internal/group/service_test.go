@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/group"
+	"github.com/ramilS/polundra/internal/group"
 )
 
 type repositoryStub struct {

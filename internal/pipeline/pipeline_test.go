@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 var fixedNow = time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)

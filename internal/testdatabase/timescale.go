@@ -27,7 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
 )
 
 // readyTimeout bounds the first connection to a freshly started container,

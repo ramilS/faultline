@@ -45,11 +45,11 @@ export const CHANNEL_KINDS: Record<NotificationChannelKind, ChannelKindSpec> = {
   webhook: {
     label: "Webhook",
     targetLabel: "URL",
-    targetPlaceholder: "https://hooks.example.com/faultline",
+    targetPlaceholder: "https://hooks.example.com/polundra",
     targetHint: undefined,
     secret: {
       label: "Signing secret (optional)",
-      hint: "Signs each request: X-Faultline-Signature is sha256= followed by the hex HMAC-SHA256 of the X-Faultline-Timestamp value, a dot, and the body.",
+      hint: "Signs each request: X-Polundra-Signature is sha256= followed by the hex HMAC-SHA256 of the X-Polundra-Timestamp value, a dot, and the body.",
       missing: null
     }
   },
@@ -84,7 +84,7 @@ export const CHANNEL_KINDS: Record<NotificationChannelKind, ChannelKindSpec> = {
   ntfy: {
     label: "ntfy",
     targetLabel: "Topic URL",
-    targetPlaceholder: "https://ntfy.sh/my-faultline-alerts",
+    targetPlaceholder: "https://ntfy.sh/my-polundra-alerts",
     targetHint: "The server and topic, as you would subscribe to it.",
     secret: { label: "Access token (optional)", hint: "For a protected topic: a tk_… token sent as a Bearer token.", missing: null }
   },
@@ -209,7 +209,7 @@ export function initialChannelFormValues(channel: NotificationChannel | null): C
       headers: [],
       botEmail: "",
       stream: "",
-      topic: "Faultline",
+      topic: "Polundra",
       muteRules: [],
       tagFilters: [],
       allProjects: true,

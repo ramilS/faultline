@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/artifactauth"
-	nativedebug "github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/proguard"
-	"github.com/ramilS/faultline/internal/sentrycli"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	nativedebug "github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/proguard"
+	"github.com/ramilS/polundra/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const (

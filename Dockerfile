@@ -28,16 +28,16 @@ COPY cmd cmd
 COPY internal internal
 COPY migrations migrations
 COPY --from=frontend /src/internal/dashboard/dist internal/dashboard/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/faultline ./cmd/faultline
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/polundra ./cmd/polundra
 
 FROM alpine:3.25
-RUN addgroup -S faultline && adduser -S -G faultline faultline \
-    && mkdir -p /var/lib/faultline/spill \
-    && chown -R faultline:faultline /var/lib/faultline
+RUN addgroup -S polundra && adduser -S -G polundra polundra \
+    && mkdir -p /var/lib/polundra/spill \
+    && chown -R polundra:polundra /var/lib/polundra
 
-COPY --from=backend /out/faultline /usr/local/bin/faultline
+COPY --from=backend /out/polundra /usr/local/bin/polundra
 
-USER faultline
+USER polundra
 EXPOSE 8080
-VOLUME ["/var/lib/faultline/spill"]
-ENTRYPOINT ["/usr/local/bin/faultline"]
+VOLUME ["/var/lib/polundra/spill"]
+ENTRYPOINT ["/usr/local/bin/polundra"]

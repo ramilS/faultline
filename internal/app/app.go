@@ -1,4 +1,4 @@
-// Package app assembles the Faultline HTTP application.
+// Package app assembles the Polundra HTTP application.
 package app
 
 import (
@@ -10,18 +10,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/artifactcatalog"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/dashboard"
-	"github.com/ramilS/faultline/internal/feedback"
-	"github.com/ramilS/faultline/internal/ingest"
-	nativedebug "github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/platform/httpjson"
-	"github.com/ramilS/faultline/internal/proguard"
-	"github.com/ramilS/faultline/internal/sentrycli"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/artifactcatalog"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/dashboard"
+	"github.com/ramilS/polundra/internal/feedback"
+	"github.com/ramilS/polundra/internal/ingest"
+	nativedebug "github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/platform/httpjson"
+	"github.com/ramilS/polundra/internal/proguard"
+	"github.com/ramilS/polundra/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // Dependencies contains infrastructure required by the HTTP application.

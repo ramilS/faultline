@@ -138,7 +138,7 @@ describe("IssueStreamPage auto-refresh", () => {
     });
 
     expect(listIssues).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem("faultline.issues.autoRefresh")).toBe("off");
+    expect(window.localStorage.getItem("polundra.issues.autoRefresh")).toBe("off");
     expect(screen.getByRole("button", { name: "Auto-refresh off" }).getAttribute("aria-pressed")).toBe("false");
   });
 });

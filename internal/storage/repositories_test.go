@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 type checker struct{}

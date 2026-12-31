@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/ramilS/faultline/internal/platform/config"
-	platformpostgres "github.com/ramilS/faultline/internal/platform/postgres"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/platform/config"
+	platformpostgres "github.com/ramilS/polundra/internal/platform/postgres"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 type retentionChecker interface {
@@ -44,11 +44,11 @@ func warnRetentionDrift(ctx context.Context, database *runtimeDatabase, retentio
 	}
 	drifts, err := database.Retention.Drift(ctx, retentionPolicies(retention))
 	if err != nil {
-		fmt.Fprintf(stderr, "faultline: retention: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: retention: %v\n", err)
 		return
 	}
 	for _, drift := range drifts {
-		fmt.Fprintf(stderr, "faultline: retention: %s retention is %s in the database but %d days are configured; run \"faultline migrate up\" to apply it\n",
+		fmt.Fprintf(stderr, "polundra: retention: %s retention is %s in the database but %d days are configured; run \"polundra migrate up\" to apply it\n",
 			drift.Hypertable, currentRetention(drift), drift.Days)
 	}
 }

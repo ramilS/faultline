@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 func TestRedactReplyBlanksEverySecretOfTheDestination(t *testing.T) {

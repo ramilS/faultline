@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sentrycli"
 )
 
 func assembledOf(t *testing.T, chunks ...string) *sentrycli.Assembled {

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/proguard"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/proguard"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 const proguardUUID = "cd395950-361a-563d-9df3-49aea740c6f6"

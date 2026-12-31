@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ramilS/faultline/internal/alloweddomains"
+	"github.com/ramilS/polundra/internal/alloweddomains"
 )
 
 func (s *Service) UpdateAllowedDomains(ctx context.Context, slug string, domains []string) (Project, error) {

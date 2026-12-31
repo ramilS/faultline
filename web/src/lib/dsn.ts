@@ -1,7 +1,7 @@
 import type { Key } from "../api.ts";
 
 /**
- * Builds the DSN a Sentry SDK uses to reach this Faultline instance.
+ * Builds the DSN a Sentry SDK uses to reach this Polundra instance.
  *
  * The origin is the browser's own. The dashboard and the ingest endpoint are
  * served by the same binary, so the origin that reached this page is exactly

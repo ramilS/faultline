@@ -18,7 +18,7 @@ def run_checkout
 end
 
 Sentry.init do |config|
-  config.dsn = ENV.fetch("FAULTLINE_CAPTURE_DSN")
+  config.dsn = ENV.fetch("POLUNDRA_CAPTURE_DSN")
   config.background_worker_threads = 0
 end
 

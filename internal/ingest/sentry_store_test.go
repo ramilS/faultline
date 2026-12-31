@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const storeEventPayload = `{"event_id":"9ec79c33ec9942ab8353589fcb2e04dc","level":"error","message":"boom"}`

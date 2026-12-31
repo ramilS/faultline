@@ -297,14 +297,14 @@ describe("NotificationsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     chooseOption("Type", "Webhook");
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Incident bot" } });
-    fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://hooks.example/faultline" } });
+    fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://hooks.example/polundra" } });
     chooseOption("Minimum level", "warning");
     fireEvent.click(screen.getByRole("button", { name: "Add channel" }));
 
     await waitFor(() =>
       expect(createChannel).toHaveBeenCalledWith(
         "shop",
-        expect.objectContaining({ kind: "webhook", target: "https://hooks.example/faultline", secret: "", min_level: "warning" })
+        expect.objectContaining({ kind: "webhook", target: "https://hooks.example/polundra", secret: "", min_level: "warning" })
       )
     );
   });

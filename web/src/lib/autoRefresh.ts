@@ -1,6 +1,6 @@
 import type { PreferenceStore } from "./theme.ts";
 
-const STORAGE_KEY = "faultline.issues.autoRefresh";
+const STORAGE_KEY = "polundra.issues.autoRefresh";
 
 export const AUTO_REFRESH_INTERVAL_MS = 30_000;
 

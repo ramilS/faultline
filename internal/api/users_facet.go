@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 // UsersFacetService is the affected-users read behavior the HTTP layer needs.

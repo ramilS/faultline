@@ -45,7 +45,7 @@ func requireBearer(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		got := []byte(request.Header.Get("Authorization"))
 		if subtle.ConstantTimeCompare(got, want) != 1 {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="faultline-metrics"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="polundra-metrics"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

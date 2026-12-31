@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/outbound"
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/outbound"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 func (d Destination) secrets() []string {

@@ -180,7 +180,7 @@ type NewIdentityUser struct {
 	Role  Role
 }
 
-// IdentityRepository maps identity-provider subjects to faultline accounts.
+// IdentityRepository maps identity-provider subjects to polundra accounts.
 type IdentityRepository interface {
 	// FindUserBySubject returns the account linked to (provider, subject),
 	// or ErrNotFound. The account carries no password hash: this path never

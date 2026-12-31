@@ -18,18 +18,18 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/issue"
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/sentrycli"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/storage"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/issue"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/storage"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 // TestSourceMapUploadAndEventRead proves the full source-map loop against a real
@@ -267,7 +267,7 @@ func TestSentryCLIBundleSymbolicatesByReleaseAndPath(t *testing.T) {
 
 	// Generated line 3, column 142 is the call to boom() in the captured
 	// minified app.js; the captured map resolves it to ../srcweb/app.js:7:10.
-	payload := []byte(`{"exception":{"values":[{"type":"Error","value":"faultline sourcemap fixture",` +
+	payload := []byte(`{"exception":{"values":[{"type":"Error","value":"polundra sourcemap fixture",` +
 		`"stacktrace":{"frames":[{"filename":"https://cdn.example/app.js","function":"e","lineno":3,"colno":142,"in_app":true}]}}]}}`)
 	resolver := sourcemap.NewResolver(sourceMapRepository, sourcemap.NewParsedMapCache(128<<20))
 	exception, err := resolver.Resolve(ctx, sourcemap.EventInput{ProjectID: projectID, Release: "web@1.0.0", Payload: payload})

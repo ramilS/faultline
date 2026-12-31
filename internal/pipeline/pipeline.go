@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const (

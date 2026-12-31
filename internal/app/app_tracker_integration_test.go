@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 var loopbackNetwork = netguard.Policy{Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}

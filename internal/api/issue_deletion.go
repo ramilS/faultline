@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 type deleteIssuesResponse struct {

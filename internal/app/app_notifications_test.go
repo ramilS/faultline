@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/notify"
 )
 
 type appNotificationServiceStub struct{ api.NotificationService }

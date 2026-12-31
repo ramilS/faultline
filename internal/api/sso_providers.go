@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 const ssoProviderBodyLimit = 32 << 10
@@ -145,7 +145,7 @@ func (h *SSOProviderHandler) writeChangeError(w http.ResponseWriter, action stri
 	case errors.Is(err, auth.ErrProviderReadOnly):
 		writeError(w, http.StatusConflict, "this provider is configured in the environment")
 	case errors.Is(err, auth.ErrCallbackURLUnknown):
-		writeError(w, http.StatusConflict, "set FAULTLINE_PUBLIC_URL or FAULTLINE_OIDC_REDIRECT_URL before adding a provider")
+		writeError(w, http.StatusConflict, "set POLUNDRA_PUBLIC_URL or POLUNDRA_OIDC_REDIRECT_URL before adding a provider")
 	case errors.Is(err, auth.ErrProviderUnavailable):
 		h.reportError(fmt.Errorf("%s sso provider: %w", action, err))
 		writeError(w, http.StatusUnprocessableEntity, "the issuer did not answer OpenID Connect discovery")

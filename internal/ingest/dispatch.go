@@ -7,11 +7,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // RuleLookup resolves a project's cached grouping rules, ordered by position.

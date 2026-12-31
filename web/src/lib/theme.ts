@@ -1,4 +1,4 @@
-const STORAGE_KEY = "faultline.theme";
+const STORAGE_KEY = "polundra.theme";
 const DARK_CLASS = "dark";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 

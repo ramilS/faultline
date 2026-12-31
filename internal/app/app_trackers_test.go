@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/api"
+	"github.com/ramilS/polundra/internal/api"
 )
 
 type appTrackerServiceStub struct{ api.TrackerService }

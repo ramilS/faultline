@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/feedback"
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/feedback"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 type FeedbackHandler struct {

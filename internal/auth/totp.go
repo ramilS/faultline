@@ -17,7 +17,7 @@ const (
 	totpModulus     = 1_000_000
 	totpSkewSteps   = 1
 	totpSecretBytes = 20
-	totpIssuer      = "Faultline"
+	totpIssuer      = "Polundra"
 )
 
 var totpSecretEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)

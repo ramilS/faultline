@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/sourcemap"
 )
 
-// sdkExpectation is what we know independently of Faultline about the error a
+// sdkExpectation is what we know independently of Polundra about the error a
 // capture program throws, so an expectation never restates our own output.
 type sdkExpectation struct {
 	SDKName         string   `json:"sdk_name"`
@@ -94,7 +94,7 @@ func groupCaptured(t *testing.T, payload []byte, envelopeEventID string) groupin
 	return grouping.Fingerprint(grouping.GroupingInput{Exception: event.Exception})
 }
 
-// assertSDKWireShape names the keys Faultline reads as literal strings against
+// assertSDKWireShape names the keys Polundra reads as literal strings against
 // the raw payload. Decoding into our own types and reading them back would stay
 // green through a rename on both sides.
 func assertSDKWireShape(t *testing.T, payload []byte, want sdkExpectation) {

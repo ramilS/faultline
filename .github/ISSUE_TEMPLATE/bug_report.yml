@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Faultline does not work as documented.
+description: Something in Polundra does not work as documented.
 labels: [bug]
 body:
   - type: markdown
@@ -27,7 +27,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Faultline version
+      label: Polundra version
       description: The image tag or commit you run.
       placeholder: v0.13.0
     validations:
@@ -53,5 +53,5 @@ body:
     id: logs
     attributes:
       label: Server logs or the event payload
-      description: The Faultline log lines around the problem, or the envelope the SDK sent.
+      description: The Polundra log lines around the problem, or the envelope the SDK sent.
       render: text

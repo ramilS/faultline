@@ -96,7 +96,7 @@ func newTestDirectory(repository OIDCProviderRepository, connector *fakeConnecto
 func TestDirectoryProviderResolvesEnvironmentAndStoredProviders(t *testing.T) {
 	connector := &fakeConnector{}
 	repository := newFakeProviderRepository(storedSettings("corp"))
-	directory := newTestDirectory(repository, connector, &fakeClock{now: serviceTestNow}, "https://faultline.example/cb")
+	directory := newTestDirectory(repository, connector, &fakeClock{now: serviceTestNow}, "https://polundra.example/cb")
 
 	google, err := directory.Provider(context.Background(), ProviderGoogle)
 	if err != nil || google.Name() != ProviderGoogle {
@@ -127,7 +127,7 @@ func TestDirectoryProviderResolvesEnvironmentAndStoredProviders(t *testing.T) {
 func TestDirectoryReconnectsAProviderWhoseSettingsChanged(t *testing.T) {
 	connector := &fakeConnector{}
 	repository := newFakeProviderRepository(storedSettings("corp"))
-	directory := newTestDirectory(repository, connector, &fakeClock{now: serviceTestNow}, "https://faultline.example/cb")
+	directory := newTestDirectory(repository, connector, &fakeClock{now: serviceTestNow}, "https://polundra.example/cb")
 	if _, err := directory.Provider(context.Background(), "corp"); err != nil {
 		t.Fatalf("Provider() error = %v", err)
 	}
@@ -149,7 +149,7 @@ func TestDirectoryReconnectsAProviderWhoseSettingsChanged(t *testing.T) {
 func TestDirectoryRetriesAFailedDiscoveryOnlyAfterABackoff(t *testing.T) {
 	connector := &fakeConnector{err: errors.New("connection refused")}
 	clock := &fakeClock{now: serviceTestNow}
-	directory := newTestDirectory(newFakeProviderRepository(storedSettings("corp")), connector, clock, "https://faultline.example/cb")
+	directory := newTestDirectory(newFakeProviderRepository(storedSettings("corp")), connector, clock, "https://polundra.example/cb")
 
 	for range 3 {
 		if _, err := directory.Provider(context.Background(), "corp"); !errors.Is(err, ErrProviderUnavailable) {
@@ -203,7 +203,7 @@ func TestDirectoryCreate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			repository := newFakeProviderRepository(storedSettings("corp"))
 			connector := &fakeConnector{err: testCase.connectErr}
-			directory := newTestDirectory(repository, connector, &fakeClock{now: serviceTestNow}, "https://faultline.example/cb")
+			directory := newTestDirectory(repository, connector, &fakeClock{now: serviceTestNow}, "https://polundra.example/cb")
 
 			view, err := directory.Create(context.Background(), testCase.settings)
 			if !errors.Is(err, testCase.want) || (testCase.want == nil && err != nil) {
@@ -227,7 +227,7 @@ func TestDirectoryCreate(t *testing.T) {
 
 func TestDirectoryUpdateKeepsTheSecretAndTheIssuer(t *testing.T) {
 	repository := newFakeProviderRepository(storedSettings("corp"))
-	directory := newTestDirectory(repository, &fakeConnector{}, &fakeClock{now: serviceTestNow}, "https://faultline.example/cb")
+	directory := newTestDirectory(repository, &fakeConnector{}, &fakeClock{now: serviceTestNow}, "https://polundra.example/cb")
 
 	edited := storedSettings("corp")
 	edited.ClientSecret = ""
@@ -250,7 +250,7 @@ func TestDirectoryUpdateKeepsTheSecretAndTheIssuer(t *testing.T) {
 }
 
 func TestDirectoryListNeverReturnsASecret(t *testing.T) {
-	directory := newTestDirectory(newFakeProviderRepository(storedSettings("corp")), &fakeConnector{}, &fakeClock{now: serviceTestNow}, "https://faultline.example/cb")
+	directory := newTestDirectory(newFakeProviderRepository(storedSettings("corp")), &fakeConnector{}, &fakeClock{now: serviceTestNow}, "https://polundra.example/cb")
 
 	views, err := directory.List(context.Background())
 	if err != nil {
@@ -268,7 +268,7 @@ func TestDirectoryListNeverReturnsASecret(t *testing.T) {
 
 func TestDirectoryDeleteDropsTheCachedProvider(t *testing.T) {
 	repository := newFakeProviderRepository(storedSettings("corp"))
-	directory := newTestDirectory(repository, &fakeConnector{}, &fakeClock{now: serviceTestNow}, "https://faultline.example/cb")
+	directory := newTestDirectory(repository, &fakeConnector{}, &fakeClock{now: serviceTestNow}, "https://polundra.example/cb")
 	if _, err := directory.Provider(context.Background(), "corp"); err != nil {
 		t.Fatalf("Provider() error = %v", err)
 	}

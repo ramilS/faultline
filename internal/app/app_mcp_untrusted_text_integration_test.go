@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/issuedigest"
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/project"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/issuedigest"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/project"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 func (f *memberFixture) sendEnvelope(t *testing.T, slug, event string) int {

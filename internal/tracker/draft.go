@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/issuedigest"
-	"github.com/ramilS/faultline/internal/markdown"
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/issuedigest"
+	"github.com/ramilS/polundra/internal/markdown"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 const (
@@ -94,7 +94,7 @@ func (d Draft) markdown() string {
 		fmt.Fprintf(&out, "\n%s\n", markdown.Block(d.StackTrace))
 	}
 	if d.IssueURL != "" {
-		fmt.Fprintf(&out, "\n[Open in Faultline](%s)\n", d.IssueURL)
+		fmt.Fprintf(&out, "\n[Open in Polundra](%s)\n", d.IssueURL)
 	}
 	return out.String()
 }

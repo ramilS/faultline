@@ -5,7 +5,7 @@
  * disappearing, so evidence stays visible at exactly the moment someone is
  * looking for it.
  *
- * Two producers write this payload: the native Faultline envelope, where
+ * Two producers write this payload: the native Polundra envelope, where
  * `breadcrumbs` is a bare array, and the Sentry envelope, where it is
  * `{values: [...]}`. This module is the only place that knows either shape.
  */

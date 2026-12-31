@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 const ssoOnlyPassword = "the-real-one-12"

@@ -10,8 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/markdown"
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/markdown"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 func addDataScrubbingTools(server *mcp.Server, tools mcpTools) {

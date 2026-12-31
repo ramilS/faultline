@@ -82,7 +82,7 @@ export const TRACKER_KINDS: Record<TrackerKind, TrackerKindSpec> = {
         error: "Enter the repository as owner/name, such as acme/shop."
       }
     ],
-    labels: { hint: LABELS_HINT, placeholder: "bug, faultline" }
+    labels: { hint: LABELS_HINT, placeholder: "bug, polundra" }
   },
   gitlab: {
     label: "GitLab",
@@ -108,7 +108,7 @@ export const TRACKER_KINDS: Record<TrackerKind, TrackerKindSpec> = {
         error: "Enter the project's path, such as acme/shop, or its numeric id."
       }
     ],
-    labels: { hint: LABELS_HINT, placeholder: "bug, faultline" }
+    labels: { hint: LABELS_HINT, placeholder: "bug, polundra" }
   },
   jira: {
     label: "Jira Cloud",
@@ -127,7 +127,7 @@ export const TRACKER_KINDS: Record<TrackerKind, TrackerKindSpec> = {
         key: "email",
         setting: "email",
         label: "Account email",
-        placeholder: "faultline@example.com",
+        placeholder: "polundra@example.com",
         hint: "The Atlassian account the API token belongs to.",
         accepts: /^[^\s:@]+@[^\s:]+$/,
         error: "Enter the email of the account the API token belongs to."
@@ -145,7 +145,7 @@ export const TRACKER_KINDS: Record<TrackerKind, TrackerKindSpec> = {
     ],
     labels: {
       hint: `${LABELS_HINT} No spaces inside a label.`,
-      placeholder: "bug, faultline",
+      placeholder: "bug, polundra",
       rule: { accepts: /^\S+$/, error: "A Jira label cannot contain spaces." }
     }
   },

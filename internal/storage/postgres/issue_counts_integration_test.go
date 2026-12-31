@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/issue"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/issue"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 func TestProjectCountsCountOnlyWhatTheListShows(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/artifactcatalog"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/artifactcatalog"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 func TestArtifactCatalogGroupsFiltersPagesAndScopes(t *testing.T) {

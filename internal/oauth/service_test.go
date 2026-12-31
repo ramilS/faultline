@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 const (
-	testIssuer    = "https://faultline.example"
+	testIssuer    = "https://polundra.example"
 	testVerifier  = "verifier-0123456789-0123456789-0123456789-abcdef"
 	testUserID    = int64(7)
 	loopbackRedir = "http://127.0.0.1:53124/callback"
@@ -515,7 +515,7 @@ func TestUnfetchedMetadataDocumentIsReportedWithItsCause(t *testing.T) {
 	h.service = NewService(h.repository, Options{Issuer: testIssuer, Fetcher: h.fetcher, Now: func() time.Time { return h.now }, ReportError: func(err error) { reported = append(reported, err) }})
 
 	_, refusal, err := h.service.Describe(t.Context(), testUserID, h.start(t, authorizeQuery(documentURL, "https://app.example/cb", nil)))
-	if err != nil || refusal == nil || refusal.Message != "Faultline could not fetch the client's metadata document." {
+	if err != nil || refusal == nil || refusal.Message != "Polundra could not fetch the client's metadata document." {
 		t.Fatalf("Describe = %+v, %v", refusal, err)
 	}
 	if len(reported) != 1 || !errors.Is(reported[0], errClientMetadataUnfetched) || !strings.Contains(reported[0].Error(), "connection refused") {
@@ -533,7 +533,7 @@ func TestWithoutMetadataDocumentsAnURLClientIDIsUnregistered(t *testing.T) {
 		t.Fatal("MetadataDocumentsSupported() = true")
 	}
 	_, refusal, err := h.service.Describe(t.Context(), testUserID, h.start(t, authorizeQuery(documentURL, "https://app.example/cb", nil)))
-	if err != nil || refusal == nil || refusal.Message != "This client is not registered with Faultline." {
+	if err != nil || refusal == nil || refusal.Message != "This client is not registered with Polundra." {
 		t.Fatalf("Describe = %+v, %v", refusal, err)
 	}
 	if len(h.fetcher.fetched) != 0 {

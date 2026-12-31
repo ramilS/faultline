@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/polundra/internal/access"
 )
 
 func TestDeleteIssueReportsNotFoundWhenNothingWasDeleted(t *testing.T) {

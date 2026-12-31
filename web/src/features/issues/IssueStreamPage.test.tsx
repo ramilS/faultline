@@ -43,6 +43,6 @@ describe("IssueStreamPage", () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => expect(document.title).toBe("Issues · Muslicast iOS · Faultline"));
+    await waitFor(() => expect(document.title).toBe("Issues · Muslicast iOS · Polundra"));
   });
 });

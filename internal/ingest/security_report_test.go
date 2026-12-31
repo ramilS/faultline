@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/inboundfilter"
 )
 
 const legacyCSPBody = `{"csp-report":{

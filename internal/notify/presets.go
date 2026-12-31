@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 type messageParts struct {
@@ -127,7 +127,7 @@ func slackRequest(destination Destination, n Notification) (outbound.Request, er
 		fmt.Fprintf(&text, "  *Environment:* `%s`", slackEscaper.Replace(m.environment))
 	}
 	if m.url != "" {
-		fmt.Fprintf(&text, "\n<%s|Open in Faultline →>", slackEscaper.Replace(m.url))
+		fmt.Fprintf(&text, "\n<%s|Open in Polundra →>", slackEscaper.Replace(m.url))
 	}
 	return jsonRequest(destination.Target, slackMessage{Text: text.String()})
 }
@@ -263,7 +263,7 @@ func teamsRequest(destination Destination, n Notification) (outbound.Request, er
 		},
 	}
 	if m.url != "" {
-		card.Actions = []teamsAction{{Type: "Action.OpenUrl", Title: "Open in Faultline", URL: m.url}}
+		card.Actions = []teamsAction{{Type: "Action.OpenUrl", Title: "Open in Polundra", URL: m.url}}
 	}
 	return jsonRequest(destination.Target, teamsMessage{
 		Type:        "message",
@@ -290,7 +290,7 @@ func googleChatRequest(destination Destination, n Notification) (outbound.Reques
 		fmt.Fprintf(&text, " · *Environment:* %s", googleChatEscaper.Replace(m.environment))
 	}
 	if m.url != "" {
-		fmt.Fprintf(&text, "\n<%s|Open in Faultline →>", m.url)
+		fmt.Fprintf(&text, "\n<%s|Open in Polundra →>", m.url)
 	}
 	return jsonRequest(destination.Target, textMessage{Text: text.String()})
 }
@@ -440,7 +440,7 @@ func zulipRequest(destination Destination, n Notification) (outbound.Request, er
 		fmt.Fprintf(&content, " · **Environment:** `%s`", strings.ReplaceAll(m.environment, "`", "'"))
 	}
 	if m.url != "" {
-		fmt.Fprintf(&content, "\n[Open in Faultline →](%s)", m.url)
+		fmt.Fprintf(&content, "\n[Open in Polundra →](%s)", m.url)
 	}
 	to, err := json.Marshal(destination.Settings.Stream)
 	if err != nil {

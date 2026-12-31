@@ -2,7 +2,7 @@
 
 Envelopes captured from real Sentry SDKs (Python, Go, Ruby, PHP, Rust, Scala), two
 runs each, replayed by `TestCapturedSDKEnvelopes` in `../../sdk_fixtures_test.go`.
-Each `<name>.expect.json` sidecar holds facts known independently of Faultline's
+Each `<name>.expect.json` sidecar holds facts known independently of Polundra's
 output: SDK name prefix, outer exception type, culprit substring and exclusions.
 Each language's `README` records the SDK version, capture command and date.
 

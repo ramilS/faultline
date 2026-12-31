@@ -17,7 +17,7 @@ func TestMarkdownKeepsReportedTextInsideCode(t *testing.T) {
 	if !strings.Contains(text, "\n````\nat x\n```\n@channel\n````\n") {
 		t.Errorf("stack trace left its fence:\n%s", text)
 	}
-	if !strings.HasSuffix(text, "[Open in Faultline]("+sampleIssueURL+")\n") {
+	if !strings.HasSuffix(text, "[Open in Polundra]("+sampleIssueURL+")\n") {
 		t.Errorf("no link back:\n%s", text)
 	}
 }
@@ -26,7 +26,7 @@ func TestMarkdownLeavesOutWhatIsUnknown(t *testing.T) {
 	draft := sampleDraft("")
 	draft.Environment, draft.StackTrace = "", ""
 	text := draft.markdown()
-	for _, absent := range []string{"Environment", "Open in Faultline", "```"} {
+	for _, absent := range []string{"Environment", "Open in Polundra", "```"} {
 		if strings.Contains(text, absent) {
 			t.Errorf("markdown mentions %q:\n%s", absent, text)
 		}

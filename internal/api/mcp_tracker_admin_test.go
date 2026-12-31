@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 func TestCreateTrackerIntegrationOfAProject(t *testing.T) {
@@ -47,10 +47,10 @@ func TestUpdateTrackerIntegrationReportsTheChange(t *testing.T) {
 	session := world.connect(t)
 
 	answer := callAdmin(t, session, "manage_tracker_integration",
-		fmt.Sprintf(`{"project":"web","action":"update","integration_id":51,"name":"Bugs","secret":%q,"enabled":false,"settings":{"repository":"acme/web","labels":{"add":["faultline"],"remove":["bug"]}}}`, token))
+		fmt.Sprintf(`{"project":"web","action":"update","integration_id":51,"name":"Bugs","secret":%q,"enabled":false,"settings":{"repository":"acme/web","labels":{"add":["polundra"],"remove":["bug"]}}}`, token))
 
 	assertContains(t, answer.text, "name: `Board` → `Bugs`", "secret: `set` → `replaced`", "repository: `acme/shop` → `acme/web`",
-		"labels: added `faultline`; removed `bug`", "enabled: `on` → `off`")
+		"labels: added `polundra`; removed `bug`", "enabled: `on` → `off`")
 	assertHides(t, answer.everything(), token, storedTrackerToken)
 	if world.saved[webTrackerID].Secret != token {
 		t.Fatalf("stored = %+v, want the new token", world.saved[webTrackerID])

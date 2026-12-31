@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/platform/config"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/platform/config"
 )
 
 func TestEnvironmentProviderSettingsKeepThePresetsAllowlists(t *testing.T) {
@@ -95,7 +95,7 @@ func TestMembersAreRequiredToUseSSOOnlyWhenAProviderExists(t *testing.T) {
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			sso := config.SSOConfig{OnlyMembers: testCase.onlyMembers, CallbackURL: "https://faultline.example/api/v1/auth/sso/callback"}
+			sso := config.SSOConfig{OnlyMembers: testCase.onlyMembers, CallbackURL: "https://polundra.example/api/v1/auth/sso/callback"}
 			directory, err := newSSODirectory(t.Context(), sso, testCase.repository, nil)
 			if err != nil {
 				t.Fatalf("newSSODirectory() error = %v", err)
@@ -111,7 +111,7 @@ func TestMembersAreRequiredToUseSSOOnlyWhenAProviderExists(t *testing.T) {
 func TestStartupRefusesAnEnvironmentProviderThatShadowsAStoredOne(t *testing.T) {
 	sso := config.SSOConfig{
 		Provider: config.SSOProviderGeneric, Slug: "corp", Issuer: "https://idp.corp.example", ClientID: "c", ClientSecret: "s",
-		RedirectURL: "https://faultline.example/api/v1/auth/sso/callback", AllowedGroups: []string{"eng"},
+		RedirectURL: "https://polundra.example/api/v1/auth/sso/callback", AllowedGroups: []string{"eng"},
 	}
 	corp := storedProviders{{Settings: auth.ProviderSettings{Slug: "corp", DisplayName: "Corp"}}}
 

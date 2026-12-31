@@ -203,7 +203,7 @@ if (reducedMotion) {
 scheduleEmit();
 
 /* SDK snippets */
-const dsn = "https://<key>@faultline.example.com/1";
+const dsn = "https://<key>@polundra.example.com/1";
 const snippets = {
   js: `<span class="k">import</span> * <span class="k">as</span> Sentry <span class="k">from</span> <span class="s">"@sentry/browser"</span>;
 
@@ -259,9 +259,9 @@ document.querySelectorAll(".copy-btn").forEach((btn) => {
 const termEl = document.getElementById("mcp-term");
 const script = [
   ["p", "> "], ["", "Why is checkout failing in production?\n\n"],
-  ["t", "⏺ faultline · search_issues(status: unresolved, environment: production)\n"],
+  ["t", "⏺ polundra · search_issues(status: unresolved, environment: production)\n"],
   ["o", "  ⎿ 3 issues · top: #17 TypeError in CartSummary (55 events, 50 users)\n\n"],
-  ["t", "⏺ faultline · get_issue(id: 17)\n"],
+  ["t", "⏺ polundra · get_issue(id: 17)\n"],
   ["o", "  ⎿ regression in web@5.8.2 · stack trace · 4 breadcrumbs\n\n"],
   ["", "The cart total reads "], ["p", "item.price"], ["", " before the\n"],
   ["", "pricing request resolves. Since web@5.8.2 the\n"],

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
 )
 
 var testNow = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
@@ -109,7 +109,7 @@ func TestStartWithACodeLinksTheSendersAccountAndSavesTheOffset(t *testing.T) {
 	if err != nil || link.Account != (Account{ID: 777, Username: "tguser", Name: "Tg User"}) {
 		t.Fatalf("link = %+v, %v", link, err)
 	}
-	if got := lastText(t, f.api.callsOf("sendMessage")); got != "This Telegram account is now linked to Olga in Faultline." {
+	if got := lastText(t, f.api.callsOf("sendMessage")); got != "This Telegram account is now linked to Olga in Polundra." {
 		t.Fatalf("reply = %q", got)
 	}
 	if offset := f.store.polls[instanceBotID].offset; offset != 41 {
@@ -160,7 +160,7 @@ func callbackUpdate(fromID int64, data string, message *Message) Update {
 }
 
 func issueMessage() *Message {
-	link := json.RawMessage(`{"type":"text_link","offset":10,"length":4,"url":"https://faultline.example/shop/issues/100"}`)
+	link := json.RawMessage(`{"type":"text_link","offset":10,"length":4,"url":"https://polundra.example/shop/issues/100"}`)
 	return &Message{MessageID: 55, Date: 1, Chat: Chat{ID: -100, Type: "supergroup"}, Text: "🆕 New issue boom", Entities: []json.RawMessage{link}}
 }
 
@@ -316,7 +316,7 @@ func TestRefreshPollsTheInstanceBotAndEveryChannelBotAndLearnsTheUsername(t *tes
 	f.poller.Refresh(t.Context())
 	defer f.poller.stopAll()
 
-	if f.poller.InstanceBotUsername() != "faultline_test_bot" {
+	if f.poller.InstanceBotUsername() != "polundra_test_bot" {
 		t.Fatalf("username = %q", f.poller.InstanceBotUsername())
 	}
 	f.poller.mu.Lock()
@@ -347,7 +347,7 @@ func TestLinkerIssuesAOneTimeCodeAndStoresOnlyItsHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IssueCode: %v", err)
 	}
-	if code.DeepLink != "https://t.me/faultline_test_bot?start="+code.Code || len(code.Code) != 22 || !code.ExpiresAt.Equal(testNow.Add(LinkCodeTTL)) {
+	if code.DeepLink != "https://t.me/polundra_test_bot?start="+code.Code || len(code.Code) != 22 || !code.ExpiresAt.Equal(testNow.Add(LinkCodeTTL)) {
 		t.Fatalf("code = %+v", code)
 	}
 	if _, plain := f.store.codes[code.Code]; plain {
@@ -380,7 +380,7 @@ func TestTheStatusLineNeverShowsAnEmail(t *testing.T) {
 		t.Fatalf("poll: %v", err)
 	}
 
-	if text := f.api.callsOf("editMessageText")[0].body["text"]; text != "🆕 New issue boom\n\n✅ Resolved by Faultline user #1" {
+	if text := f.api.callsOf("editMessageText")[0].body["text"]; text != "🆕 New issue boom\n\n✅ Resolved by Polundra user #1" {
 		t.Fatalf("text = %q", text)
 	}
 }

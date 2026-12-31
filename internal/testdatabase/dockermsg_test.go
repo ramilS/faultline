@@ -8,9 +8,9 @@ import "testing"
 // daemon's own phrasing for the same condition.
 func TestIsMissingObjectAcceptsBothDockerSpellings(t *testing.T) {
 	cases := map[string]bool{
-		"error: no such object: faultline-itest-9508616d5b94":                     true,
-		"Error response from daemon: No such container: faultline-itest-9508616d": true,
-		"Error: No such object: faultline-itest-9508616d5b94":                     true,
+		"error: no such object: polundra-itest-9508616d5b94":                      true,
+		"Error response from daemon: No such container: polundra-itest-9508616d":  true,
+		"Error: No such object: polundra-itest-9508616d5b94":                      true,
 		"Error response from daemon: No such image: timescale/timescaledb:latest": true,
 		"": false,
 		"Cannot connect to the Docker daemon at unix:///var/run/docker.sock":  false,
@@ -34,11 +34,11 @@ func TestIsMissingObjectRejectsAnUnreachableDaemon(t *testing.T) {
 
 func TestIsNameConflictMatchesTheCreateRace(t *testing.T) {
 	conflict := `docker: Error response from daemon: Conflict. The container name ` +
-		`"/faultline-itest-9508616d5b94" is already in use by container "abc123".`
+		`"/polundra-itest-9508616d5b94" is already in use by container "abc123".`
 	if !IsNameConflict(conflict) {
 		t.Errorf("IsNameConflict(%q) = false, want true", conflict)
 	}
-	if IsNameConflict("error: no such object: faultline-itest-9508616d5b94") {
+	if IsNameConflict("error: no such object: polundra-itest-9508616d5b94") {
 		t.Error("a missing container must not read as a name conflict")
 	}
 }

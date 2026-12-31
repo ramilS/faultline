@@ -9,10 +9,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/storage"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/storage"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 func nativeUpload(body string, ids ...string) native.Upload {

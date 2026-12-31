@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 type testIDP struct {
@@ -134,7 +134,7 @@ func genericSettings(idp *testIDP) auth.ProviderSettings {
 
 func connect(t *testing.T, settings auth.ProviderSettings) *auth.OIDCProvider {
 	t.Helper()
-	provider, err := auth.NewOIDCProvider(context.Background(), settings, "https://faultline.example/cb")
+	provider, err := auth.NewOIDCProvider(context.Background(), settings, "https://polundra.example/cb")
 	if err != nil {
 		t.Fatalf("NewOIDCProvider() error = %v", err)
 	}
@@ -207,7 +207,7 @@ func TestNewOIDCProviderRejectsADiscoveryDocumentForAnotherIssuer(t *testing.T) 
 	idp := newTestIDP(t, map[string]any{"sub": "sub-1"})
 	idp.discoveryIssuer = "https://attacker.example"
 
-	if _, err := auth.NewOIDCProvider(context.Background(), genericSettings(idp), "https://faultline.example/cb"); err == nil {
+	if _, err := auth.NewOIDCProvider(context.Background(), genericSettings(idp), "https://polundra.example/cb"); err == nil {
 		t.Fatal("NewOIDCProvider() accepted a discovery document naming another issuer")
 	}
 }

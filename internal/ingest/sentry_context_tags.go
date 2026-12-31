@@ -5,7 +5,7 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 // maxContextTagBytes is Sentry's limit on a tag value.

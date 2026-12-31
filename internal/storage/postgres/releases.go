@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sentrycli"
 )
 
 type releaseStore struct {
@@ -44,7 +44,7 @@ func (store *releaseStore) Upsert(ctx context.Context, projectID int64, version 
 
 // Finalize records when a release was declared complete. It composes
 // upsertRelease with a plain by-id UPDATE rather than a second releases
-// upsert statement: the plugin's finalize call can reach a Faultline that
+// upsert statement: the plugin's finalize call can reach a Polundra that
 // never saw the create, and failing there would break a default-configured
 // build, so the release row must exist (idempotently) before released_at is
 // set on it.

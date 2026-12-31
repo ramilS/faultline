@@ -20,10 +20,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
-	"github.com/ramilS/faultline/internal/project"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/project"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 const ingestPublicKey = "ingest-public-key"
@@ -47,7 +47,7 @@ func TestSpillSurvivesKill(t *testing.T) {
 
 	projectID := seedProjectAndKey(t, ctx, verifyPool, ingestPublicKey)
 
-	binPath := buildFaultlineBinary(t)
+	binPath := buildPolundraBinary(t)
 	spillDir := t.TempDir()
 	addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	env := buildEnv(databaseURL, addr, spillDir, envOptions{spillEnabled: true, segmentMaxAge: "200ms"})
@@ -121,7 +121,7 @@ func TestFlagOffNoSpillDir(t *testing.T) {
 
 	projectID := seedProjectAndKey(t, ctx, verifyPool, ingestPublicKey)
 
-	binPath := buildFaultlineBinary(t)
+	binPath := buildPolundraBinary(t)
 	spillDir := t.TempDir()
 	addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	env := buildEnv(databaseURL, addr, spillDir, envOptions{spillEnabled: false})
@@ -181,7 +181,7 @@ func TestSpillDrainsAfterDBRecovery(t *testing.T) {
 
 	projectID := seedProjectAndKey(t, ctx, verifyPool, ingestPublicKey)
 
-	binPath := buildFaultlineBinary(t)
+	binPath := buildPolundraBinary(t)
 	spillDir := t.TempDir()
 	addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	env := buildEnv(databaseURL, addr, spillDir, envOptions{
@@ -300,7 +300,7 @@ func TestSpillGracefulShutdownWhileDBDown(t *testing.T) {
 
 	projectID := seedProjectAndKey(t, ctx, verifyPool, ingestPublicKey)
 
-	binPath := buildFaultlineBinary(t)
+	binPath := buildPolundraBinary(t)
 	spillDir := t.TempDir()
 	addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	env := buildEnv(databaseURL, addr, spillDir, envOptions{
@@ -315,7 +315,7 @@ func TestSpillGracefulShutdownWhileDBDown(t *testing.T) {
 	stderrBuf := &bytes.Buffer{}
 	cmd.Stderr = stderrBuf
 	if err := cmd.Start(); err != nil {
-		t.Fatalf("start faultline: %v", err)
+		t.Fatalf("start polundra: %v", err)
 	}
 	exited := false
 	t.Cleanup(func() {
@@ -372,12 +372,12 @@ func TestSpillGracefulShutdownWhileDBDown(t *testing.T) {
 
 // --- helpers ---
 
-func buildFaultlineBinary(t *testing.T) string {
+func buildPolundraBinary(t *testing.T) string {
 	t.Helper()
-	binPath := filepath.Join(t.TempDir(), "faultline")
-	output, err := exec.Command("go", "build", "-o", binPath, "github.com/ramilS/faultline/cmd/faultline").CombinedOutput()
+	binPath := filepath.Join(t.TempDir(), "polundra")
+	output, err := exec.Command("go", "build", "-o", binPath, "github.com/ramilS/polundra/cmd/polundra").CombinedOutput()
 	if err != nil {
-		t.Fatalf("build faultline binary: %v: %s", err, output)
+		t.Fatalf("build polundra binary: %v: %s", err, output)
 	}
 	return binPath
 }
@@ -405,23 +405,23 @@ type envOptions struct {
 func buildEnv(databaseURL, addr, spillDir string, opts envOptions) []string {
 	env := append(os.Environ(),
 		"DATABASE_URL="+databaseURL,
-		"FAULTLINE_ADDR="+addr,
+		"POLUNDRA_ADDR="+addr,
 		"SPILL_DIR="+spillDir,
-		"FAULTLINE_SPILL_ENABLED="+fmt.Sprintf("%t", opts.spillEnabled),
+		"POLUNDRA_SPILL_ENABLED="+fmt.Sprintf("%t", opts.spillEnabled),
 	)
 	if opts.segmentMaxAge != "" {
-		env = append(env, "FAULTLINE_SPILL_SEGMENT_MAX_AGE="+opts.segmentMaxAge)
+		env = append(env, "POLUNDRA_SPILL_SEGMENT_MAX_AGE="+opts.segmentMaxAge)
 	}
 	if opts.segmentBytes != "" {
-		env = append(env, "FAULTLINE_SPILL_SEGMENT_BYTES="+opts.segmentBytes)
+		env = append(env, "POLUNDRA_SPILL_SEGMENT_BYTES="+opts.segmentBytes)
 	}
 	if opts.maxBytes != "" {
-		env = append(env, "FAULTLINE_SPILL_MAX_BYTES="+opts.maxBytes)
+		env = append(env, "POLUNDRA_SPILL_MAX_BYTES="+opts.maxBytes)
 	}
 	return env
 }
 
-// testServer wraps a running faultline process, capturing stderr for
+// testServer wraps a running polundra process, capturing stderr for
 // debugging and guaranteeing the process is reaped exactly once even if a
 // failed assertion skips the explicit kill in the test body.
 type testServer struct {
@@ -437,7 +437,7 @@ func startServer(t *testing.T, binPath string, env []string) *testServer {
 	server.cmd.Env = env
 	server.cmd.Stderr = server.stderr
 	if err := server.cmd.Start(); err != nil {
-		t.Fatalf("start faultline: %v", err)
+		t.Fatalf("start polundra: %v", err)
 	}
 	t.Cleanup(func() { server.kill(t) })
 	return server
@@ -640,12 +640,12 @@ func startNamedTimescale(t *testing.T) (databaseURL, containerName string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
-	const password = "faultline-integration"
-	name := fmt.Sprintf("faultline-integration-%d", time.Now().UnixNano())
+	const password = "polundra-integration"
+	name := fmt.Sprintf("polundra-integration-%d", time.Now().UnixNano())
 	// A fixed host port, not `--publish 127.0.0.1::5432` (dynamic): Docker
 	// reassigns a *new* random host port on every `docker start` of a
 	// dynamically-published container, which would silently strand both this
-	// helper's verification pool and the running faultline process (which has
+	// helper's verification pool and the running polundra process (which has
 	// the original DATABASE_URL baked into its env) on a now-dead port after
 	// recovery. Binding a fixed port here keeps DATABASE_URL valid across the
 	// stop/start cycle this test drives. Small TOCTOU race accepted.
@@ -659,10 +659,10 @@ func startNamedTimescale(t *testing.T) (databaseURL, containerName string) {
 		ctx,
 		"docker", "run", "--detach", "--name", name,
 		// Labelled like the shared container so one sweep finds every
-		// integration leftover: docker ps -aq --filter label=faultline-itest.
+		// integration leftover: docker ps -aq --filter label=polundra-itest.
 		"--label", testdatabase.ContainerLabel+"=1",
-		"--env", "POSTGRES_DB=faultline",
-		"--env", "POSTGRES_USER=faultline",
+		"--env", "POSTGRES_DB=polundra",
+		"--env", "POSTGRES_USER=polundra",
 		"--env", "POSTGRES_PASSWORD="+password,
 		"--publish", fmt.Sprintf("127.0.0.1:%d:5432", port),
 		// Same image the shared container and docker-compose pin, so a
@@ -682,7 +682,7 @@ func startNamedTimescale(t *testing.T) (databaseURL, containerName string) {
 
 	deadline := time.Now().Add(time.Minute)
 	for {
-		output, err = exec.CommandContext(ctx, "docker", "exec", name, "pg_isready", "-U", "faultline", "-d", "faultline").CombinedOutput()
+		output, err = exec.CommandContext(ctx, "docker", "exec", name, "pg_isready", "-U", "polundra", "-d", "polundra").CombinedOutput()
 		if err == nil {
 			break
 		}
@@ -691,7 +691,7 @@ func startNamedTimescale(t *testing.T) (databaseURL, containerName string) {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	databaseURL = fmt.Sprintf("postgres://faultline:%s@127.0.0.1:%d/faultline?sslmode=disable", password, port)
+	databaseURL = fmt.Sprintf("postgres://polundra:%s@127.0.0.1:%d/polundra?sslmode=disable", password, port)
 
 	waitPostgresPortReady(t, ctx, databaseURL, deadline)
 	return databaseURL, name

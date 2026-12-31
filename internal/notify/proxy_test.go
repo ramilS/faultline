@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const unreachableTelegramAPI = "http://api.telegram.test"

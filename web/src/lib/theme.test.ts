@@ -13,7 +13,7 @@ import {
 
 // Hardcoded rather than imported: importing the constant would assert that the
 // module agrees with itself. This pins the key that shipped preferences live under.
-const STORAGE_KEY = "faultline.theme";
+const STORAGE_KEY = "polundra.theme";
 
 function storeHolding(value: string | null): PreferenceStore {
   return { getItem: () => value, setItem: () => {} };

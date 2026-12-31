@@ -20,11 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/auth"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/auth"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 // fakeIssuer is a real OIDC issuer over HTTP: discovery, JWKS and a token
@@ -184,7 +184,7 @@ func (a ssoApp) do(t *testing.T, method, path, body string, cookies ...*http.Coo
 func (a ssoApp) signInWithIdentity(t *testing.T, issuer *fakeIssuer, identity map[string]any) ssoResponse {
 	t.Helper()
 	start := a.do(t, http.MethodGet, "/api/v1/auth/sso/start?provider=corp", "")
-	flow := start.cookie("faultline_sso_state")
+	flow := start.cookie("polundra_sso_state")
 	if start.status != http.StatusFound || flow == nil {
 		t.Fatalf("start = %d %s, want a redirect with a flow cookie", start.status, start.body)
 	}

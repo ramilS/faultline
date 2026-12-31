@@ -18,7 +18,7 @@ const (
 
 var (
 	headerName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$")
-	// reservedHeaders are set by the HTTP client or by Faultline itself.
+	// reservedHeaders are set by the HTTP client or by Polundra itself.
 	reservedHeaders = []string{"host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", "user-agent", "proxy-authorization", "proxy-connection"}
 )
 
@@ -80,8 +80,8 @@ func validateHeaderName(name string, earlier []Header) error {
 		return fmt.Errorf("header name %q is not a valid HTTP header name", name)
 	}
 	lower := strings.ToLower(name)
-	if slices.Contains(reservedHeaders, lower) || strings.HasPrefix(lower, "x-faultline-") {
-		return fmt.Errorf("header %s is set by Faultline and cannot be overridden", name)
+	if slices.Contains(reservedHeaders, lower) || strings.HasPrefix(lower, "x-polundra-") {
+		return fmt.Errorf("header %s is set by Polundra and cannot be overridden", name)
 	}
 	for _, header := range earlier {
 		if strings.EqualFold(header.Name, name) {

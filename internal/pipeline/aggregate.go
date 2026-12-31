@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // aggregator accumulates dispatched items into per-project batches. It is not

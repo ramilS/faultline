@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Faultline incident tracking dashboard" />
-    <title>Faultline</title>
+    <meta name="description" content="Polundra incident tracking dashboard" />
+    <title>Polundra</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
       // Duplicated from src/lib/theme.ts on purpose. The bundle is a module
@@ -14,7 +14,7 @@
       // The key and the class must stay in step with STORAGE_KEY and DARK_CLASS
       // there; src/lib/theme.test.ts pins the key against a literal.
       try {
-        const stored = localStorage.getItem("faultline.theme");
+        const stored = localStorage.getItem("polundra.theme");
         const preference =
           stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
         const dark =

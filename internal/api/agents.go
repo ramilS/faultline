@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/agent"
-	"github.com/ramilS/faultline/internal/apitoken"
+	"github.com/ramilS/polundra/internal/agent"
+	"github.com/ramilS/polundra/internal/apitoken"
 )
 
 const agentBodyLimit = 16 << 10

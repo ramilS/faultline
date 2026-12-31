@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/ingest"
+	"github.com/ramilS/polundra/internal/ingest"
 )
 
 type ingestKeyStore struct {

@@ -4,8 +4,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/sourcemap"
 )
 
 // Labels are an issue's display title and culprit. Either is "" when the

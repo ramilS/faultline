@@ -5,9 +5,9 @@ import { safeNextPath } from "./nextPath.ts";
 
 const accepted: ReadonlyArray<[string, string]> = [
   ["/projects", "/projects"],
-  ["/faultline/issues/123", "/faultline/issues/123"],
-  ["/faultline/issues?status=unresolved&q=null", "/faultline/issues?status=unresolved&q=null"],
-  ["/faultline/issues/123#frame-4", "/faultline/issues/123#frame-4"],
+  ["/polundra/issues/123", "/polundra/issues/123"],
+  ["/polundra/issues?status=unresolved&q=null", "/polundra/issues?status=unresolved&q=null"],
+  ["/polundra/issues/123#frame-4", "/polundra/issues/123#frame-4"],
   ["/", "/"]
 ];
 
@@ -21,7 +21,7 @@ for (const [input, expected] of accepted) {
 // page still looks legitimate. They are the whole reason this module exists.
 const rejected: ReadonlyArray<[string, string]> = [
   ["//evil.com", "protocol-relative URL"],
-  ["//evil.com/faultline/issues", "protocol-relative URL with a plausible path"],
+  ["//evil.com/polundra/issues", "protocol-relative URL with a plausible path"],
   ["/\\evil.com", "backslash is normalised to a slash by browsers"],
   ["\\\\evil.com", "double backslash"],
   ["https://evil.com", "absolute URL"],

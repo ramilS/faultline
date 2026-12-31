@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/polundra/internal/notify"
 )
 
 func TestCreateNotificationChannelMasksWhatItWasGiven(t *testing.T) {

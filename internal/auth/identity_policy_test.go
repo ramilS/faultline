@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 func TestProviderPermitByDomain(t *testing.T) {

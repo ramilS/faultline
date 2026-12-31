@@ -12,14 +12,14 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/alloweddomains"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/listedit"
-	"github.com/ramilS/faultline/internal/markdown"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/alloweddomains"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/listedit"
+	"github.com/ramilS/polundra/internal/markdown"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 const mcpListLimit = 20

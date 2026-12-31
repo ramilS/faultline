@@ -12,15 +12,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ramilS/faultline/internal/outbound"
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/outbound"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const (
 	defaultGitHubAPI = "https://api.github.com"
 	defaultGitLab    = "https://gitlab.com"
 	defaultIssueType = "Task"
-	sampleIssueURL   = "https://faultline.example.com/shop/issues/7"
+	sampleIssueURL   = "https://polundra.example.com/shop/issues/7"
 	sampleTaskID     = "TASK-1"
 
 	maxNameRunes     = 100

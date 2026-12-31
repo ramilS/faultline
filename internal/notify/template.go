@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 // TemplateData is everything a webhook body template can read. It holds only
@@ -109,7 +109,7 @@ var templateSample = Notification{
 	Level:        "error",
 	Environment:  "production",
 	EventID:      "0b7e3a52-8c5e-4c43-9a4e-6f0a3f0f2b11",
-	IssueURL:     "https://faultline.example.com/shop/issues/7",
+	IssueURL:     "https://polundra.example.com/shop/issues/7",
 }
 
 // validateBodyTemplate parses text and renders it for a sample issue, so a

@@ -14,25 +14,25 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/outbound"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/spike"
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/outbound"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/spike"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 const (
 	webProjectID  int64 = 7
 	slackURL            = "https://hooks.slack.com/services/T000/B000/slacksecretXYZ9"
 	slackMasked         = "https://hooks.slack.com/…XYZ9"
-	dashboardURL        = "https://faultline.example"
+	dashboardURL        = "https://polundra.example"
 	storedBotKey        = "123456789:AAstoredstoredstoredstoredstoredstored"
 	filterRuleID        = "00000000000000aa"
 	groupingRule  int64 = 31

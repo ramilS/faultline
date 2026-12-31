@@ -74,7 +74,7 @@ func TestMCPAdminConnectsAServiceEndToEnd(t *testing.T) {
 	if err := fixture.pool.QueryRow(t.Context(), `SELECT k.public_key, p.id FROM project_keys k JOIN projects p ON p.id = k.project_id WHERE p.slug = 'billing'`).Scan(&publicKey, &projectID); err != nil {
 		t.Fatalf("find the created key: %v", err)
 	}
-	if want := fmt.Sprintf("https://%s@faultline.example/%d", publicKey, projectID); isError || !strings.Contains(created, want) {
+	if want := fmt.Sprintf("https://%s@polundra.example/%d", publicKey, projectID); isError || !strings.Contains(created, want) {
 		t.Fatalf("create_project = %s, want the DSN %s", created, want)
 	}
 

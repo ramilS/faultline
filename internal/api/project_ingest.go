@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/ramilS/faultline/internal/alloweddomains"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/alloweddomains"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 type allowedDomainsRequest struct {

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 const spikeProtectionBodyLimit = 4 << 10

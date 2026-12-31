@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/oauth"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/oauth"
 )
 
 type stubOAuthService struct {
@@ -29,8 +29,8 @@ type stubOAuthService struct {
 	noDocuments  bool
 }
 
-func (s *stubOAuthService) Issuer() string                   { return "https://faultline.example" }
-func (s *stubOAuthService) Resource() string                 { return "https://faultline.example/mcp" }
+func (s *stubOAuthService) Issuer() string                   { return "https://polundra.example" }
+func (s *stubOAuthService) Resource() string                 { return "https://polundra.example/mcp" }
 func (s *stubOAuthService) MetadataDocumentsSupported() bool { return !s.noDocuments }
 func (s *stubOAuthService) StartRequest(context.Context, string) (string, error) {
 	return "rid", nil
@@ -77,8 +77,8 @@ func TestAuthorizationServerMetadataDocument(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.AuthorizationServerMetadata(recorder, httptest.NewRequest(http.MethodGet, api.AuthorizationServerMetadataPath, http.NoBody))
 
-	want := `{"issuer":"https://faultline.example","authorization_endpoint":"https://faultline.example/oauth/authorize",` +
-		`"token_endpoint":"https://faultline.example/oauth/token","registration_endpoint":"https://faultline.example/oauth/register",` +
+	want := `{"issuer":"https://polundra.example","authorization_endpoint":"https://polundra.example/oauth/authorize",` +
+		`"token_endpoint":"https://polundra.example/oauth/token","registration_endpoint":"https://polundra.example/oauth/register",` +
 		`"scopes_supported":["mcp:read","mcp:write","mcp:admin"],"response_types_supported":["code"],"grant_types_supported":["authorization_code","refresh_token"],` +
 		`"token_endpoint_auth_methods_supported":["none"],"code_challenge_methods_supported":["S256"],` +
 		`"client_id_metadata_document_supported":true,"authorization_response_iss_parameter_supported":true}`
@@ -112,7 +112,7 @@ func TestProtectedResourceMetadataNamesTheMCPResource(t *testing.T) {
 	if scopes, _ := json.Marshal(body["scopes_supported"]); string(scopes) != `["mcp:read","mcp:write","mcp:admin"]` {
 		t.Fatalf("protected resource scopes = %s", scopes)
 	}
-	if body["resource"] != "https://faultline.example/mcp" || len(servers) != 1 || servers[0] != "https://faultline.example" {
+	if body["resource"] != "https://polundra.example/mcp" || len(servers) != 1 || servers[0] != "https://polundra.example" {
 		t.Fatalf("protected resource metadata = %s", recorder.Body)
 	}
 }
@@ -126,7 +126,7 @@ func postToken(handler *api.OAuthHandler, contentType, body string) *httptest.Re
 }
 
 func TestTokenEndpointWireShape(t *testing.T) {
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {"c"}, "client_id": {"abc"}, "code_verifier": {"v"}, "redirect_uri": {"http://127.0.0.1/cb"}, "resource": {"https://faultline.example/mcp"}}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {"c"}, "client_id": {"abc"}, "code_verifier": {"v"}, "redirect_uri": {"http://127.0.0.1/cb"}, "resource": {"https://polundra.example/mcp"}}
 	cases := map[string]struct {
 		contentType string
 		body        string
@@ -153,7 +153,7 @@ func TestTokenEndpointWireShape(t *testing.T) {
 				t.Fatalf("token headers = %v", recorder.Header())
 			}
 			if name == "issued" && (service.exchange.Code != "c" || service.exchange.ClientID != "abc" || service.exchange.CodeVerifier != "v" ||
-				service.exchange.RedirectURI != "http://127.0.0.1/cb" || service.exchange.Resource != "https://faultline.example/mcp") {
+				service.exchange.RedirectURI != "http://127.0.0.1/cb" || service.exchange.Resource != "https://polundra.example/mcp") {
 				t.Fatalf("exchange passed to the service = %+v", service.exchange)
 			}
 		})
@@ -219,11 +219,11 @@ func TestMCPChallengePointsAtTheResourceMetadataWhenOAuthIsOn(t *testing.T) {
 		token         string
 		wantChallenge string
 	}{
-		"oauth on, no token":     {true, "", `Bearer resource_metadata="https://faultline.example/.well-known/oauth-protected-resource/mcp", scope="mcp:read"`},
-		"oauth on, bad pat":      {true, "fl_pat_nope", `Bearer resource_metadata="https://faultline.example/.well-known/oauth-protected-resource/mcp", scope="mcp:read", error="invalid_token"`},
-		"oauth on, bad oauth":    {true, oauthAccessToken, `Bearer resource_metadata="https://faultline.example/.well-known/oauth-protected-resource/mcp", scope="mcp:read", error="invalid_token"`},
-		"oauth off, no token":    {false, "", `Bearer realm="faultline"`},
-		"oauth off, oauth token": {false, oauthAccessToken, `Bearer realm="faultline"`},
+		"oauth on, no token":     {true, "", `Bearer resource_metadata="https://polundra.example/.well-known/oauth-protected-resource/mcp", scope="mcp:read"`},
+		"oauth on, bad pat":      {true, "fl_pat_nope", `Bearer resource_metadata="https://polundra.example/.well-known/oauth-protected-resource/mcp", scope="mcp:read", error="invalid_token"`},
+		"oauth on, bad oauth":    {true, oauthAccessToken, `Bearer resource_metadata="https://polundra.example/.well-known/oauth-protected-resource/mcp", scope="mcp:read", error="invalid_token"`},
+		"oauth off, no token":    {false, "", `Bearer realm="polundra"`},
+		"oauth off, oauth token": {false, oauthAccessToken, `Bearer realm="polundra"`},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {

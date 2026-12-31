@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 // flowStateCookie mirrors the JSON shape sso.go's unexported flowState
@@ -245,7 +245,7 @@ func TestSSOCallbackSignsInAndClearsFlowCookie(t *testing.T) {
 		switch set.Name {
 		case api.SessionCookieName:
 			session = set
-		case "faultline_sso_state":
+		case "polundra_sso_state":
 			flow = set
 		}
 	}
@@ -367,7 +367,7 @@ func TestSSOCallbackSignsInWithTheConfiguredProvider(t *testing.T) {
 func assertFlowCookieCleared(t *testing.T, recorder *httptest.ResponseRecorder) {
 	t.Helper()
 	for _, set := range recorder.Result().Cookies() {
-		if set.Name != "faultline_sso_state" {
+		if set.Name != "polundra_sso_state" {
 			continue
 		}
 		if set.MaxAge >= 0 {
@@ -666,7 +666,7 @@ func forgedFlowCookie(t *testing.T, flow flowStateCookie) *http.Cookie {
 	if err != nil {
 		t.Fatalf("marshal flow: %v", err)
 	}
-	return &http.Cookie{Name: "faultline_sso_state", Value: base64.RawURLEncoding.EncodeToString(encoded)}
+	return &http.Cookie{Name: "polundra_sso_state", Value: base64.RawURLEncoding.EncodeToString(encoded)}
 }
 
 func TestSSOCallbackRejectsAStaleOrForeignFlow(t *testing.T) {

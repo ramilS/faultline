@@ -10,10 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/platform/config"
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/platform/config"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 func TestUserMFAResetRemovesTheFactorFromTheHost(t *testing.T) {

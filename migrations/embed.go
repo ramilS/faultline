@@ -1,4 +1,4 @@
-// Package migrations exposes Faultline's versioned SQL as an embedded filesystem.
+// Package migrations exposes Polundra's versioned SQL as an embedded filesystem.
 package migrations
 
 import "embed"

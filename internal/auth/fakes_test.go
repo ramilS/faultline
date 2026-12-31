@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 // fakeUserRepository is the shared UserRepository test double for the

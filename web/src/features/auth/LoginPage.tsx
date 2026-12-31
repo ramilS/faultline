@@ -126,7 +126,7 @@ export function LoginPage() {
     <main className="relative flex min-h-dvh items-center justify-center p-6">
       <div className="my-8 w-full max-w-sm">
         <div className="mb-8">
-          <h1 className="text-2xl font-semibold tracking-tight">Faultline</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Polundra</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {step === "mfa" ? "Two-factor authentication" : "Sign in to continue."}
           </p>
@@ -224,7 +224,7 @@ export function LoginPage() {
         <p className="text-muted-foreground mt-6 text-xs">
           {ssoFirst
             ? `Members sign in with ${ssoProvidersLabel(ssoEntries)}. Password sign-in is for the owner.`
-            : "Faultline has no public registration. Ask the owner to create your account."}
+            : "Polundra has no public registration. Ask the owner to create your account."}
         </p>
       </div>
       <div className="absolute top-4 right-4">

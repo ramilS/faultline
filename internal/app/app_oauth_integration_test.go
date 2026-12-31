@@ -313,7 +313,7 @@ func TestOAuthRefusesAMetadataDocumentOnAPrivateAddress(t *testing.T) {
 	server, fixture := startMemberServer(t, memberServerOptions{oauth: true, notifyAllowPrivate: true})
 
 	rid := startOAuthRequest(t, server, authorizeQuery("https://10.0.0.1/client.json"))
-	if described := fixture.getJSON(t, server, "/api/v1/oauth/requests/"+rid); described != `{"refusal":{"message":"Faultline could not fetch the client's metadata document."}}` {
+	if described := fixture.getJSON(t, server, "/api/v1/oauth/requests/"+rid); described != `{"refusal":{"message":"Polundra could not fetch the client's metadata document."}}` {
 		t.Fatalf("request with a private metadata document = %s", described)
 	}
 }
@@ -321,7 +321,7 @@ func TestOAuthRefusesAMetadataDocumentOnAPrivateAddress(t *testing.T) {
 func TestOAuthOffKeepsTheTokenChallenge(t *testing.T) {
 	server, _ := startServerForMemberOfWebOnly(t)
 
-	if status, challenge := mcpChallenge(t, server, ""); status != http.StatusUnauthorized || challenge != `Bearer realm="faultline"` {
+	if status, challenge := mcpChallenge(t, server, ""); status != http.StatusUnauthorized || challenge != `Bearer realm="polundra"` {
 		t.Fatalf("/mcp with oauth off = %d %q", status, challenge)
 	}
 	for _, path := range []string{"/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"} {

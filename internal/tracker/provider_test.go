@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/outbound"
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/outbound"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const testToken = "tok-5e1f9c2ab7d4"

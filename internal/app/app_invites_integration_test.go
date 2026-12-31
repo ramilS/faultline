@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/group"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/group"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 type inviteApp struct {
@@ -90,13 +90,13 @@ func TestInviteLinkCreatesAMemberWhoCanSignIn(t *testing.T) {
 
 	accepted := app.send(t, http.MethodPost, "/api/v1/auth/invite/accept",
 		`{"token":"`+token+`","name":"Ann","password":"`+mfaPassword+`"}`)
-	if accepted.status != http.StatusCreated || accepted.cookie("faultline_session") == nil {
+	if accepted.status != http.StatusCreated || accepted.cookie("polundra_session") == nil {
 		t.Fatalf("accept = %d: %s", accepted.status, accepted.body)
 	}
 	if !strings.Contains(string(accepted.body), `"role":"member"`) {
 		t.Fatalf("accept body = %s", accepted.body)
 	}
-	me := app.send(t, http.MethodGet, "/api/v1/auth/me", "", accepted.cookie("faultline_session"))
+	me := app.send(t, http.MethodGet, "/api/v1/auth/me", "", accepted.cookie("polundra_session"))
 	if me.status != http.StatusOK || !strings.Contains(string(me.body), `"email":"ann@example.com"`) {
 		t.Fatalf("me = %d: %s", me.status, me.body)
 	}
@@ -126,7 +126,7 @@ func TestInviteLinkRefusals(t *testing.T) {
 	if first := accept(used); first.status != http.StatusCreated {
 		t.Fatalf("first accept = %d: %s", first.status, first.body)
 	}
-	if again := accept(used); again.status != http.StatusGone || again.cookie("faultline_session") != nil {
+	if again := accept(used); again.status != http.StatusGone || again.cookie("polundra_session") != nil {
 		t.Fatalf("second accept = %d: %s", again.status, again.body)
 	}
 

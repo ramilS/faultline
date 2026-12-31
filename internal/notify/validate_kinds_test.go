@@ -32,7 +32,7 @@ func TestCreateAcceptsEveryKindsMinimalSettings(t *testing.T) {
 		"discord":     channelOf(KindDiscord, "https://discord.com/api/webhooks/1/x"),
 		"teams":       channelOf(KindTeams, "https://prod.westeurope.logic.azure.com/workflows/x"),
 		"google chat": channelOf(KindGoogleChat, "https://chat.googleapis.com/v1/spaces/S/messages?key=k&token=t"),
-		"ntfy":        channelOf(KindNtfy, "https://ntfy.sh/faultline-alerts"),
+		"ntfy":        channelOf(KindNtfy, "https://ntfy.sh/polundra-alerts"),
 		"gotify":      gotifyChannel(),
 		"zulip":       zulipChannel(),
 	} {
@@ -79,9 +79,9 @@ func TestCreateRejectsInvalidKindSettings(t *testing.T) {
 		"zulip without a topic":  {func() ChannelInput { i := zulipChannel(); i.Settings.Topic = ""; return i }, "topic must be"},
 		"zulip with a bad email": {func() ChannelInput { i := zulipChannel(); i.Settings.BotEmail = "bot"; return i }, "bot email must be"},
 		"webhook reserved header": {func() ChannelInput {
-			return webhookWithHeaders(HeaderInput{Name: "X-Faultline-Signature", Value: new("x")})
-		}, "header X-Faultline-Signature is set by Faultline"},
-		"webhook host header": {func() ChannelInput { return webhookWithHeaders(HeaderInput{Name: "Host", Value: new("x")}) }, "header Host is set by Faultline"},
+			return webhookWithHeaders(HeaderInput{Name: "X-Polundra-Signature", Value: new("x")})
+		}, "header X-Polundra-Signature is set by Polundra"},
+		"webhook host header": {func() ChannelInput { return webhookWithHeaders(HeaderInput{Name: "Host", Value: new("x")}) }, "header Host is set by Polundra"},
 		"webhook header twice": {func() ChannelInput {
 			return webhookWithHeaders(HeaderInput{Name: "X-A", Value: new("1")}, HeaderInput{Name: "x-a", Value: new("2")})
 		}, "header x-a is listed twice"},
@@ -123,7 +123,7 @@ func TestCreateAcceptsANonJSONTemplateWithItsContentType(t *testing.T) {
 }
 
 func TestUpdateKeepsAHeaderValueSavedWithoutOne(t *testing.T) {
-	repository := newMemoryChannels(Channel{ID: 3, Kind: KindWebhook, Target: "https://hooks.example/faultline"})
+	repository := newMemoryChannels(Channel{ID: 3, Kind: KindWebhook, Target: "https://hooks.example/polundra"})
 	repository.headers[3] = []Header{{Name: "Authorization", Value: "Bearer stored"}, {Name: "X-Dropped", Value: "1"}}
 	input := webhookWithHeaders(HeaderInput{Name: "authorization"}, HeaderInput{Name: "X-New", Value: new("2")})
 

@@ -80,7 +80,7 @@ func (l *Linker) Status(ctx context.Context, userID int64) (Status, error) {
 
 // IssueCode replaces the user's pending code with a new one. Only its hash
 // is stored, so a database reader cannot link their own Telegram account to
-// someone else's Faultline user.
+// someone else's Polundra user.
 func (l *Linker) IssueCode(ctx context.Context, userID int64) (Code, error) {
 	if !l.bots.InstanceBot() {
 		return Code{}, ErrUnavailable

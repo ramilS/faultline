@@ -11,13 +11,13 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
 )
 
-// Users finds the Faultline account a Telegram user is linked to;
+// Users finds the Polundra account a Telegram user is linked to;
 // auth.UserRepository satisfies it.
 type Users interface {
 	FindByID(ctx context.Context, id int64) (auth.User, error)
@@ -36,16 +36,16 @@ type Issues interface {
 }
 
 const (
-	replyLinked      = "This Telegram account is now linked to %s in Faultline."
-	replyInvalidCode = "This link has expired or was already used. Create a new one in your Faultline profile."
-	replyNoCode      = "To link this Telegram account to Faultline, open your Faultline profile and choose Link Telegram."
-	replyNotLinking  = "This bot only posts Faultline notifications. To link your Telegram account, use Link Telegram in your Faultline profile."
+	replyLinked      = "This Telegram account is now linked to %s in Polundra."
+	replyInvalidCode = "This link has expired or was already used. Create a new one in your Polundra profile."
+	replyNoCode      = "To link this Telegram account to Polundra, open your Polundra profile and choose Link Telegram."
+	replyNotLinking  = "This bot only posts Polundra notifications. To link your Telegram account, use Link Telegram in your Polundra profile."
 	replyPrivateOnly = "Open this link in a private chat with the bot."
 
 	answerInvalid  = "This button is no longer valid."
-	answerUnlinked = "Link your Telegram account in your Faultline profile to use these buttons."
-	answerRefused  = "You cannot change this issue in Faultline."
-	answerFailed   = "Faultline could not change the issue. Try again."
+	answerUnlinked = "Link your Telegram account in your Polundra profile to use these buttons."
+	answerRefused  = "You cannot change this issue in Polundra."
+	answerFailed   = "Polundra could not change the issue. Try again."
 )
 
 // Handler acts on one update at a time.
@@ -209,13 +209,13 @@ func (h *Handler) showStatus(ctx context.Context, bot *botAPI, botID int64, mess
 	}
 }
 
-// publicName is how a user is named in a chat that people outside Faultline
+// publicName is how a user is named in a chat that people outside Polundra
 // may read: never by email.
 func publicName(user auth.User) string {
 	if name := strings.TrimSpace(user.Name); name != "" {
 		return name
 	}
-	return fmt.Sprintf("Faultline user #%d", user.ID)
+	return fmt.Sprintf("Polundra user #%d", user.ID)
 }
 
 func statusFor(action notify.ButtonAction) issue.Status {

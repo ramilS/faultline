@@ -1,4 +1,4 @@
-// Package tracker creates tasks in external issue trackers for Faultline issues
+// Package tracker creates tasks in external issue trackers for Polundra issues
 // and keeps the links between the two.
 package tracker
 
@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 var (
@@ -139,7 +139,7 @@ type Link struct {
 	ExternalURL     string
 	State           LinkState
 	// Stale marks a pending link whose creation was interrupted, so the task
-	// may exist without Faultline knowing it.
+	// may exist without Polundra knowing it.
 	Stale bool
 	// Merged marks a link that came with a merged issue and leaves room for a
 	// task of the issue's own in the same tracker.

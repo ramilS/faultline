@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/ramilS/faultline/internal/spill"
+	"github.com/ramilS/polundra/internal/spill"
 )
 
 const backlogQueryTimeout = 2 * time.Second
@@ -93,7 +93,7 @@ func SpillCollector(stats func() spill.Stats) prometheus.Collector {
 		stats:    stats,
 		segments: describe("spill", "sealed_segments", "Sealed spill segments not yet replayed into the database."),
 		bytes:    describe("spill", "bytes", "Bytes held by the spill log, the active segment included."),
-		maxBytes: describe("spill", "max_bytes", "FAULTLINE_SPILL_MAX_BYTES; ingest answers 429 once bytes would exceed it."),
+		maxBytes: describe("spill", "max_bytes", "POLUNDRA_SPILL_MAX_BYTES; ingest answers 429 once bytes would exceed it."),
 	}
 }
 

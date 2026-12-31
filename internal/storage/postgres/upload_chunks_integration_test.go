@@ -11,10 +11,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
-	"github.com/ramilS/faultline/internal/sentrycli"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/testdatabase"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/sentrycli"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 func TestUploadChunkStoreRoundTripAndScoping(t *testing.T) {

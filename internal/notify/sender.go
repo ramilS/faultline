@@ -14,15 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/outbound"
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/outbound"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const (
 	defaultTelegramAPI = "https://api.telegram.org"
 	sendTimeout        = 10 * time.Second
 	maxErrorRunes      = 300
-	userAgent          = "Faultline-Notifications"
+	userAgent          = "Polundra-Notifications"
 )
 
 // SendError is a failed delivery. Its message never contains the
@@ -256,8 +256,8 @@ func ValidateTelegramProxy(raw string, network netguard.Policy) error {
 }
 
 // sendWebhook sends the fixed JSON payload, or the channel's body template
-// rendered for n. Custom headers go first, so the X-Faultline headers always
-// carry Faultline's own values.
+// rendered for n. Custom headers go first, so the X-Polundra headers always
+// carry Polundra's own values.
 func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Notification, deliveryID int64) (Reply, error) {
 	sentAt := s.now()
 	request := outbound.Request{Method: http.MethodPost, URL: destination.Target, ContentType: outbound.ContentTypeJSON, Headers: http.Header{}}
@@ -277,12 +277,12 @@ func (s *Sender) sendWebhook(ctx context.Context, destination Destination, n Not
 	if err != nil {
 		return Reply{}, &SendError{Message: "webhook: render body: " + outbound.Truncate(err.Error(), maxErrorRunes), Permanent: true}
 	}
-	request.Headers.Set("X-Faultline-Event", WebhookEvent(n.Trigger))
-	request.Headers.Set("X-Faultline-Delivery", strconv.FormatInt(deliveryID, 10))
+	request.Headers.Set("X-Polundra-Event", WebhookEvent(n.Trigger))
+	request.Headers.Set("X-Polundra-Delivery", strconv.FormatInt(deliveryID, 10))
 	if destination.Secret != "" {
 		timestamp := strconv.FormatInt(sentAt.Unix(), 10)
-		request.Headers.Set("X-Faultline-Timestamp", timestamp)
-		request.Headers.Set("X-Faultline-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, request.Body))
+		request.Headers.Set("X-Polundra-Timestamp", timestamp)
+		request.Headers.Set("X-Polundra-Signature", "sha256="+WebhookSignature(destination.Secret, timestamp, request.Body))
 	}
 	response, err := s.post(ctx, s.webhookClient, request)
 	if err != nil {

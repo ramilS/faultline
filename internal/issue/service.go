@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/sourcemap"
 )
 
 // Repository is the persistence contract behind the issue read/triage service.

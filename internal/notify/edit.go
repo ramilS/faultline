@@ -6,13 +6,13 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/listedit"
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/listedit"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 const (
 	defaultMinLevel   = levelError
-	defaultZulipTopic = "Faultline"
+	defaultZulipTopic = "Polundra"
 )
 
 type ChannelEdit struct {

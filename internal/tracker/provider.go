@@ -9,7 +9,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 const (
@@ -18,7 +18,7 @@ const (
 	maxExternalIDRunes   = 200
 	defaultIDPointer     = "/id"
 	defaultURLPointer    = "/url"
-	userAgent            = "Faultline-Trackers"
+	userAgent            = "Polundra-Trackers"
 )
 
 // Provider creates one task in an external tracker. A refusal is a *CreateError.

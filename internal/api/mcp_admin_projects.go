@@ -10,8 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/markdown"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/markdown"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 // The limits the dashboard prefills for a new key; see
@@ -71,8 +71,8 @@ func (k mcpKey) text() string {
 	if k.DSN != "" {
 		return "DSN:\n" + markdown.Block(k.DSN)
 	}
-	return fmt.Sprintf("Public key %s, project id %d. The DSN's host is missing because FAULTLINE_PUBLIC_URL is not set on the server: "+
-		"the DSN is https://<public key>@<Faultline host>/<project id>.", markdown.Inline(k.PublicKey), k.ProjectID)
+	return fmt.Sprintf("Public key %s, project id %d. The DSN's host is missing because POLUNDRA_PUBLIC_URL is not set on the server: "+
+		"the DSN is https://<public key>@<Polundra host>/<project id>.", markdown.Inline(k.PublicKey), k.ProjectID)
 }
 
 type createProjectInput struct {

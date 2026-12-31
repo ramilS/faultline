@@ -76,7 +76,7 @@ func (b bearerTransport) RoundTrip(request *http.Request) (*http.Response, error
 
 func connectMCP(t *testing.T, server *httptest.Server, token string) *mcp.ClientSession {
 	t.Helper()
-	client := mcp.NewClient(&mcp.Implementation{Name: "faultline-test", Version: "1"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "polundra-test", Version: "1"}, nil)
 	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{
 		Endpoint:   server.URL + "/mcp",
 		HTTPClient: &http.Client{Transport: bearerTransport{token: token}},

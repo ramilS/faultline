@@ -256,7 +256,7 @@ test("channelFormErrors accepts a telegram edit without a new token and a valid 
   assert.equal(hasChannelFormError(channelFormErrors(values({ kind: "webhook", target: "https://hooks.example/x", secret: "" }), false)), false);
   const accepted: ReadonlyArray<Partial<ChannelFormValues>> = [
     { kind: "slack", target: "https://hooks.slack.com/services/T/B/x", secret: "" },
-    { kind: "ntfy", target: "https://ntfy.sh/faultline-alerts", secret: "" },
+    { kind: "ntfy", target: "https://ntfy.sh/polundra-alerts", secret: "" },
     { kind: "ntfy", target: "https://push.example.com/ntfy/alerts/", secret: "" },
     { kind: "zulip", target: "https://z.example", secret: "key", botEmail: "b@z.example", stream: "ops" },
     { kind: "webhook", target: "https://hooks.example/x", headers: [{ name: "Authorization", value: "", stored: true }] },

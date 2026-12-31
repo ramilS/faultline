@@ -21,7 +21,7 @@ const (
 	agentEventLimit        = 256 << 10
 	agentEventNotice       = "The payload and the stack trace are left out because the event is larger than 256 KB. get_issue with this event_id has its stack trace, tags, contexts and breadcrumbs."
 
-	mcpAgentIntroduction = "Faultline groups error events reported by Sentry SDKs into issues. You are connected as an autonomous agent"
+	mcpAgentIntroduction = "Polundra groups error events reported by Sentry SDKs into issues. You are connected as an autonomous agent"
 	mcpAgentOnlyReads    = " and can only read. "
 	mcpAgentWriting      = " that can read issues and change their status, assignee and title with update_issue. " +
 		"Change only what your task names; people see every change in the issue's history and can undo it. "

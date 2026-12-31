@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/platform/netguard"
-	"github.com/ramilS/faultline/internal/spike"
+	"github.com/ramilS/polundra/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/spike"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 	defaultMaxConnLifetime    = time.Hour
 	defaultMaxConnIdleTime    = 30 * time.Minute
 	defaultHealthCheckPeriod  = time.Minute
-	defaultSpillDir           = "/var/lib/faultline/spill"
+	defaultSpillDir           = "/var/lib/polundra/spill"
 	defaultSpillSegmentBytes  = int64(16 << 20)
 	defaultSpillSegmentMaxAge = 2 * time.Second
 	defaultSpillFsyncInterval = 50 * time.Millisecond
@@ -128,7 +128,7 @@ type SSOConfig struct {
 	// the way in when the identity provider is unreachable.
 	OnlyMembers bool
 	// CallbackURL is the redirect URI every provider uses:
-	// FAULTLINE_OIDC_REDIRECT_URL, or the callback under FAULTLINE_PUBLIC_URL
+	// POLUNDRA_OIDC_REDIRECT_URL, or the callback under POLUNDRA_PUBLIC_URL
 	// when that is https or loopback. Empty means providers cannot be added
 	// through the API.
 	CallbackURL string
@@ -174,8 +174,8 @@ type Config struct {
 	// from notifications. Empty means notifications carry no link.
 	PublicURL string
 	// NotifyNetwork is what notification webhooks and Telegram proxies may
-	// reach beyond public addresses (FAULTLINE_NOTIFY_ALLOW_PRIVATE,
-	// FAULTLINE_NOTIFY_ALLOWED_NETWORKS). Public only by default: the server
+	// reach beyond public addresses (POLUNDRA_NOTIFY_ALLOW_PRIVATE,
+	// POLUNDRA_NOTIFY_ALLOWED_NETWORKS). Public only by default: the server
 	// can reach what an outside caller cannot, so an owner-supplied URL must
 	// not open that by default.
 	NotifyNetwork   netguard.Policy
@@ -189,7 +189,7 @@ type Config struct {
 	SpikeProtection spike.Settings
 }
 
-// TelegramConfig is the instance bot: the bot Faultline users link their
+// TelegramConfig is the instance bot: the bot Polundra users link their
 // Telegram accounts through and receive personal messages from. Proxy, when
 // set, carries its Bot API requests like a channel's proxy.
 type TelegramConfig struct {
@@ -203,7 +203,7 @@ var telegramBotToken = regexp.MustCompile(`^\d{6,}:[A-Za-z0-9_-]{30,}$`)
 
 // Load reads configuration from the environment and rejects invalid values.
 func Load() (Config, error) {
-	address := os.Getenv("FAULTLINE_ADDR")
+	address := os.Getenv("POLUNDRA_ADDR")
 	if address == "" {
 		address = defaultAddress
 	}
@@ -212,7 +212,7 @@ func Load() (Config, error) {
 	if databaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
 	}
-	cookieSecure, err := boolValue("FAULTLINE_COOKIE_SECURE", true)
+	cookieSecure, err := boolValue("POLUNDRA_COOKIE_SECURE", true)
 	if err != nil {
 		return Config{}, err
 	}
@@ -251,19 +251,19 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("DATABASE_HEALTH_CHECK_PERIOD must be greater than zero")
 	}
 
-	artifactQuota, err := int64Value("FAULTLINE_ARTIFACT_QUOTA_BYTES", defaultArtifactQuotaBytes)
+	artifactQuota, err := int64Value("POLUNDRA_ARTIFACT_QUOTA_BYTES", defaultArtifactQuotaBytes)
 	if err != nil {
 		return Config{}, err
 	}
 	if artifactQuota < 0 {
-		return Config{}, fmt.Errorf("FAULTLINE_ARTIFACT_QUOTA_BYTES must not be negative")
+		return Config{}, fmt.Errorf("POLUNDRA_ARTIFACT_QUOTA_BYTES must not be negative")
 	}
-	debugFileRetention, err := int64Value("FAULTLINE_DEBUG_FILE_RETENTION", defaultDebugFileRetention)
+	debugFileRetention, err := int64Value("POLUNDRA_DEBUG_FILE_RETENTION", defaultDebugFileRetention)
 	if err != nil {
 		return Config{}, err
 	}
 	if debugFileRetention < 0 || debugFileRetention > math.MaxInt32 {
-		return Config{}, fmt.Errorf("FAULTLINE_DEBUG_FILE_RETENTION must be between 0 and %d", math.MaxInt32)
+		return Config{}, fmt.Errorf("POLUNDRA_DEBUG_FILE_RETENTION must be between 0 and %d", math.MaxInt32)
 	}
 
 	retention, err := loadRetention()
@@ -271,7 +271,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	spillEnabled, err := boolValue("FAULTLINE_SPILL_ENABLED", false)
+	spillEnabled, err := boolValue("POLUNDRA_SPILL_ENABLED", false)
 	if err != nil {
 		return Config{}, err
 	}
@@ -279,19 +279,19 @@ func Load() (Config, error) {
 	if spillDir == "" {
 		spillDir = defaultSpillDir
 	}
-	segmentBytes, err := int64Value("FAULTLINE_SPILL_SEGMENT_BYTES", defaultSpillSegmentBytes)
+	segmentBytes, err := int64Value("POLUNDRA_SPILL_SEGMENT_BYTES", defaultSpillSegmentBytes)
 	if err != nil {
 		return Config{}, err
 	}
-	segmentMaxAge, err := durationValue("FAULTLINE_SPILL_SEGMENT_MAX_AGE", defaultSpillSegmentMaxAge)
+	segmentMaxAge, err := durationValue("POLUNDRA_SPILL_SEGMENT_MAX_AGE", defaultSpillSegmentMaxAge)
 	if err != nil {
 		return Config{}, err
 	}
-	fsyncInterval, err := durationValue("FAULTLINE_SPILL_FSYNC_INTERVAL", defaultSpillFsyncInterval)
+	fsyncInterval, err := durationValue("POLUNDRA_SPILL_FSYNC_INTERVAL", defaultSpillFsyncInterval)
 	if err != nil {
 		return Config{}, err
 	}
-	maxBytes, err := int64Value("FAULTLINE_SPILL_MAX_BYTES", defaultSpillMaxBytes)
+	maxBytes, err := int64Value("POLUNDRA_SPILL_MAX_BYTES", defaultSpillMaxBytes)
 	if err != nil {
 		return Config{}, err
 	}
@@ -300,7 +300,7 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("spill sizes and intervals must be positive when spill is enabled")
 		}
 		if maxBytes < segmentBytes {
-			return Config{}, fmt.Errorf("FAULTLINE_SPILL_MAX_BYTES must be >= FAULTLINE_SPILL_SEGMENT_BYTES")
+			return Config{}, fmt.Errorf("POLUNDRA_SPILL_MAX_BYTES must be >= POLUNDRA_SPILL_SEGMENT_BYTES")
 		}
 	}
 
@@ -324,7 +324,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	metadataDocuments, err := boolValue("FAULTLINE_OAUTH_CLIENT_METADATA_DOCUMENTS", true)
+	metadataDocuments, err := boolValue("POLUNDRA_OAUTH_CLIENT_METADATA_DOCUMENTS", true)
 	if err != nil {
 		return Config{}, err
 	}
@@ -366,33 +366,33 @@ func Load() (Config, error) {
 }
 
 func loadSpikeProtection() (spike.Settings, error) {
-	enabled, err := boolValue("FAULTLINE_SPIKE_PROTECTION_ENABLED", true)
+	enabled, err := boolValue("POLUNDRA_SPIKE_PROTECTION_ENABLED", true)
 	if err != nil {
 		return spike.Settings{}, err
 	}
-	multiplier, err := int64Value("FAULTLINE_SPIKE_PROTECTION_MULTIPLIER", spike.DefaultMultiplier)
+	multiplier, err := int64Value("POLUNDRA_SPIKE_PROTECTION_MULTIPLIER", spike.DefaultMultiplier)
 	if err != nil {
 		return spike.Settings{}, err
 	}
 	if multiplier < spike.MinMultiplier || multiplier > spike.MaxMultiplier {
-		return spike.Settings{}, fmt.Errorf("FAULTLINE_SPIKE_PROTECTION_MULTIPLIER must be between %d and %d", spike.MinMultiplier, spike.MaxMultiplier)
+		return spike.Settings{}, fmt.Errorf("POLUNDRA_SPIKE_PROTECTION_MULTIPLIER must be between %d and %d", spike.MinMultiplier, spike.MaxMultiplier)
 	}
-	floor, err := int64Value("FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR", spike.DefaultFloorPerHour)
+	floor, err := int64Value("POLUNDRA_SPIKE_PROTECTION_FLOOR_PER_HOUR", spike.DefaultFloorPerHour)
 	if err != nil {
 		return spike.Settings{}, err
 	}
 	if floor < spike.MinFloorPerHour || floor > spike.MaxFloorPerHour {
-		return spike.Settings{}, fmt.Errorf("FAULTLINE_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between %d and %d", spike.MinFloorPerHour, spike.MaxFloorPerHour)
+		return spike.Settings{}, fmt.Errorf("POLUNDRA_SPIKE_PROTECTION_FLOOR_PER_HOUR must be between %d and %d", spike.MinFloorPerHour, spike.MaxFloorPerHour)
 	}
 	return spike.Settings{Enabled: enabled, Multiplier: int(multiplier), FloorPerHour: int(floor)}, nil
 }
 
 func loadRetention() (RetentionConfig, error) {
-	eventDays, err := retentionDays("FAULTLINE_EVENT_RETENTION_DAYS", defaultEventRetentionDays)
+	eventDays, err := retentionDays("POLUNDRA_EVENT_RETENTION_DAYS", defaultEventRetentionDays)
 	if err != nil {
 		return RetentionConfig{}, err
 	}
-	spanDays, err := retentionDays("FAULTLINE_SPAN_RETENTION_DAYS", defaultSpanRetentionDays)
+	spanDays, err := retentionDays("POLUNDRA_SPAN_RETENTION_DAYS", defaultSpanRetentionDays)
 	if err != nil {
 		return RetentionConfig{}, err
 	}
@@ -412,20 +412,20 @@ func retentionDays(name string, fallback int64) (int, error) {
 
 func loadMetrics(publicAddress string) (MetricsConfig, error) {
 	metrics := MetricsConfig{
-		Address: strings.TrimSpace(os.Getenv("FAULTLINE_METRICS_ADDR")),
-		Token:   strings.TrimSpace(os.Getenv("FAULTLINE_METRICS_TOKEN")),
+		Address: strings.TrimSpace(os.Getenv("POLUNDRA_METRICS_ADDR")),
+		Token:   strings.TrimSpace(os.Getenv("POLUNDRA_METRICS_TOKEN")),
 	}
 	if metrics.Address == "" {
 		if metrics.Token != "" {
-			return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_TOKEN is set but FAULTLINE_METRICS_ADDR is not; metrics are only served on their own address")
+			return MetricsConfig{}, fmt.Errorf("POLUNDRA_METRICS_TOKEN is set but POLUNDRA_METRICS_ADDR is not; metrics are only served on their own address")
 		}
 		return MetricsConfig{}, nil
 	}
 	if metrics.Address == publicAddress {
-		return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_ADDR must differ from FAULTLINE_ADDR: metrics are never served on the public listener")
+		return MetricsConfig{}, fmt.Errorf("POLUNDRA_METRICS_ADDR must differ from POLUNDRA_ADDR: metrics are never served on the public listener")
 	}
 	if metrics.Token != "" && len(metrics.Token) < minMetricsTokenLength {
-		return MetricsConfig{}, fmt.Errorf("FAULTLINE_METRICS_TOKEN must be at least %d characters", minMetricsTokenLength)
+		return MetricsConfig{}, fmt.Errorf("POLUNDRA_METRICS_TOKEN must be at least %d characters", minMetricsTokenLength)
 	}
 	return metrics, nil
 }
@@ -434,39 +434,39 @@ func loadMetrics(publicAddress string) (MetricsConfig, error) {
 // may be reached is decided when it is dialled, as for a channel's proxy.
 func loadTelegram() (TelegramConfig, error) {
 	telegram := TelegramConfig{
-		BotToken: strings.TrimSpace(os.Getenv("FAULTLINE_TELEGRAM_BOT_TOKEN")),
-		Proxy:    strings.TrimSpace(os.Getenv("FAULTLINE_TELEGRAM_PROXY")),
+		BotToken: strings.TrimSpace(os.Getenv("POLUNDRA_TELEGRAM_BOT_TOKEN")),
+		Proxy:    strings.TrimSpace(os.Getenv("POLUNDRA_TELEGRAM_PROXY")),
 	}
 	if telegram.BotToken == "" {
 		if telegram.Proxy != "" {
-			return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_PROXY is set but FAULTLINE_TELEGRAM_BOT_TOKEN is not")
+			return TelegramConfig{}, fmt.Errorf("POLUNDRA_TELEGRAM_PROXY is set but POLUNDRA_TELEGRAM_BOT_TOKEN is not")
 		}
 		return TelegramConfig{}, nil
 	}
 	if !telegramBotToken.MatchString(telegram.BotToken) {
-		return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_BOT_TOKEN must look like 123456789:AA... as issued by @BotFather")
+		return TelegramConfig{}, fmt.Errorf("POLUNDRA_TELEGRAM_BOT_TOKEN must look like 123456789:AA... as issued by @BotFather")
 	}
 	if telegram.Proxy != "" {
 		parsed, err := url.Parse(telegram.Proxy)
 		if err != nil || !slices.Contains([]string{schemeHTTP, schemeHTTPS, "socks5", "socks5h"}, parsed.Scheme) || parsed.Hostname() == "" {
-			return TelegramConfig{}, fmt.Errorf("FAULTLINE_TELEGRAM_PROXY must be an http://, https://, socks5:// or socks5h:// URL with a host")
+			return TelegramConfig{}, fmt.Errorf("POLUNDRA_TELEGRAM_PROXY must be an http://, https://, socks5:// or socks5h:// URL with a host")
 		}
 	}
 	return telegram, nil
 }
 
-// loadPublicURL reads the optional FAULTLINE_PUBLIC_URL, without a trailing
+// loadPublicURL reads the optional POLUNDRA_PUBLIC_URL, without a trailing
 // slash. It must be an absolute http(s) URL: it is pasted into links people
 // click from a chat, so a relative or schemeless value would produce links
 // that go nowhere.
 func loadPublicURL() (string, error) {
-	raw := strings.TrimRight(strings.TrimSpace(os.Getenv("FAULTLINE_PUBLIC_URL")), "/")
+	raw := strings.TrimRight(strings.TrimSpace(os.Getenv("POLUNDRA_PUBLIC_URL")), "/")
 	if raw == "" {
 		return "", nil
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || (parsed.Scheme != schemeHTTPS && parsed.Scheme != schemeHTTP) || parsed.Host == "" {
-		return "", fmt.Errorf("FAULTLINE_PUBLIC_URL must be an absolute http or https URL")
+		return "", fmt.Errorf("POLUNDRA_PUBLIC_URL must be an absolute http or https URL")
 	}
 	return raw, nil
 }
@@ -486,17 +486,17 @@ func (c OAuthConfig) Enabled() bool { return c.Issuer != "" }
 
 func oauthFor(publicURL string, metadataDocuments bool) OAuthConfig {
 	if publicURL == "" {
-		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is not set"}
+		return OAuthConfig{DisabledReason: "POLUNDRA_PUBLIC_URL is not set"}
 	}
 	parsed, err := url.Parse(publicURL)
 	if err != nil {
-		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is not a valid URL"}
+		return OAuthConfig{DisabledReason: "POLUNDRA_PUBLIC_URL is not a valid URL"}
 	}
 	if parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
-		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL has a path, query or credentials; MCP OAuth needs Faultline at the root of its host"}
+		return OAuthConfig{DisabledReason: "POLUNDRA_PUBLIC_URL has a path, query or credentials; MCP OAuth needs Polundra at the root of its host"}
 	}
 	if parsed.Scheme != schemeHTTPS && !isLoopbackHost(parsed.Hostname()) {
-		return OAuthConfig{DisabledReason: "FAULTLINE_PUBLIC_URL is plain http on a non-loopback host; MCP OAuth needs https"}
+		return OAuthConfig{DisabledReason: "POLUNDRA_PUBLIC_URL is plain http on a non-loopback host; MCP OAuth needs https"}
 	}
 	return OAuthConfig{Issuer: parsed.Scheme + "://" + parsed.Host, ClientMetadataDocuments: metadataDocuments}
 }
@@ -506,68 +506,68 @@ func isLoopbackHost(host string) bool {
 }
 
 // loadSSO reads optional OIDC settings from the environment. It returns an
-// SSOConfig with Enabled() == false when FAULTLINE_OIDC_CLIENT_ID is unset,
+// SSOConfig with Enabled() == false when POLUNDRA_OIDC_CLIENT_ID is unset,
 // and an error if SSO is configured but any required setting is missing.
 func loadSSO(publicURL string) (SSOConfig, error) {
-	onlyMembers, err := boolValue("FAULTLINE_SSO_ONLY_MEMBERS", false)
+	onlyMembers, err := boolValue("POLUNDRA_SSO_ONLY_MEMBERS", false)
 	if err != nil {
 		return SSOConfig{}, err
 	}
-	redirectURL := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_REDIRECT_URL"))
+	redirectURL := strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_REDIRECT_URL"))
 	if redirectURL != "" {
-		if err := requireSecureURL("FAULTLINE_OIDC_REDIRECT_URL", redirectURL); err != nil {
+		if err := requireSecureURL("POLUNDRA_OIDC_REDIRECT_URL", redirectURL); err != nil {
 			return SSOConfig{}, err
 		}
 	}
 	base := SSOConfig{OnlyMembers: onlyMembers, RedirectURL: redirectURL, CallbackURL: callbackURL(redirectURL, publicURL)}
-	clientID := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_CLIENT_ID"))
+	clientID := strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_CLIENT_ID"))
 	if clientID == "" {
 		return base, nil
 	}
 	sso := base
-	sso.Provider = strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_PROVIDER")))
-	sso.Issuer = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ISSUER"))
+	sso.Provider = strings.ToLower(strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_PROVIDER")))
+	sso.Issuer = strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_ISSUER"))
 	sso.ClientID = clientID
-	sso.ClientSecret = os.Getenv("FAULTLINE_OIDC_CLIENT_SECRET")
+	sso.ClientSecret = os.Getenv("POLUNDRA_OIDC_CLIENT_SECRET")
 	for name, value := range map[string]string{
-		"FAULTLINE_OIDC_ISSUER":        sso.Issuer,
-		"FAULTLINE_OIDC_CLIENT_SECRET": sso.ClientSecret,
-		"FAULTLINE_OIDC_REDIRECT_URL":  sso.RedirectURL,
+		"POLUNDRA_OIDC_ISSUER":        sso.Issuer,
+		"POLUNDRA_OIDC_CLIENT_SECRET": sso.ClientSecret,
+		"POLUNDRA_OIDC_REDIRECT_URL":  sso.RedirectURL,
 	} {
 		if value == "" {
-			return SSOConfig{}, fmt.Errorf("%s is required when FAULTLINE_OIDC_CLIENT_ID is set", name)
+			return SSOConfig{}, fmt.Errorf("%s is required when POLUNDRA_OIDC_CLIENT_ID is set", name)
 		}
 	}
 	if sso.Provider == "" {
 		sso.Provider = SSOProviderGoogle
 	}
-	linkByEmail, err := boolValue("FAULTLINE_OIDC_LINK_BY_EMAIL", true)
+	linkByEmail, err := boolValue("POLUNDRA_OIDC_LINK_BY_EMAIL", true)
 	if err != nil {
 		return SSOConfig{}, err
 	}
 	sso.LinkByEmail = linkByEmail
-	useUserInfo, err := boolValue("FAULTLINE_OIDC_USERINFO", false)
+	useUserInfo, err := boolValue("POLUNDRA_OIDC_USERINFO", false)
 	if err != nil {
 		return SSOConfig{}, err
 	}
 	sso.UseUserInfo = useUserInfo
-	sso.DisplayName = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_NAME"))
-	sso.Slug = strings.ToLower(strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_SLUG")))
-	sso.EmailClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_EMAIL_CLAIM"))
-	sso.EmailVerifiedClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM"))
-	sso.NameClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_NAME_CLAIM"))
-	sso.DomainClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_DOMAIN_CLAIM"))
-	sso.GroupsClaim = strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_GROUPS_CLAIM"))
-	sso.Scopes = splitList(strings.ReplaceAll(os.Getenv("FAULTLINE_OIDC_SCOPES"), " ", ","), strings.TrimSpace)
+	sso.DisplayName = strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_NAME"))
+	sso.Slug = strings.ToLower(strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_SLUG")))
+	sso.EmailClaim = strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_EMAIL_CLAIM"))
+	sso.EmailVerifiedClaim = strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_EMAIL_VERIFIED_CLAIM"))
+	sso.NameClaim = strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_NAME_CLAIM"))
+	sso.DomainClaim = strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_DOMAIN_CLAIM"))
+	sso.GroupsClaim = strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_GROUPS_CLAIM"))
+	sso.Scopes = splitList(strings.ReplaceAll(os.Getenv("POLUNDRA_OIDC_SCOPES"), " ", ","), strings.TrimSpace)
 	lower := func(value string) string { return strings.ToLower(strings.TrimSpace(value)) }
 	switch sso.Provider {
 	case SSOProviderGoogle:
-		sso.AllowedDomains = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD"), lower)
+		sso.AllowedDomains = splitList(os.Getenv("POLUNDRA_OIDC_ALLOWED_HD"), lower)
 	case SSOProviderZitadel:
-		sso.AllowedOrganizations = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS"), strings.TrimSpace)
+		sso.AllowedOrganizations = splitList(os.Getenv("POLUNDRA_OIDC_ALLOWED_ORGS"), strings.TrimSpace)
 	case SSOProviderGeneric:
-		sso.AllowedDomains = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_DOMAINS"), lower)
-		sso.AllowedGroups = splitList(os.Getenv("FAULTLINE_OIDC_ALLOWED_GROUPS"), strings.TrimSpace)
+		sso.AllowedDomains = splitList(os.Getenv("POLUNDRA_OIDC_ALLOWED_DOMAINS"), lower)
+		sso.AllowedGroups = splitList(os.Getenv("POLUNDRA_OIDC_ALLOWED_GROUPS"), strings.TrimSpace)
 		if sso.Slug == "" {
 			sso.Slug = defaultGenericSSOSlug
 		}
@@ -578,14 +578,14 @@ func loadSSO(publicURL string) (SSOConfig, error) {
 	if err := sso.requireProviderAllowlist(); err != nil {
 		return SSOConfig{}, err
 	}
-	if err := requireSecureURL("FAULTLINE_OIDC_ISSUER", sso.Issuer); err != nil {
+	if err := requireSecureURL("POLUNDRA_OIDC_ISSUER", sso.Issuer); err != nil {
 		return SSOConfig{}, err
 	}
 	return sso, nil
 }
 
 // callbackURL picks the redirect URI. A derived one is used only when it is
-// https or loopback, the same rule FAULTLINE_OIDC_REDIRECT_URL must meet.
+// https or loopback, the same rule POLUNDRA_OIDC_REDIRECT_URL must meet.
 func callbackURL(redirectURL, publicURL string) string {
 	if redirectURL != "" {
 		return redirectURL
@@ -594,7 +594,7 @@ func callbackURL(redirectURL, publicURL string) string {
 		return ""
 	}
 	derived := publicURL + ssoCallbackPath
-	if requireSecureURL("FAULTLINE_PUBLIC_URL", derived) != nil {
+	if requireSecureURL("POLUNDRA_PUBLIC_URL", derived) != nil {
 		return ""
 	}
 	return derived
@@ -612,49 +612,49 @@ func splitList(raw string, clean func(string) string) []string {
 
 func (c SSOConfig) requireProviderAllowlist() error {
 	genericOnly := map[string]bool{
-		"FAULTLINE_OIDC_SLUG":                 c.Slug != "",
-		"FAULTLINE_OIDC_SCOPES":               len(c.Scopes) > 0,
-		"FAULTLINE_OIDC_USERINFO":             c.UseUserInfo,
-		"FAULTLINE_OIDC_EMAIL_CLAIM":          c.EmailClaim != "",
-		"FAULTLINE_OIDC_EMAIL_VERIFIED_CLAIM": c.EmailVerifiedClaim != "",
-		"FAULTLINE_OIDC_NAME_CLAIM":           c.NameClaim != "",
-		"FAULTLINE_OIDC_DOMAIN_CLAIM":         c.DomainClaim != "",
-		"FAULTLINE_OIDC_GROUPS_CLAIM":         c.GroupsClaim != "",
-		"FAULTLINE_OIDC_ALLOWED_DOMAINS":      strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_DOMAINS")) != "",
-		"FAULTLINE_OIDC_ALLOWED_GROUPS":       strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_GROUPS")) != "",
+		"POLUNDRA_OIDC_SLUG":                 c.Slug != "",
+		"POLUNDRA_OIDC_SCOPES":               len(c.Scopes) > 0,
+		"POLUNDRA_OIDC_USERINFO":             c.UseUserInfo,
+		"POLUNDRA_OIDC_EMAIL_CLAIM":          c.EmailClaim != "",
+		"POLUNDRA_OIDC_EMAIL_VERIFIED_CLAIM": c.EmailVerifiedClaim != "",
+		"POLUNDRA_OIDC_NAME_CLAIM":           c.NameClaim != "",
+		"POLUNDRA_OIDC_DOMAIN_CLAIM":         c.DomainClaim != "",
+		"POLUNDRA_OIDC_GROUPS_CLAIM":         c.GroupsClaim != "",
+		"POLUNDRA_OIDC_ALLOWED_DOMAINS":      strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_ALLOWED_DOMAINS")) != "",
+		"POLUNDRA_OIDC_ALLOWED_GROUPS":       strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_ALLOWED_GROUPS")) != "",
 	}
-	hd := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_HD")) != ""
-	orgs := strings.TrimSpace(os.Getenv("FAULTLINE_OIDC_ALLOWED_ORGS")) != ""
+	hd := strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_ALLOWED_HD")) != ""
+	orgs := strings.TrimSpace(os.Getenv("POLUNDRA_OIDC_ALLOWED_ORGS")) != ""
 	switch c.Provider {
 	case SSOProviderGoogle:
 		if orgs {
-			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS applies only to FAULTLINE_OIDC_PROVIDER=zitadel")
+			return fmt.Errorf("POLUNDRA_OIDC_ALLOWED_ORGS applies only to POLUNDRA_OIDC_PROVIDER=zitadel")
 		}
 		if err := rejectGenericOnly(genericOnly); err != nil {
 			return err
 		}
 		if len(c.AllowedDomains) == 0 {
-			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD must list at least one domain when SSO is enabled")
+			return fmt.Errorf("POLUNDRA_OIDC_ALLOWED_HD must list at least one domain when SSO is enabled")
 		}
 	case SSOProviderZitadel:
 		if hd {
-			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD applies only to FAULTLINE_OIDC_PROVIDER=google")
+			return fmt.Errorf("POLUNDRA_OIDC_ALLOWED_HD applies only to POLUNDRA_OIDC_PROVIDER=google")
 		}
 		if err := rejectGenericOnly(genericOnly); err != nil {
 			return err
 		}
 		if len(c.AllowedOrganizations) == 0 {
-			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_ORGS must list at least one organization id when FAULTLINE_OIDC_PROVIDER=zitadel")
+			return fmt.Errorf("POLUNDRA_OIDC_ALLOWED_ORGS must list at least one organization id when POLUNDRA_OIDC_PROVIDER=zitadel")
 		}
 	case SSOProviderGeneric:
 		if hd || orgs {
-			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_HD and FAULTLINE_OIDC_ALLOWED_ORGS do not apply to FAULTLINE_OIDC_PROVIDER=generic; use FAULTLINE_OIDC_ALLOWED_DOMAINS or FAULTLINE_OIDC_ALLOWED_GROUPS")
+			return fmt.Errorf("POLUNDRA_OIDC_ALLOWED_HD and POLUNDRA_OIDC_ALLOWED_ORGS do not apply to POLUNDRA_OIDC_PROVIDER=generic; use POLUNDRA_OIDC_ALLOWED_DOMAINS or POLUNDRA_OIDC_ALLOWED_GROUPS")
 		}
 		if len(c.AllowedDomains) == 0 && len(c.AllowedGroups) == 0 {
-			return fmt.Errorf("FAULTLINE_OIDC_ALLOWED_DOMAINS or FAULTLINE_OIDC_ALLOWED_GROUPS must list at least one entry when FAULTLINE_OIDC_PROVIDER=generic")
+			return fmt.Errorf("POLUNDRA_OIDC_ALLOWED_DOMAINS or POLUNDRA_OIDC_ALLOWED_GROUPS must list at least one entry when POLUNDRA_OIDC_PROVIDER=generic")
 		}
 	default:
-		return fmt.Errorf("FAULTLINE_OIDC_PROVIDER must be %q, %q or %q", SSOProviderGoogle, SSOProviderZitadel, SSOProviderGeneric)
+		return fmt.Errorf("POLUNDRA_OIDC_PROVIDER must be %q, %q or %q", SSOProviderGoogle, SSOProviderZitadel, SSOProviderGeneric)
 	}
 	return nil
 }
@@ -670,7 +670,7 @@ func rejectGenericOnly(set map[string]bool) error {
 		return nil
 	}
 	slices.Sort(names)
-	return fmt.Errorf("%s applies only to FAULTLINE_OIDC_PROVIDER=generic", strings.Join(names, ", "))
+	return fmt.Errorf("%s applies only to POLUNDRA_OIDC_PROVIDER=generic", strings.Join(names, ", "))
 }
 
 // requireSecureURL rejects a credential-bearing URL that is not https. The
@@ -697,13 +697,13 @@ func requireSecureURL(name, value string) error {
 }
 
 func loadNotifyNetwork() (netguard.Policy, error) {
-	allowPrivate, err := boolValue("FAULTLINE_NOTIFY_ALLOW_PRIVATE", false)
+	allowPrivate, err := boolValue("POLUNDRA_NOTIFY_ALLOW_PRIVATE", false)
 	if err != nil {
 		return netguard.Policy{}, err
 	}
-	networks, err := netguard.ParseNetworks(os.Getenv("FAULTLINE_NOTIFY_ALLOWED_NETWORKS"))
+	networks, err := netguard.ParseNetworks(os.Getenv("POLUNDRA_NOTIFY_ALLOWED_NETWORKS"))
 	if err != nil {
-		return netguard.Policy{}, fmt.Errorf("FAULTLINE_NOTIFY_ALLOWED_NETWORKS: %w", err)
+		return netguard.Policy{}, fmt.Errorf("POLUNDRA_NOTIFY_ALLOWED_NETWORKS: %w", err)
 	}
 	return netguard.Policy{AllowPrivate: allowPrivate, Networks: networks}, nil
 }

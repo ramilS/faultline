@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 type stubNotificationService struct {
@@ -591,13 +591,13 @@ func TestInstanceNotificationChannelErrorMapping(t *testing.T) {
 	}
 }
 
-func TestInstanceTestNotificationNamesFaultline(t *testing.T) {
+func TestInstanceTestNotificationNamesPolundra(t *testing.T) {
 	service := &stubNotificationService{projectID: -1}
 	recorder := httptest.NewRecorder()
 
 	newInstanceNotificationHandler(service).SendTest(recorder, notificationRequest(http.MethodPost, "/", ""))
 
-	if recorder.Code != http.StatusNoContent || service.projectID != notify.InstanceScope || service.testedFor != (notify.ProjectRef{Name: "Faultline"}) {
+	if recorder.Code != http.StatusNoContent || service.projectID != notify.InstanceScope || service.testedFor != (notify.ProjectRef{Name: "Polundra"}) {
 		t.Fatalf("status = %d, project id %d, tested for %+v", recorder.Code, service.projectID, service.testedFor)
 	}
 }

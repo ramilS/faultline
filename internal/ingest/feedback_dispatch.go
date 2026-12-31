@@ -5,8 +5,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // dispatchFeedbackRows sends each feedback that dedup has not seen. One whose

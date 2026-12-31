@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ramilS/faultline/internal/outbound"
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/outbound"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const (
@@ -200,7 +200,7 @@ func (s *Service) SendTest(ctx context.Context, projectID, channelID int64, proj
 		ProjectSlug:  project.Slug,
 		ProjectName:  project.Name,
 		ProjectEmoji: project.IconEmoji,
-		Title:        "This is a test notification from Faultline",
+		Title:        "This is a test notification from Polundra",
 		Level:        levelInfo,
 		IssueURL:     s.projectURL(project.Slug),
 	}

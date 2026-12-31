@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/polundra/internal/access"
 )
 
 // MaxCustomTitleLength bounds a user-set issue title, in characters.

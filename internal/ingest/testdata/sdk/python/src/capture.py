@@ -19,7 +19,7 @@ def run_checkout():
 
 
 def main():
-    sentry_sdk.init(dsn=os.environ["FAULTLINE_CAPTURE_DSN"])
+    sentry_sdk.init(dsn=os.environ["POLUNDRA_CAPTURE_DSN"])
     try:
         run_checkout()
     except CheckoutError as error:

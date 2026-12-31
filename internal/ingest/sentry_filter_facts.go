@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/polundra/internal/grouping"
 )
 
 func sentryFilterFacts(raw sentryEvent, exception *grouping.Exception) eventFilterFacts {

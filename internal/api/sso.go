@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 const (
-	ssoStateCookieName   = "faultline_sso_state"
+	ssoStateCookieName   = "polundra_sso_state"
 	ssoStatePath         = "/api/v1/auth/sso"
 	ssoStateMaxAge       = 600
 	ssoRandomBytes       = 32
@@ -160,7 +160,7 @@ func (h *SSOHandler) Start(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	//nolint:gosec // G124: Secure follows FAULTLINE_COOKIE_SECURE, true unless a plain-http deployment turns it off explicitly.
+	//nolint:gosec // G124: Secure follows POLUNDRA_COOKIE_SECURE, true unless a plain-http deployment turns it off explicitly.
 	http.SetCookie(w, &http.Cookie{
 		Name:     ssoStateCookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(encoded),
@@ -373,7 +373,7 @@ func (h *SSOHandler) readFlowState(r *http.Request) (flowState, bool) {
 // clearFlowCookie expires the flow cookie so a failed or completed attempt
 // cannot be replayed.
 func (h *SSOHandler) clearFlowCookie(w http.ResponseWriter) {
-	//nolint:gosec // G124: Secure follows FAULTLINE_COOKIE_SECURE, true unless a plain-http deployment turns it off explicitly.
+	//nolint:gosec // G124: Secure follows POLUNDRA_COOKIE_SECURE, true unless a plain-http deployment turns it off explicitly.
 	http.SetCookie(w, &http.Cookie{
 		Name:     ssoStateCookieName,
 		Value:    "",

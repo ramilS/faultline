@@ -1,5 +1,5 @@
-// Package telegrambot receives what people do with Faultline's Telegram bots:
-// linking a Telegram account to a Faultline user with /start, and pressing the
+// Package telegrambot receives what people do with Polundra's Telegram bots:
+// linking a Telegram account to a Polundra user with /start, and pressing the
 // Resolve, Ignore and Unresolve buttons under issue messages.
 //
 // Updates are read by long polling getUpdates, one loop per distinct bot, so
@@ -19,14 +19,14 @@ var (
 	ErrInvalidCode = errors.New("telegram link code invalid or expired")
 )
 
-// Account is the Telegram user a Faultline user linked.
+// Account is the Telegram user a Polundra user linked.
 type Account struct {
 	ID       int64
 	Username string
 	Name     string
 }
 
-// Link is a Faultline user's linked Telegram account and what it is sent
+// Link is a Polundra user's linked Telegram account and what it is sent
 // personally.
 type Link struct {
 	Account        Account
@@ -35,7 +35,7 @@ type Link struct {
 	LinkedAt       time.Time
 }
 
-// Bot is a bot whose updates Faultline reads.
+// Bot is a bot whose updates Polundra reads.
 type Bot struct {
 	ID    int64
 	Token string
@@ -58,7 +58,7 @@ type Store interface {
 	ConsumeLinkCode(ctx context.Context, codeHash []byte, now time.Time) (int64, error)
 	// SaveLink links account to userID, unlinking it from any other user.
 	SaveLink(ctx context.Context, userID int64, account Account) error
-	// LinkedUser returns the Faultline user telegramUserID is linked to, or
+	// LinkedUser returns the Polundra user telegramUserID is linked to, or
 	// ErrNotLinked.
 	LinkedUser(ctx context.Context, telegramUserID int64) (int64, error)
 }

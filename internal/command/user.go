@@ -9,7 +9,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/auth"
+	"github.com/ramilS/polundra/internal/auth"
 )
 
 // userOptions carries the flags common to the user subcommands. Not every
@@ -37,7 +37,7 @@ func (value *singleStringFlag) Set(input string) error {
 }
 
 // ParseUserArguments parses the arguments that follow "user" on the command
-// line — e.g. {"create", "--email", ...} for `faultline user create ...` —
+// line — e.g. {"create", "--email", ...} for `polundra user create ...` —
 // into a dispatch mode ("user-create", "user-list", "user-deactivate",
 // "user-password" or "user-mfa-reset") and the flags for that mode. It is exported so
 // internal/command's own tests can exercise it directly (see
@@ -67,7 +67,7 @@ func parseUserCreateArguments(args []string) (string, userOptions, bool) {
 		return "", userOptions{}, false
 	}
 
-	flags := flag.NewFlagSet("faultline user create", flag.ContinueOnError)
+	flags := flag.NewFlagSet("polundra user create", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var email, name singleStringFlag
 	flags.Var(&email, "email", "administrator email")
@@ -95,7 +95,7 @@ func parseUserEmailOnlyArguments(args []string, mode string) (string, userOption
 		return "", userOptions{}, false
 	}
 
-	flags := flag.NewFlagSet("faultline user "+strings.TrimPrefix(mode, "user-"), flag.ContinueOnError)
+	flags := flag.NewFlagSet("polundra user "+strings.TrimPrefix(mode, "user-"), flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var email singleStringFlag
 	flags.Var(&email, "email", "user email")
@@ -150,24 +150,24 @@ func runUserCreate(
 ) int {
 	password, err := promptPassword(stderr, "Password: ", dependencies)
 	if err != nil {
-		fmt.Fprintln(stderr, "faultline: could not read password")
+		fmt.Fprintln(stderr, "polundra: could not read password")
 		return 1
 	}
 	defer clearBytes(password)
 
 	confirmation, err := promptPassword(stderr, "Confirm password: ", dependencies)
 	if err != nil {
-		fmt.Fprintln(stderr, "faultline: could not read password confirmation")
+		fmt.Fprintln(stderr, "polundra: could not read password confirmation")
 		return 1
 	}
 	defer clearBytes(confirmation)
 
 	if !bytes.Equal(password, confirmation) {
-		fmt.Fprintln(stderr, "faultline: passwords do not match")
+		fmt.Fprintln(stderr, "polundra: passwords do not match")
 		return 1
 	}
 	if err := auth.ValidatePassword(string(password)); err != nil {
-		fmt.Fprintf(stderr, "faultline: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: %v\n", err)
 		return 1
 	}
 
@@ -178,13 +178,13 @@ func runUserCreate(
 	user, err := creator.CreateUser(ctx, options.Email, options.Name, string(password), auth.RoleOwner)
 	if err != nil {
 		if errors.Is(err, auth.ErrOwnerExists) {
-			fmt.Fprintln(stderr, "faultline: an owner already exists — sign in as the owner to add users from the dashboard")
+			fmt.Fprintln(stderr, "polundra: an owner already exists — sign in as the owner to add users from the dashboard")
 		} else if errors.Is(err, auth.ErrConflict) {
-			fmt.Fprintln(stderr, "faultline: a user with that email already exists")
+			fmt.Fprintln(stderr, "polundra: a user with that email already exists")
 		} else if errors.Is(err, auth.ErrNameTooLong) || errors.Is(err, auth.ErrNameInvalid) {
-			fmt.Fprintf(stderr, "faultline: %v\n", err)
+			fmt.Fprintf(stderr, "polundra: %v\n", err)
 		} else {
-			fmt.Fprintln(stderr, "faultline: could not create user")
+			fmt.Fprintln(stderr, "polundra: could not create user")
 		}
 		return 1
 	}

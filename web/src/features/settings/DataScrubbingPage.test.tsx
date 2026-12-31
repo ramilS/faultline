@@ -86,7 +86,7 @@ describe("DataScrubbingPage", () => {
   it("names the tab after the project, not its slug", async () => {
     getDataScrubbing.mockResolvedValue(current);
     renderPage();
-    await waitFor(() => expect(document.title).toBe("Data scrubbing · Acme · Faultline"));
+    await waitFor(() => expect(document.title).toBe("Data scrubbing · Acme · Polundra"));
   });
 
   it("saves the edited lists as parsed field names", async () => {

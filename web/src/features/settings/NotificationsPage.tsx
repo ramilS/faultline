@@ -152,7 +152,7 @@ function NotificationsScreen({ slug }: { slug: NotificationScope }) {
             description={
               slug === null
                 ? "Add a channel here to hear about several projects in one place. A project's mute rules still apply to it."
-                : "Add a Telegram chat or a webhook, and Faultline will post there when this project gets a new issue or a regression. Filters per channel keep staging noise out of the production chat."
+                : "Add a Telegram chat or a webhook, and Polundra will post there when this project gets a new issue or a regression. Filters per channel keep staging noise out of the production chat."
             }
             action={newChannelButton}
           />

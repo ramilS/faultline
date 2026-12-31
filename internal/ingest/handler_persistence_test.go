@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 // validUUID is a fixed, valid event id reused by tests that don't care which

@@ -1,11 +1,11 @@
-# Contributing to Faultline
+# Contributing to Polundra
 
 Bug reports, SDK compatibility reports and pull requests are welcome.
 
 ## Reporting
 
 - **Bugs and feature requests**: open an issue from one of the templates.
-- **An SDK that does not work with Faultline**: use the bug template and name the
+- **An SDK that does not work with Polundra**: use the bug template and name the
   SDK, its version and the integration (Django, Laravel, the Android Gradle
   plugin…). If you can, attach the envelope the SDK sent, with secrets removed.
 - **Security vulnerabilities**: do not open a public issue. Report them privately
@@ -14,7 +14,7 @@ Bug reports, SDK compatibility reports and pull requests are welcome.
 ## Before you write code
 
 Open an issue first for anything larger than a bug fix, so we can agree on the
-approach before you spend time on it. Faultline deliberately stays one binary plus
+approach before you spend time on it. Polundra deliberately stays one binary plus
 TimescaleDB: a change that needs another service, queue or worker needs a strong
 case.
 

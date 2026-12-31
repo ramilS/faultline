@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 const (

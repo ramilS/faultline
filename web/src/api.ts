@@ -1074,7 +1074,7 @@ export interface SsoProviderInput {
   link_by_email: boolean;
 }
 
-// Standalone rather than a FaultlineApi method: it is called before sign-in,
+// Standalone rather than a PolundraApi method: it is called before sign-in,
 // with no session-aware fetch to route through, so it goes straight to the
 // global fetch like the rest of this module's request() calls do.
 export async function fetchAuthProviders(): Promise<AuthProviders> {
@@ -1183,7 +1183,7 @@ export interface GroupChanges {
   name: string;
 }
 
-export interface FaultlineApi {
+export interface PolundraApi {
   login(credentials: Credentials): Promise<LoginResult>;
   /** Second sign-in step: an authenticator code or a recovery code. */
   completeMfaLogin(code: string): Promise<AuthenticatedUser>;
@@ -1329,7 +1329,7 @@ export interface DigestLink {
   expires_at: string;
 }
 
-export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
+export function createApi(fetchImpl: FetchLike = fetch): PolundraApi {
   return {
     login: async (credentials) => {
       const body = await request<{ user?: AuthenticatedUser; mfa_required?: boolean }>(fetchImpl, "/api/v1/auth/login", {

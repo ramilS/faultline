@@ -8,8 +8,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 
 func readOnlyRefusal(tool string) error {
 	return errors.New("this connection is read-only: " + tool + " needs a personal API token with read and write access, " +
-		"or an OAuth connection approved with write access (the AI assistants page in Faultline)")
+		"or an OAuth connection approved with write access (the AI assistants page in Polundra)")
 }
 
 const (

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/alloweddomains"
+	"github.com/ramilS/polundra/internal/alloweddomains"
 )
 
 func newGuardedSentryHandler(domains ...string) *Handler {

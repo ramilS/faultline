@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 // GlobalDataScrubbingService is the instance-wide scrubbing-rule behavior the

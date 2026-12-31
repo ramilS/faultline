@@ -37,7 +37,7 @@ const (
 	SessionLifetime = 7 * 24 * time.Hour
 
 	// SSOSessionLifetime is deliberately shorter than SessionLifetime. Without
-	// SCIM, faultline learns nothing when an IdP account is disabled, so
+	// SCIM, polundra learns nothing when an IdP account is disabled, so
 	// session expiry is the only mechanism that actually revokes access.
 	SSOSessionLifetime = 12 * time.Hour
 

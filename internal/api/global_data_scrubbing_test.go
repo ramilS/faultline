@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 type stubGlobalScrubbingService struct {

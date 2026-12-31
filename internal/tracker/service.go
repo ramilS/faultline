@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const (

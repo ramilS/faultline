@@ -39,7 +39,7 @@ var (
 )
 
 // DecodedUpload is a validated mapping ready to store: its gzip form, the
-// digests of the text, and the text's size. SHA256 is how Faultline addresses
+// digests of the text, and the text's size. SHA256 is how Polundra addresses
 // content; SHA1 exists only because sentry-cli names files by it and echoes it
 // back in the legacy upload reply.
 type DecodedUpload struct {

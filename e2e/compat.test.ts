@@ -1,6 +1,6 @@
 // Verifies @sentry/node — the query-string auth family (?sentry_key=…), the
 // same transport code @sentry/browser uses — against a real, running
-// Faultline. run.sh seeds the project/key, starts the server, and exports the
+// Polundra. run.sh seeds the project/key, starts the server, and exports the
 // env vars this file reads; it is not runnable standalone.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -17,18 +17,18 @@ function requireEnv(name: string): string {
   return value;
 }
 
-const dsn = requireEnv("FAULTLINE_E2E_DSN");
-const projectId = requireEnv("FAULTLINE_E2E_PROJECT_ID");
-const dbContainer = requireEnv("FAULTLINE_E2E_DB_CONTAINER");
-const nonce = requireEnv("FAULTLINE_E2E_NONCE");
-const sdkRoot = process.env.FAULTLINE_E2E_SDK_ROOT ?? import.meta.dirname;
-const expectedMajor = process.env.FAULTLINE_E2E_SDK_MAJOR;
+const dsn = requireEnv("POLUNDRA_E2E_DSN");
+const projectId = requireEnv("POLUNDRA_E2E_PROJECT_ID");
+const dbContainer = requireEnv("POLUNDRA_E2E_DB_CONTAINER");
+const nonce = requireEnv("POLUNDRA_E2E_NONCE");
+const sdkRoot = process.env.POLUNDRA_E2E_SDK_ROOT ?? import.meta.dirname;
+const expectedMajor = process.env.POLUNDRA_E2E_SDK_MAJOR;
 
 const Sentry = await import(pathToFileURL(createRequire(join(sdkRoot, "package.json")).resolve("@sentry/node")).href);
 
 const outerMessage = `js outer failure ${nonce}`;
 const innerMessage = `js inner cause ${nonce}`;
-// Faultline's titleFor renders "Type: Value"; Error is the type Sentry's JS
+// Polundra's titleFor renders "Type: Value"; Error is the type Sentry's JS
 // SDK assigns to a plain `new Error(...)`.
 const expectedTitle = `Error: ${outerMessage}`;
 
@@ -41,7 +41,7 @@ Sentry.init({
 
 // The throw site (parseManifest) sits two calls below the entry point
 // (startImport) on purpose, and wraps a cause. A passing assertion below is
-// only possible if Faultline (a) reversed Sentry's oldest-first
+// only possible if Polundra (a) reversed Sentry's oldest-first
 // exception.values to title the issue after the OUTER exception, and (b)
 // reversed Sentry's caller-to-callee frames to report the throw site — not
 // the entry point — as culprit.
@@ -68,7 +68,7 @@ interface SeenIssue {
 
 // Verification queries Postgres directly rather than the dashboard API: every
 // dashboard route requires a session cookie, and standing up the login flow
-// here would test that flow, not Sentry-protocol compatibility. Faultline
+// here would test that flow, not Sentry-protocol compatibility. Polundra
 // stores title/culprit as plain issue columns, so this is the same
 // established practice as seeding — SQL, no admin UI.
 function queryIssue(): SeenIssue | undefined {
@@ -79,7 +79,7 @@ function queryIssue(): SeenIssue | undefined {
     `ORDER BY first_seen DESC LIMIT 1;`;
   const output = execFileSync(
     "docker",
-    ["exec", "-i", dbContainer, "psql", "-tA", "-U", "faultline", "-d", "faultline", "-c", sql],
+    ["exec", "-i", dbContainer, "psql", "-tA", "-U", "polundra", "-d", "polundra", "-c", sql],
     { encoding: "utf8" },
   ).trim();
   if (!output) {
@@ -101,7 +101,7 @@ async function pollForIssue(timeoutMs: number): Promise<SeenIssue> {
   throw new Error(`no issue titled "${expectedTitle}" appeared within ${timeoutMs}ms`);
 }
 
-test("@sentry/node delivers a nested exception and Faultline reports the throw site as culprit", async (t) => {
+test("@sentry/node delivers a nested exception and Polundra reports the throw site as culprit", async (t) => {
   t.diagnostic(`@sentry/node ${Sentry.SDK_VERSION} from ${sdkRoot}`);
   if (expectedMajor) {
     assert.equal(Sentry.SDK_VERSION.split(".")[0], expectedMajor, "the run loaded a different @sentry/node major than it was meant to test");

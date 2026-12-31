@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/storage"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/storage"
 )
 
 const (

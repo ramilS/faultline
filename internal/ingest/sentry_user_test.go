@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/ingest"
+	"github.com/ramilS/polundra/internal/ingest"
 )
 
 func TestMapSentryEventChoosesTheIdentityKeyByPrecedence(t *testing.T) {

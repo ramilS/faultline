@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/group"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/group"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 func TestGroupListPrintsTabAlignedTable(t *testing.T) {
@@ -43,7 +43,7 @@ func TestGroupListReportsFailure(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupList() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: could not list groups\n" {
+	if got := stderr.String(); got != "polundra: could not list groups\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 }
@@ -73,14 +73,14 @@ func TestGroupCreateRejectsDuplicateName(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupCreate() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: a group with that name already exists\n" {
+	if got := stderr.String(); got != "polundra: a group with that name already exists\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 }
 
 // TestGroupCreateReportsUnrecognizedFailure drives reportGroupFailure's
 // default arm: a repository error that is none of group's sentinel errors
-// must still produce a curated "faultline: could not ..." diagnostic and a
+// must still produce a curated "polundra: could not ..." diagnostic and a
 // non-zero exit, not a raw error dump or a false success.
 func TestGroupCreateReportsUnrecognizedFailure(t *testing.T) {
 	repository := &fakeGroupRepository{createErr: errors.New("connection reset by peer")}
@@ -92,7 +92,7 @@ func TestGroupCreateReportsUnrecognizedFailure(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupCreate() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: could not create group\n" {
+	if got := stderr.String(); got != "polundra: could not create group\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 }
@@ -112,7 +112,7 @@ func TestGroupDeleteRejectsUnknownNameWithoutCallingDelete(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupDelete() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: no group with that name\n" {
+	if got := stderr.String(); got != "polundra: no group with that name\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 	if repository.deleteCalls != 0 {
@@ -215,7 +215,7 @@ func TestGroupMembersAddRejectsUnknownEmailWithoutWriting(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupMembers() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: no user with that email\n" {
+	if got := stderr.String(); got != "polundra: no user with that email\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 	if repository.replaceMembersCalls != 0 {
@@ -242,7 +242,7 @@ func TestGroupMembersRemoveRejectsNonMemberWithoutWriting(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupMembers() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: user is not a member of that group\n" {
+	if got := stderr.String(); got != "polundra: user is not a member of that group\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 	if repository.replaceMembersCalls != 0 {
@@ -284,7 +284,7 @@ func TestGroupMembersRejectsUnknownGroupName(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupMembers() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: no group with that name\n" {
+	if got := stderr.String(); got != "polundra: no group with that name\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 }
@@ -361,7 +361,7 @@ func TestGroupProjectsAddRejectsUnknownSlugWithoutWriting(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupProjects() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: no project with that slug\n" {
+	if got := stderr.String(); got != "polundra: no project with that slug\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 	if repository.replaceProjectsCalls != 0 {
@@ -385,7 +385,7 @@ func TestGroupProjectsRemoveRejectsProjectNotInGroup(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("runGroupProjects() = %d, want 1", code)
 	}
-	if got := stderr.String(); got != "faultline: project is not in that group\n" {
+	if got := stderr.String(); got != "polundra: project is not in that group\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 	if repository.replaceProjectsCalls != 0 {
@@ -397,11 +397,11 @@ func TestPrintUsageListsAllGroupSubcommands(t *testing.T) {
 	var buffer bytes.Buffer
 	printUsage(&buffer)
 	for _, want := range []string{
-		"faultline group create --name <name>",
-		"faultline group list",
-		"faultline group delete --name <name>",
-		"faultline group members --name <name> (--add|--remove) <email>",
-		"faultline group projects --name <name> (--add|--remove) <project slug>",
+		"polundra group create --name <name>",
+		"polundra group list",
+		"polundra group delete --name <name>",
+		"polundra group members --name <name> (--add|--remove) <email>",
+		"polundra group projects --name <name> (--add|--remove) <project slug>",
 	} {
 		if !strings.Contains(buffer.String(), want) {
 			t.Fatalf("usage = %q, want to contain %q", buffer.String(), want)

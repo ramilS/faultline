@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 const dataScrubbingBodyLimit = 64 << 10

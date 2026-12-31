@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/sentrycli"
+	"github.com/ramilS/polundra/internal/sentrycli"
 )
 
 // The one test that can fail for the reason this feature exists: the bundle

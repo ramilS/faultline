@@ -60,7 +60,7 @@ describe("TelegramSection", () => {
     render(<TelegramSection isOwner={isOwner} />);
 
     expect(await screen.findByText(/Not available on this server/)).toBeDefined();
-    expect(screen.queryByText("FAULTLINE_TELEGRAM_BOT_TOKEN") !== null).toBe(hinted);
+    expect(screen.queryByText("POLUNDRA_TELEGRAM_BOT_TOKEN") !== null).toBe(hinted);
     expect(screen.queryByRole("button", { name: "Link Telegram" })).toBeNull();
   });
 

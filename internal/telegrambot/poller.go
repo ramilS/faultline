@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/platform/netguard"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 
 type PollerOptions struct {
 	// InstanceToken and InstanceProxy are the instance bot's, from
-	// FAULTLINE_TELEGRAM_BOT_TOKEN and FAULTLINE_TELEGRAM_PROXY. An empty
+	// POLUNDRA_TELEGRAM_BOT_TOKEN and POLUNDRA_TELEGRAM_PROXY. An empty
 	// token means no instance bot.
 	InstanceToken string
 	InstanceProxy string
@@ -47,7 +47,7 @@ type PollerOptions struct {
 }
 
 // Poller reads the updates of the instance bot and of every channel bot with
-// buttons, one long-polling loop per bot. Several Faultline instances share
+// buttons, one long-polling loop per bot. Several Polundra instances share
 // the work through a lease in the Store, so each bot is polled by one of them
 // at a time.
 type Poller struct {
@@ -282,7 +282,7 @@ func (p *Poller) pollOnce(ctx context.Context, api *botAPI, bot Bot) (time.Durat
 	}
 	updates, err := api.getUpdates(ctx, offset, p.options.PollTimeout)
 	if apiError, ok := errors.AsType[*APIError](err); ok && apiError.Code == conflictHTTPCode {
-		return conflictDelay, fmt.Errorf("bot %d: %w; another program reads this bot's updates (a webhook or a second getUpdates client), so its buttons and /start do not reach Faultline", bot.ID, err)
+		return conflictDelay, fmt.Errorf("bot %d: %w; another program reads this bot's updates (a webhook or a second getUpdates client), so its buttons and /start do not reach Polundra", bot.ID, err)
 	}
 	if apiError, ok := errors.AsType[*APIError](err); ok && apiError.RetryAfter > 0 {
 		return apiError.RetryAfter, fmt.Errorf("bot %d: %w", bot.ID, err)

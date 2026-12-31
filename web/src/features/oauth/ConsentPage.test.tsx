@@ -109,7 +109,7 @@ describe("ConsentPage", () => {
     decide.mockResolvedValue({ redirect: "https://evil.example/cb?code=c&state=s&iss=x" });
     renderAt("/oauth/authorize?rid=rid-1");
 
-    await screen.findByRole("heading", { name: "Connect Claude to Faultline?" });
+    await screen.findByRole("heading", { name: "Connect Claude to Polundra?" });
     expect(screen.getByText("Different return address")).toBeDefined();
     expect(screen.queryByText("An app on this computer")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -213,7 +213,7 @@ describe("ConsentPage", () => {
   });
 
   it.each([
-    ["a refusal", () => describeRequest.mockResolvedValue({ refusal: { message: "This client is not registered with Faultline." } }), "This client is not registered with Faultline."],
+    ["a refusal", () => describeRequest.mockResolvedValue({ refusal: { message: "This client is not registered with Polundra." } }), "This client is not registered with Polundra."],
     ["an expired request", () => describeRequest.mockRejectedValue(new ApiError(404, "gone")), "This request has expired"]
   ])("shows %s instead of the decision", async (_name, arrange, text) => {
     signedIn();

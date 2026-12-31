@@ -3,7 +3,7 @@ package project
 import (
 	"context"
 
-	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/polundra/internal/access"
 )
 
 // ProjectRepository persists project metadata without exposing storage details.

@@ -3,14 +3,14 @@ package app
 import (
 	"net/http"
 
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/ingest"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/ingest"
 )
 
 // sentryCLIRoutes covers the Sentry chunk-upload and artifact-bundle protocol
 // that sentry-cli and the @sentry/* bundler plugins speak. Every route is
 // gatePublic: they authenticate on a project artifact bearer token, never on a
-// session. The {org} segment is matched and discarded — Faultline has no
+// session. The {org} segment is matched and discarded — Polundra has no
 // organizations.
 //
 // These patterns must out-rank the "/api/" fallback in apiFallbackRoutes,

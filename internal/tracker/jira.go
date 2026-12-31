@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"net/http"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 // adfNode is a node of the Atlassian Document Format, the only shape Jira
@@ -40,7 +40,7 @@ func (d Draft) atlassianDocument() adfNode {
 		content = append(content, adfNode{Type: "codeBlock", Content: []adfNode{adfText(d.StackTrace)}})
 	}
 	if d.IssueURL != "" {
-		content = append(content, adfParagraph(adfText("Open in Faultline", adfMark{Type: "link", Attrs: map[string]string{"href": d.IssueURL}})))
+		content = append(content, adfParagraph(adfText("Open in Polundra", adfMark{Type: "link", Attrs: map[string]string{"href": d.IssueURL}})))
 	}
 	return adfNode{Type: "doc", Version: 1, Content: content}
 }

@@ -1,6 +1,6 @@
 import type { PreferenceStore } from "./theme.ts";
 
-const STORAGE_KEY = "faultline.lastProject";
+const STORAGE_KEY = "polundra.lastProject";
 
 export function readLastProject(store: PreferenceStore | null): string | null {
   try {

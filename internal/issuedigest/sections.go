@@ -3,7 +3,7 @@ package issuedigest
 import (
 	"strings"
 
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 type Sections struct {

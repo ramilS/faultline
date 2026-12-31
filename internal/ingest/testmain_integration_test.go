@@ -5,7 +5,7 @@ package ingest_test
 import (
 	"testing"
 
-	"github.com/ramilS/faultline/internal/testdatabase"
+	"github.com/ramilS/polundra/internal/testdatabase"
 )
 
 // TestMain hands the run to testdatabase so the TimescaleDB container shared

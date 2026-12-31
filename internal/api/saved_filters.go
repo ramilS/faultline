@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/savedfilter"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/savedfilter"
 )
 
 const savedFilterBodyLimit = 8 << 10

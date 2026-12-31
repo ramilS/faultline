@@ -17,13 +17,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/platform/netguard"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/storage"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/storage"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 type queuedDelivery struct {
@@ -415,7 +415,7 @@ func TestNotificationsReachAWebhookEndToEnd(t *testing.T) {
 	t.Cleanup(server.Close)
 	secret := "signing-key"
 	createChannel(t, ctx, channels, projectID, notify.ChannelInput{Name: "hook", Kind: notify.KindWebhook, Target: server.URL, Secret: &secret, Enabled: true, NotifyNew: true})
-	worker := notify.NewWorker(storagepostgres.NewNotificationQueue(pool), loopbackSender(), notify.WorkerOptions{PublicURL: "https://faultline.example"})
+	worker := notify.NewWorker(storagepostgres.NewNotificationQueue(pool), loopbackSender(), notify.WorkerOptions{PublicURL: "https://polundra.example"})
 	fingerprint := hex64("notify-e2e")
 
 	eventID := persistEvent(t, ctx, storagepostgres.NewEventSink(pool), projectID, fingerprint, "error", "production", time.Now())
@@ -431,10 +431,10 @@ func TestNotificationsReachAWebhookEndToEnd(t *testing.T) {
 	issueID := issueIDFor(t, ctx, pool, projectID, fingerprint)
 	if payload["event"] != "issue.new" || payload["environment"] != "production" || payload["event_id"] != eventID ||
 		issueField["title"] != "boom" ||
-		issueField["url"] != "https://faultline.example/web/issues/"+jsonNumber(issueID)+"?environment=production&event="+eventID {
+		issueField["url"] != "https://polundra.example/web/issues/"+jsonNumber(issueID)+"?environment=production&event="+eventID {
 		t.Fatalf("payload = %v", payload)
 	}
-	if !strings.HasPrefix(receiver.headers[0].Get("X-Faultline-Signature"), "sha256=") {
+	if !strings.HasPrefix(receiver.headers[0].Get("X-Polundra-Signature"), "sha256=") {
 		t.Fatalf("headers = %v, want a signature", receiver.headers[0])
 	}
 	if left := queuedDeliveries(t, ctx, pool); len(left) != 0 {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/grouping"
+	"github.com/ramilS/polundra/internal/grouping"
 )
 
 // sentryEventWithChain builds an event whose exception.values run oldest-first,

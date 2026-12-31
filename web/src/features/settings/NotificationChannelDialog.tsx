@@ -26,7 +26,7 @@ export function NotificationChannelDialog({ slug, open, channel, onClose, onSave
           <DialogHeader>
             <DialogTitle>{channel === null ? "New notification channel" : "Edit notification channel"}</DialogTitle>
             <DialogDescription>
-              Faultline posts here when an issue first appears or a resolved one comes back.
+              Polundra posts here when an issue first appears or a resolved one comes back.
             </DialogDescription>
           </DialogHeader>
 

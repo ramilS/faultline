@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ramilS/faultline/internal/listedit"
+	"github.com/ramilS/polundra/internal/listedit"
 )
 
 type Edit struct {

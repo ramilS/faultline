@@ -16,7 +16,7 @@ type groupOptions struct {
 }
 
 // ParseGroupArguments parses the arguments that follow "group" on the
-// command line — e.g. {"create", "--name", ...} for `faultline group create
+// command line — e.g. {"create", "--name", ...} for `polundra group create
 // ...` — into a dispatch mode ("group-list", "group-create",
 // "group-delete", "group-members", or "group-projects") and the flags for
 // that mode. It is exported so internal/command's own tests can exercise it
@@ -53,7 +53,7 @@ func parseGroupNameOnlyArguments(args []string, mode string) (string, groupOptio
 		return "", groupOptions{}, false
 	}
 
-	flags := flag.NewFlagSet("faultline group "+strings.TrimPrefix(mode, "group-"), flag.ContinueOnError)
+	flags := flag.NewFlagSet("polundra group "+strings.TrimPrefix(mode, "group-"), flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var name singleStringFlag
 	flags.Var(&name, "name", "group name")
@@ -75,7 +75,7 @@ func parseGroupChangeArguments(args []string, mode, valueLabel string) (string, 
 		return "", groupOptions{}, false
 	}
 
-	flags := flag.NewFlagSet("faultline group "+strings.TrimPrefix(mode, "group-"), flag.ContinueOnError)
+	flags := flag.NewFlagSet("polundra group "+strings.TrimPrefix(mode, "group-"), flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var name, add, remove singleStringFlag
 	flags.Var(&name, "name", "group name")

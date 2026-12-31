@@ -38,7 +38,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
         </div>
         <div className="max-w-md text-center">
           <ServerCrash className="text-muted-foreground mx-auto size-8" aria-hidden="true" />
-          <h1 className="mt-4 text-lg font-semibold">Faultline is unreachable</h1>
+          <h1 className="mt-4 text-lg font-semibold">Polundra is unreachable</h1>
           <p className="text-muted-foreground mt-2 text-sm">{session.message}</p>
           <Button className="mt-6" onClick={retryProbe}>
             Try again

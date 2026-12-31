@@ -30,7 +30,7 @@ describe("SignInSection", () => {
     vi.mocked(api.getMfaStatus).mockResolvedValueOnce(off).mockResolvedValueOnce(on);
     vi.mocked(api.beginMfaSetup).mockResolvedValue({
       secret: "JBSWY3DPEHPK3PXP",
-      otpauth_uri: "otpauth://totp/Faultline:ann%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Faultline"
+      otpauth_uri: "otpauth://totp/Polundra:ann%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Polundra"
     });
     vi.mocked(api.enableMfa).mockResolvedValue(["aaaaa-bbbbb", "ccccc-ddddd"]);
     render(<SignInSection />);

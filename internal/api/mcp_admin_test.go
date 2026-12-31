@@ -10,12 +10,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/oauth"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/oauth"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 type scopedAPITokens struct {
@@ -35,7 +35,7 @@ func (s *scopedAPITokens) Create(_ context.Context, _ int64, input apitoken.NewT
 
 type grantedOAuth struct{ access oauth.Access }
 
-func (grantedOAuth) Issuer() string { return "https://faultline.example" }
+func (grantedOAuth) Issuer() string { return "https://polundra.example" }
 func (g grantedOAuth) Authenticate(context.Context, string) (oauth.Access, error) {
 	return g.access, nil
 }
@@ -176,7 +176,7 @@ func TestReadAndWriteConnectionsKeepTheIssueToolsUnaudited(t *testing.T) {
 			if names := mcpToolNames(t, session); !slices.Equal(names, want) {
 				t.Fatalf("tools = %v, want %v", names, want)
 			}
-			if instructions := session.InitializeResult().Instructions; !strings.HasPrefix(instructions, "Faultline groups error events") {
+			if instructions := session.InitializeResult().Instructions; !strings.HasPrefix(instructions, "Polundra groups error events") {
 				t.Fatalf("instructions = %q", instructions)
 			}
 			if _, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_projects"}); err != nil {

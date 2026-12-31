@@ -12,8 +12,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 func addNotificationTools(server *mcp.Server, tools mcpTools) {

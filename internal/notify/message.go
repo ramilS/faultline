@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ramilS/faultline/internal/outbound"
+	"github.com/ramilS/polundra/internal/outbound"
 )
 
 const (
@@ -122,7 +122,7 @@ func TelegramText(n Notification) string {
 		fmt.Fprintf(&text, "\n<b>Assigned by:</b> %s", html.EscapeString(n.AssignedBy))
 	}
 	if n.IssueURL != "" {
-		fmt.Fprintf(&text, "\n\n<a href=\"%s\">Open in Faultline →</a>", html.EscapeString(n.IssueURL))
+		fmt.Fprintf(&text, "\n\n<a href=\"%s\">Open in Polundra →</a>", html.EscapeString(n.IssueURL))
 	}
 	return text.String()
 }
@@ -169,7 +169,7 @@ type webhookIssue struct {
 }
 
 // WebhookEvent is the event name a webhook receives for trigger, also sent
-// as the X-Faultline-Event header.
+// as the X-Polundra-Event header.
 func WebhookEvent(trigger Trigger) string {
 	if trigger == TriggerRelease {
 		return "release.new"

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/platform/config"
-	migration "github.com/ramilS/faultline/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/platform/config"
+	migration "github.com/ramilS/polundra/internal/platform/migrate"
 )
 
 const (
@@ -61,7 +61,7 @@ func TestRunServesMetricsOnlyOnTheMetricsListener(t *testing.T) {
 	if code := run(t.Context(), nil, io.Discard, io.Discard, dependencies); code != 0 {
 		t.Fatalf("run() = %d, want 0", code)
 	}
-	if strings.Contains(publicMetricsBody, "faultline_ingest") {
+	if strings.Contains(publicMetricsBody, "polundra_ingest") {
 		t.Fatal("the public listener served metrics")
 	}
 	if unauthorized.Code != http.StatusUnauthorized {
@@ -71,8 +71,8 @@ func TestRunServesMetricsOnlyOnTheMetricsListener(t *testing.T) {
 		t.Fatalf("scrape with the token = %d, want 200", scraped.Code)
 	}
 	for _, line := range []string{
-		`faultline_ingest_envelopes_rejected_total{reason="parse"} 1`,
-		`faultline_notification_deliveries_total{outcome="sent"} 0`,
+		`polundra_ingest_envelopes_rejected_total{reason="parse"} 1`,
+		`polundra_notification_deliveries_total{outcome="sent"} 0`,
 	} {
 		if !strings.Contains(scraped.Body.String(), "\n"+line+"\n") {
 			t.Fatalf("scrape lacks %q:\n%s", line, scraped.Body.String())
@@ -104,7 +104,7 @@ func TestRunStopsWhenTheMetricsListenerFails(t *testing.T) {
 	if code := run(t.Context(), nil, io.Discard, &stderr, dependencies); code != 1 {
 		t.Fatalf("run() = %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), "faultline: metrics server: address already in use") {
+	if !strings.Contains(stderr.String(), "polundra: metrics server: address already in use") {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
 }

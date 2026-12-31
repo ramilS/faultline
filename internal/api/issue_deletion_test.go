@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 func TestDeleteMatchingIssuesRefusesAnIDSelection(t *testing.T) {

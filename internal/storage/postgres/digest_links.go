@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/digestlink"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/digestlink"
 )
 
 type digestLinkRepository struct {

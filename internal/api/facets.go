@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/issue"
 )
 
 // defaultFacetLimit bounds a value list. Autocomplete shows a handful; the cap

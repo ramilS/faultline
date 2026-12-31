@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 func TestMapSentryEventDerivesDeviceAndOSTagsFromContexts(t *testing.T) {

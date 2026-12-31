@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/project"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/project"
 )
 
 func putSourceLinks(t *testing.T, service ProjectService, body string) *httptest.ResponseRecorder {

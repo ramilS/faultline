@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/scrub"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/scrub"
 )
 
 // ProjectSettings are a project's ingestion-time settings.

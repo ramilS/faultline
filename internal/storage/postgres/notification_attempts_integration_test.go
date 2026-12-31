@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ramilS/faultline/internal/notify"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/notify"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 )
 
 func TestTheDeliveryLogKeepsTheNewestAttemptsOfEachChannel(t *testing.T) {

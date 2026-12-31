@@ -28,7 +28,7 @@ export function TrackerPreviewDialog({ slug, integration, onClose }: TrackerPrev
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Request to {integration.name}</DialogTitle>
-            <DialogDescription>What Faultline would send for a sample issue, without the token and headers. Nothing is sent.</DialogDescription>
+            <DialogDescription>What Polundra would send for a sample issue, without the token and headers. Nothing is sent.</DialogDescription>
           </DialogHeader>
           <PreviewedRequest slug={slug} integrationId={integration.id} />
         </DialogContent>

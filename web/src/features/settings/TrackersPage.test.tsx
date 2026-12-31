@@ -94,7 +94,7 @@ describe("TrackersPage", () => {
     type("Account email", "bot@example.com");
     type("Project key", "SHOP");
     type("API token", "tok");
-    type("Labels (optional)", "bug, faultline");
+    type("Labels (optional)", "bug, polundra");
     fireEvent.click(screen.getByRole("button", { name: "Add tracker" }));
     expect(await screen.findByText("another tracker integration already has this name")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Add tracker" }));
@@ -106,7 +106,7 @@ describe("TrackersPage", () => {
       target: "https://acme.atlassian.net",
       secret: "tok",
       enabled: true,
-      settings: { email: "bot@example.com", project: "SHOP", issue_type: "Task", labels: ["bug", "faultline"] }
+      settings: { email: "bot@example.com", project: "SHOP", issue_type: "Task", labels: ["bug", "polundra"] }
     });
   });
 

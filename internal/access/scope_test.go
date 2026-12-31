@@ -3,7 +3,7 @@ package access_test
 import (
 	"testing"
 
-	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/polundra/internal/access"
 )
 
 // The zero value is the whole point of the type: a Scope that was never

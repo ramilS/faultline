@@ -1,4 +1,4 @@
-// Package command assembles and dispatches Faultline's single-binary commands.
+// Package command assembles and dispatches Polundra's single-binary commands.
 package command
 
 import (
@@ -12,39 +12,39 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/agent"
-	"github.com/ramilS/faultline/internal/api"
-	"github.com/ramilS/faultline/internal/apitoken"
-	"github.com/ramilS/faultline/internal/app"
-	"github.com/ramilS/faultline/internal/artifactauth"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/digestlink"
-	"github.com/ramilS/faultline/internal/durable"
-	"github.com/ramilS/faultline/internal/group"
-	"github.com/ramilS/faultline/internal/grouping"
-	"github.com/ramilS/faultline/internal/inboundfilter"
-	"github.com/ramilS/faultline/internal/ingest"
-	"github.com/ramilS/faultline/internal/issue"
-	"github.com/ramilS/faultline/internal/metrics"
-	nativedebug "github.com/ramilS/faultline/internal/native"
-	"github.com/ramilS/faultline/internal/notify"
-	"github.com/ramilS/faultline/internal/oauth"
-	"github.com/ramilS/faultline/internal/pipeline"
-	"github.com/ramilS/faultline/internal/platform/config"
-	"github.com/ramilS/faultline/internal/platform/httpserver"
-	"github.com/ramilS/faultline/internal/platform/memlimit"
-	migrate "github.com/ramilS/faultline/internal/platform/migrate"
-	"github.com/ramilS/faultline/internal/platform/netguard"
-	"github.com/ramilS/faultline/internal/proguard"
-	"github.com/ramilS/faultline/internal/project"
-	"github.com/ramilS/faultline/internal/savedfilter"
-	"github.com/ramilS/faultline/internal/scrub"
-	"github.com/ramilS/faultline/internal/sourcemap"
-	"github.com/ramilS/faultline/internal/spike"
-	"github.com/ramilS/faultline/internal/spill"
-	storagepostgres "github.com/ramilS/faultline/internal/storage/postgres"
-	"github.com/ramilS/faultline/internal/tracker"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/agent"
+	"github.com/ramilS/polundra/internal/api"
+	"github.com/ramilS/polundra/internal/apitoken"
+	"github.com/ramilS/polundra/internal/app"
+	"github.com/ramilS/polundra/internal/artifactauth"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/digestlink"
+	"github.com/ramilS/polundra/internal/durable"
+	"github.com/ramilS/polundra/internal/group"
+	"github.com/ramilS/polundra/internal/grouping"
+	"github.com/ramilS/polundra/internal/inboundfilter"
+	"github.com/ramilS/polundra/internal/ingest"
+	"github.com/ramilS/polundra/internal/issue"
+	"github.com/ramilS/polundra/internal/metrics"
+	nativedebug "github.com/ramilS/polundra/internal/native"
+	"github.com/ramilS/polundra/internal/notify"
+	"github.com/ramilS/polundra/internal/oauth"
+	"github.com/ramilS/polundra/internal/pipeline"
+	"github.com/ramilS/polundra/internal/platform/config"
+	"github.com/ramilS/polundra/internal/platform/httpserver"
+	"github.com/ramilS/polundra/internal/platform/memlimit"
+	migrate "github.com/ramilS/polundra/internal/platform/migrate"
+	"github.com/ramilS/polundra/internal/platform/netguard"
+	"github.com/ramilS/polundra/internal/proguard"
+	"github.com/ramilS/polundra/internal/project"
+	"github.com/ramilS/polundra/internal/savedfilter"
+	"github.com/ramilS/polundra/internal/scrub"
+	"github.com/ramilS/polundra/internal/sourcemap"
+	"github.com/ramilS/polundra/internal/spike"
+	"github.com/ramilS/polundra/internal/spill"
+	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
+	"github.com/ramilS/polundra/internal/tracker"
 )
 
 // persistenceShutdownTimeout bounds the final pipeline drain during shutdown.
@@ -145,32 +145,32 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 
 	configuration, err := dependencies.loadConfiguration()
 	if err != nil {
-		fmt.Fprintf(stderr, "faultline: configuration: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: configuration: %v\n", err)
 		return 1
 	}
 
 	if mode == "migrate" {
 		if err := dependencies.runMigration(configuration.Database.URL, action, stdout); err != nil {
-			fmt.Fprintf(stderr, "faultline: %v\n", err)
+			fmt.Fprintf(stderr, "polundra: %v\n", err)
 			return 1
 		}
 		if action != migrate.Up {
 			return 0
 		}
 		if err := dependencies.applyRetention(ctx, configuration, stdout); err != nil {
-			fmt.Fprintf(stderr, "faultline: retention: %v\n", err)
+			fmt.Fprintf(stderr, "polundra: retention: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 
 	reportPersistenceError := func(err error) {
-		fmt.Fprintf(stderr, "faultline: persistence: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: persistence: %v\n", err)
 	}
 
 	database, err := dependencies.openDatabase(ctx, configuration.Database, reportPersistenceError)
 	if err != nil {
-		fmt.Fprintf(stderr, "faultline: database: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: database: %v\n", err)
 		return 1
 	}
 	defer database.Close()
@@ -202,11 +202,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 
 	if limit, ok := memlimit.FromCgroup(os.Getenv("GOMEMLIMIT"), os.ReadFile); ok {
 		debug.SetMemoryLimit(limit)
-		fmt.Fprintf(stderr, "faultline: memory: soft limit %d MiB from the container's limit\n", limit>>20)
+		fmt.Fprintf(stderr, "polundra: memory: soft limit %d MiB from the container's limit\n", limit>>20)
 	}
 
 	reportAuthError := func(err error) {
-		fmt.Fprintf(stderr, "faultline: authentication: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: authentication: %v\n", err)
 	}
 
 	// One limiter instance for both sign-in paths: the SSO callback and the
@@ -214,17 +214,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	// allowance per address.
 	loginLimiter := auth.NewLoginLimiter(nil)
 	reportAudit := func(event string) {
-		fmt.Fprintf(stderr, "faultline: audit: %s\n", event)
+		fmt.Fprintf(stderr, "polundra: audit: %s\n", event)
 	}
 
 	ssoDirectory, err := newSSODirectory(ctx, configuration.SSO, database.OIDCProviders, reportAudit)
 	if err != nil {
-		fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: sso: %v\n", err)
 		return 1
 	}
 	membersUseSSOOnly, err := ssoRequiredForMembers(ctx, configuration.SSO, ssoDirectory)
 	if err != nil {
-		fmt.Fprintf(stderr, "faultline: sso: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: sso: %v\n", err)
 		return 1
 	}
 	authService := auth.NewService(database.Users, database.Sessions, auth.ServiceOptions{
@@ -268,7 +268,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	if database.IssueEventPurges != nil {
 		purger := issue.NewEventPurger(database.IssueEventPurges, issue.EventPurgerOptions{
 			ReportError: func(err error) {
-				fmt.Fprintf(stderr, "faultline: issue deletion: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: issue deletion: %v\n", err)
 			},
 		})
 		purgerCtx, stopPurger := context.WithCancel(ctx)
@@ -276,7 +276,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		go purger.Run(purgerCtx)
 	}
 	reportIngestError := func(err error) {
-		fmt.Fprintf(stderr, "faultline: ingestion: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: ingestion: %v\n", err)
 	}
 
 	var registry *metrics.Registry
@@ -316,7 +316,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			MaxBytes:      cfg.SpillMaxBytes,
 		})
 		if err != nil {
-			fmt.Fprintf(stderr, "faultline: spill: %v\n", err)
+			fmt.Fprintf(stderr, "polundra: spill: %v\n", err)
 			return 1
 		}
 		if registry != nil {
@@ -363,10 +363,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			stopCtx, cancel := context.WithTimeout(context.Background(), persistenceShutdownTimeout)
 			defer cancel()
 			if err := persistence.Stop(stopCtx); err != nil {
-				fmt.Fprintf(stderr, "faultline: persistence shutdown: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: persistence shutdown: %v\n", err)
 			}
 			if err := store.Close(); err != nil {
-				fmt.Fprintf(stderr, "faultline: spill close: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: spill close: %v\n", err)
 			}
 		}()
 
@@ -396,7 +396,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			stopCtx, cancel := context.WithTimeout(context.Background(), persistenceShutdownTimeout)
 			defer cancel()
 			if err := persistence.Stop(stopCtx); err != nil {
-				fmt.Fprintf(stderr, "faultline: persistence shutdown: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: persistence shutdown: %v\n", err)
 			}
 		}()
 
@@ -438,7 +438,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 
 	telegram, err := startTelegram(ctx, configuration, database, database.Users, scopeResolver, issueService, stderr)
 	if err != nil {
-		fmt.Fprintf(stderr, "faultline: telegram: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: telegram: %v\n", err)
 		return 1
 	}
 	defer telegram.stop()
@@ -458,7 +458,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 			PublicURL: configuration.PublicURL,
 			Network:   configuration.NotifyNetwork,
 			ReportFailure: func(err error) {
-				fmt.Fprintf(stderr, "faultline: trackers: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: trackers: %v\n", err)
 			},
 			Observe: observeTask,
 		})
@@ -467,7 +467,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		defer startWorker(notify.NewWorker(database.NotificationQueue, notificationSender, notify.WorkerOptions{
 			PublicURL: configuration.PublicURL,
 			ReportError: func(err error) {
-				fmt.Fprintf(stderr, "faultline: notifications: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: notifications: %v\n", err)
 			},
 			ObserveDelivery: observeDelivery,
 			Log:             database.NotificationChannels,
@@ -475,7 +475,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	}
 	if database.TelegramDirectQueue != nil {
 		reportTelegram := func(err error) {
-			fmt.Fprintf(stderr, "faultline: telegram: %v\n", err)
+			fmt.Fprintf(stderr, "polundra: telegram: %v\n", err)
 		}
 		queue := reportingQueue{Queue: database.TelegramDirectQueue(configuration.Telegram.BotToken, configuration.Telegram.Proxy), report: reportTelegram}
 		defer startWorker(notify.NewWorker(queue, notificationSender, notify.WorkerOptions{
@@ -487,13 +487,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	var oauthService api.OAuthService
 	switch {
 	case !configuration.OAuth.Enabled():
-		fmt.Fprintf(stderr, "faultline: mcp oauth is off: %s\n", configuration.OAuth.DisabledReason)
+		fmt.Fprintf(stderr, "polundra: mcp oauth is off: %s\n", configuration.OAuth.DisabledReason)
 	case database.OAuth != nil:
 		oauthService = oauth.NewService(database.OAuth, oauth.Options{
 			Issuer:                   configuration.OAuth.Issuer,
 			WithoutMetadataDocuments: !configuration.OAuth.ClientMetadataDocuments,
 			ReportError: func(err error) {
-				fmt.Fprintf(stderr, "faultline: mcp oauth: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: mcp oauth: %v\n", err)
 			},
 		})
 	}
@@ -555,7 +555,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		metricsHandler = registry.Handler(metrics.HandlerOptions{
 			Token: configuration.Metrics.Token,
 			ReportError: func(err error) {
-				fmt.Fprintf(stderr, "faultline: metrics: %v\n", err)
+				fmt.Fprintf(stderr, "polundra: metrics: %v\n", err)
 			},
 		})
 	}
@@ -592,12 +592,12 @@ func serve(ctx context.Context, serveHTTP func(context.Context, string, http.Han
 
 	exitCode := 0
 	if err := serveHTTP(serveCtx, configuration.Address, handler); err != nil {
-		fmt.Fprintf(stderr, "faultline: server: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: server: %v\n", err)
 		exitCode = 1
 	}
 	stopServing()
 	if err := <-metricsDone; err != nil {
-		fmt.Fprintf(stderr, "faultline: metrics server: %v\n", err)
+		fmt.Fprintf(stderr, "polundra: metrics server: %v\n", err)
 		exitCode = 1
 	}
 	return exitCode
@@ -636,17 +636,17 @@ func parseArguments(args []string) (string, migrate.Action, userOptions, groupOp
 }
 
 func printUsage(output io.Writer) {
-	fmt.Fprintln(output, "usage: faultline [migrate up|down|version]")
-	fmt.Fprintln(output, "usage: faultline user create --email <email> --name <name>")
-	fmt.Fprintln(output, "       faultline user list")
-	fmt.Fprintln(output, "       faultline user deactivate --email <email>")
-	fmt.Fprintln(output, "       faultline user password --email <email>")
-	fmt.Fprintln(output, "       faultline user mfa-reset --email <email>")
-	fmt.Fprintln(output, "       faultline group create --name <name>")
-	fmt.Fprintln(output, "       faultline group list")
-	fmt.Fprintln(output, "       faultline group delete --name <name>")
-	fmt.Fprintln(output, "       faultline group members --name <name> (--add|--remove) <email>")
-	fmt.Fprintln(output, "       faultline group projects --name <name> (--add|--remove) <project slug>")
+	fmt.Fprintln(output, "usage: polundra [migrate up|down|version]")
+	fmt.Fprintln(output, "usage: polundra user create --email <email> --name <name>")
+	fmt.Fprintln(output, "       polundra user list")
+	fmt.Fprintln(output, "       polundra user deactivate --email <email>")
+	fmt.Fprintln(output, "       polundra user password --email <email>")
+	fmt.Fprintln(output, "       polundra user mfa-reset --email <email>")
+	fmt.Fprintln(output, "       polundra group create --name <name>")
+	fmt.Fprintln(output, "       polundra group list")
+	fmt.Fprintln(output, "       polundra group delete --name <name>")
+	fmt.Fprintln(output, "       polundra group members --name <name> (--add|--remove) <email>")
+	fmt.Fprintln(output, "       polundra group projects --name <name> (--add|--remove) <project slug>")
 }
 
 // startWorker runs worker in the background and returns its stop. A send
@@ -680,7 +680,7 @@ func startSpikeGuard(store *storagepostgres.SpikeStore, defaults spike.Settings,
 	go func() {
 		defer close(done)
 		guard.Run(ctx, store, spikeFlushInterval, persistenceShutdownTimeout, func(err error) {
-			fmt.Fprintf(stderr, "faultline: spike protection: %v\n", err)
+			fmt.Fprintf(stderr, "polundra: spike protection: %v\n", err)
 		})
 	}()
 	return runningSpikeGuard{guard: guard, stop: func() {
@@ -704,7 +704,7 @@ func startInboundFilterDropCounter(store inboundfilter.DropStore, stderr io.Writ
 	go func() {
 		defer close(done)
 		counter.Run(ctx, store, inboundFilterDropFlushInterval, persistenceShutdownTimeout, func(err error) {
-			fmt.Fprintf(stderr, "faultline: inbound filters: %v\n", err)
+			fmt.Fprintf(stderr, "polundra: inbound filters: %v\n", err)
 		})
 	}()
 	return inboundFilterDropCounter{record: counter.Record, stop: func() {

@@ -1,4 +1,4 @@
-// Package api implements Faultline's authenticated dashboard HTTP API.
+// Package api implements Polundra's authenticated dashboard HTTP API.
 package api
 
 import (
@@ -10,14 +10,14 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ramilS/faultline/internal/access"
-	"github.com/ramilS/faultline/internal/auth"
-	"github.com/ramilS/faultline/internal/platform/httpjson"
+	"github.com/ramilS/polundra/internal/access"
+	"github.com/ramilS/polundra/internal/auth"
+	"github.com/ramilS/polundra/internal/platform/httpjson"
 )
 
 const (
-	SessionCookieName      = "faultline_session"
-	MFAChallengeCookieName = "faultline_mfa"
+	SessionCookieName      = "polundra_session"
+	MFAChallengeCookieName = "polundra_mfa"
 	mfaChallengeCookiePath = "/api/v1/auth/login"
 	loginBodyLimit         = 16 << 10
 )
@@ -36,7 +36,7 @@ type ScopeResolver interface {
 	ScopeFor(context.Context, auth.User) (access.Scope, error)
 }
 
-const productName = "Faultline"
+const productName = "Polundra"
 
 type Options struct {
 	CookieSecure bool
@@ -182,7 +182,7 @@ func (h *AuthHandler) LoginMFA(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) setMFAChallengeCookie(w http.ResponseWriter, value string, maxAge int) {
-	//nolint:gosec // G124: Secure follows FAULTLINE_COOKIE_SECURE, as for the session cookie.
+	//nolint:gosec // G124: Secure follows POLUNDRA_COOKIE_SECURE, as for the session cookie.
 	http.SetCookie(w, &http.Cookie{
 		Name:     MFAChallengeCookieName,
 		Value:    value,
@@ -248,14 +248,14 @@ func declaredJSONBody(r *http.Request) bool {
 // currently choose 16KiB is each endpoint's own answer, not a default — the
 // lenient sibling below takes 1MiB and 64KiB from its two callers.
 //
-// Unknown fields are rejected: this is Faultline's own API, and a key the
+// Unknown fields are rejected: this is Polundra's own API, and a key the
 // server does not understand means the client and the server disagree about
 // what was requested.
 func decodeSingleJSON(w http.ResponseWriter, r *http.Request, limit int64, output any) error {
 	return decodeJSONBody(w, r, limit, output, true)
 }
 
-// decodeSingleJSONIgnoringUnknownFields decodes a body whose schema Faultline
+// decodeSingleJSONIgnoringUnknownFields decodes a body whose schema Polundra
 // does not own — the sentry-cli protocol, whose fields are whatever the
 // version of the CLI on the caller's machine decided to send. Rejecting an
 // unrecognized key there pins the server to one CLI release: a single
@@ -292,7 +292,7 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, limit int64, output 
 // maxAge differs between them, and each caller derives it from the auth
 // package's own lifetime constant rather than restating the number.
 func setSessionCookie(w http.ResponseWriter, value string, maxAge int, secure bool) {
-	//nolint:gosec // G124: Secure follows FAULTLINE_COOKIE_SECURE, true unless a plain-http deployment turns it off explicitly.
+	//nolint:gosec // G124: Secure follows POLUNDRA_COOKIE_SECURE, true unless a plain-http deployment turns it off explicitly.
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,
 		Value:    value,
