@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/apiClient", () => ({
@@ -49,12 +49,14 @@ describe("UserFeedbackSection", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("says there is no feedback when the issue has none", async () => {
+  it("shows nothing when the issue has no feedback", async () => {
     listIssueFeedback.mockResolvedValue({ feedback: [], total: 0 });
 
-    render(<UserFeedbackSection issueId={42} />);
+    const { container } = render(<UserFeedbackSection issueId={42} />);
+    await act(async () => {});
 
-    await screen.findByText("No feedback");
+    expect(listIssueFeedback).toHaveBeenCalledWith(42);
+    expect(container.childElementCount).toBe(0);
   });
 
   it("offers a retry when the feedback cannot be loaded", async () => {

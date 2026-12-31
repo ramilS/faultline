@@ -25,7 +25,7 @@ vi.mock("@/lib/clipboard", () => ({
 }));
 
 vi.mock("@/apiClient", () => ({
-  api: { patchIssue: vi.fn(), deleteIssues: vi.fn() }
+  api: { patchIssue: vi.fn(), deleteIssues: vi.fn(), listIssues: vi.fn() }
 }));
 
 import { api } from "@/apiClient";
@@ -37,6 +37,11 @@ import { IssueActions } from "./IssueActions";
 
 const mockedCopyToClipboard = vi.mocked(copyToClipboard);
 const patchIssue = vi.mocked(api.patchIssue);
+
+function pickFromMenu(menu: string, item: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: menu }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+}
 
 function buildIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
   return {
@@ -99,6 +104,21 @@ describe("IssueActions share button", () => {
   });
 });
 
+describe("IssueActions menus", () => {
+  it.each([
+    { menu: "More ways to share", item: "Link without sign-in…", dialog: "Link without sign-in" },
+    { menu: "More actions", item: "Merge into…", dialog: "Merge into another issue" },
+    { menu: "More actions", item: "Rename", dialog: "Rename issue" }
+  ])("opens $dialog from $menu", async ({ menu, item, dialog }) => {
+    vi.mocked(api.listIssues).mockReturnValue(new Promise(() => {}));
+    render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+
+    pickFromMenu(menu, item);
+
+    expect(await screen.findByRole("dialog", { name: dialog })).toBeDefined();
+  });
+});
+
 describe("IssueActions ignore menu", () => {
   beforeEach(() => {
     patchIssue.mockReset();
@@ -155,7 +175,7 @@ describe("IssueActions ignore menu", () => {
 describe("IssueActions status buttons", () => {
   it.each<{ status: IssueStatus; shown: string[] }>([
     { status: "unresolved", shown: ["Resolve", "Ignore"] },
-    { status: "resolved", shown: ["Ignore", "Reopen"] },
+    { status: "resolved", shown: ["Reopen", "Ignore"] },
     { status: "ignored", shown: ["Resolve", "Ignore", "Reopen"] }
   ])("offers $shown on a $status issue", ({ status, shown }) => {
     render(<IssueActions issue={buildIssue({ status })} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
@@ -176,7 +196,9 @@ describe("IssueActions delete", () => {
   it("is not offered to a member", () => {
     render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
 
-    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    expect(screen.getByRole("menuitem", { name: "Rename" })).toBeDefined();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 
   it("deletes the issue after an owner confirms", async () => {
@@ -185,7 +207,7 @@ describe("IssueActions delete", () => {
     const onDeleted = vi.fn();
     render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={onDeleted} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    pickFromMenu("More actions", "Delete");
     expect(screen.getByRole("dialog", { name: "Delete this issue?" }).textContent).toContain(
       "This permanently deletes the issue and all of its events."
     );
@@ -208,7 +230,7 @@ describe("IssueActions rename", () => {
 
   function renderActions(issue: IssueSummary, onChanged = vi.fn()) {
     render(<IssueActions issue={issue} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    pickFromMenu("More actions", "Rename");
     return onChanged;
   }
 
@@ -262,7 +284,7 @@ describe("IssueActions resolve in a version", () => {
 
   function openDialog(onChanged = vi.fn()) {
     render(<IssueActions issue={buildIssue()} slug="acme" selectedEventId={null} onChanged={onChanged} onMerged={() => {}} onDeleted={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Resolve in…" }));
+    pickFromMenu("More ways to resolve", "Resolve in a version…");
     return onChanged;
   }
 
@@ -283,6 +305,16 @@ describe("IssueActions resolve in a version", () => {
     expect(patchIssue).toHaveBeenCalledWith(42, { status: "resolved", resolved_in_release: "0.5.2" });
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(detail));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("still lets a resolved issue name the version with the fix", () => {
+    patchIssue.mockReturnValue(new Promise(() => {}));
+    render(<IssueActions issue={buildIssue({ status: "resolved" })} slug="acme" selectedEventId={null} onChanged={() => {}} onMerged={() => {}} onDeleted={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Set fix version…" }));
+    fireEvent.change(screen.getByLabelText("Version with the fix"), { target: { value: "0.5.2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+
+    expect(patchIssue).toHaveBeenCalledWith(42, { status: "resolved", resolved_in_release: "0.5.2" });
   });
 
   it("stays open with the typed version when the server refuses it", async () => {

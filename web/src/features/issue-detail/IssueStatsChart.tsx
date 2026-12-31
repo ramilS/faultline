@@ -67,8 +67,8 @@ export function IssueStatsChart({ slug, issueId }: IssueStatsChartProps) {
         <EmptyState
           className="py-8"
           icon={ChartColumn}
-          title="No data"
-          description="The server returned no buckets for this window."
+          title="Nothing to chart"
+          description="No events in this period."
         />
       )}
 

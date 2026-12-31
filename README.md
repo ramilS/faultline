@@ -45,7 +45,7 @@ into the binary; there is no separate service, queue, or worker to run.
   rules before they are stored, with a drop count per filter (see
   [Inbound filters](#inbound-filters)).
 - **Triage** — resolve, ignore, reopen, assign, rename, and merge, with automatic
-  reopen when a resolved issue recurs. *Resolve in…* names the version with the fix:
+  reopen when a resolved issue recurs. *Resolve in a version* names the one with the fix:
   events of older versions are counted but keep the issue resolved, and one from that
   version or a newer one reopens it. Build numbers are not compared, a pre-release is
   older than its version, and an event whose release holds no version reopens the issue.

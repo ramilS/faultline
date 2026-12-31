@@ -49,7 +49,7 @@ export function Frame({ frame, expanded, onToggle, repositoryUrl, sourceStackRoo
       {location !== null && <LocationLabel location={location} />}
 
       {!inApp && (
-        <span className="text-frame-vendor border-border ml-auto shrink-0 rounded border px-1 text-[10px] tracking-wide uppercase">
+        <span className="text-frame-vendor border-border ml-auto shrink-0 rounded border px-1 text-[10px]">
           vendor
         </span>
       )}

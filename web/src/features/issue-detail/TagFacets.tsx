@@ -1,10 +1,8 @@
-import { Filter, Tags } from "lucide-react";
+import { Filter } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import type { IssueDetail, TagFacet } from "@/api";
 import { BrandIcon } from "@/components/BrandIcon";
-import { EmptyState } from "@/components/EmptyState";
-import { RelativeTime } from "@/components/RelativeTime";
 import { filterFieldIconCategory, ownTagsFirst } from "@/features/issues/filterFields";
 
 import { DetailSection } from "./DetailSection";
@@ -25,28 +23,23 @@ export function TagFacets({ slug, detail }: TagFacetsProps) {
   const isEmpty =
     detail.environments.length === 0 && detail.releases.length === 0 && detail.tags.length === 0;
 
+  if (isEmpty) {
+    return null;
+  }
+
   return (
-    <DetailSection title="Tags" description="Aggregated across every event in this issue.">
-      {isEmpty ? (
-        <EmptyState
-          className="py-8"
-          icon={Tags}
-          title="No tags"
-          description="Events for this issue carried no environment, release, or tag values."
+    <DetailSection title="Tags">
+      <div className="space-y-4">
+        <ValueList
+          label="Environment"
+          values={detail.environments}
+          hrefFor={(value) => streamPathForEnvironment(slug, value)}
         />
-      ) : (
-        <div className="space-y-4">
-          <ValueList
-            label="Environment"
-            values={detail.environments}
-            hrefFor={(value) => streamPathForEnvironment(slug, value)}
-          />
-          <ValueList label="Release" values={detail.releases} hrefFor={(value) => streamPathForRelease(slug, value)} />
-          {ownTagsFirst(detail.tags).map((facet) => (
-            <FacetRow key={facet.key} slug={slug} facet={facet} />
-          ))}
-        </div>
-      )}
+        <ValueList label="Release" values={detail.releases} hrefFor={(value) => streamPathForRelease(slug, value)} />
+        {ownTagsFirst(detail.tags).map((facet) => (
+          <FacetRow key={facet.key} slug={slug} facet={facet} />
+        ))}
+      </div>
     </DetailSection>
   );
 }
@@ -66,7 +59,7 @@ function ValueList({
 
   return (
     <section>
-      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</h3>
+      <h3 className="text-muted-foreground text-xs font-medium">{label}</h3>
       <ul className="mt-1.5 flex flex-wrap gap-1.5">
         {values.map((value) => (
           <li key={value}>
@@ -90,7 +83,7 @@ function FacetRow({ slug, facet }: { slug: string; facet: TagFacet }) {
 
   return (
     <section>
-      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{facet.key}</h3>
+      <h3 className="text-muted-foreground text-xs font-medium">{facet.key}</h3>
       <ul className="mt-1.5 space-y-1.5">
         {facet.values.map((value) => {
           const share = total === 0 ? 0 : Math.round((value.times_seen / total) * 100);
@@ -105,14 +98,11 @@ function FacetRow({ slug, facet }: { slug: string; facet: TagFacet }) {
                   {iconCategory !== null && <BrandIcon category={iconCategory} value={value.value} className="size-3.5" />}
                   {value.value}
                 </span>
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  {share}% · {value.times_seen}
+                <span className="text-muted-foreground text-xs tabular-nums" title={`${value.times_seen.toLocaleString("en-US")} events`}>
+                  {share}%
                 </span>
                 <span className="bg-muted col-span-2 mt-1 block h-1 rounded-full">
                   <span className="bg-foreground/50 block h-1 rounded-full" style={{ width: `${share}%` }} />
-                </span>
-                <span className="text-muted-foreground col-span-2 text-[11px]">
-                  last seen <RelativeTime iso={value.last_seen} />
                 </span>
               </Link>
             </li>

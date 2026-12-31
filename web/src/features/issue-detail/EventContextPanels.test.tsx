@@ -26,7 +26,7 @@ describe("EventContextPanels", () => {
     expect(screen.getByText("sentry.python")).toBeDefined();
     expect(screen.getByText("Additional data")).toBeDefined();
     expect(screen.getByText("order-42")).toBeDefined();
-    expect(screen.getByText("Tags")).toBeDefined();
+    expect(screen.getByText("Tags of this event")).toBeDefined();
     expect(screen.getByText("staging")).toBeDefined();
     expect(screen.getByText("Dependencies")).toBeDefined();
     expect(screen.getByText("2.31.0")).toBeDefined();
@@ -35,7 +35,7 @@ describe("EventContextPanels", () => {
   it("renders none of the technical panels when the payload carries none of them", () => {
     const { container } = renderPanels({ message: "boom" });
 
-    expect(screen.queryByText("Tags")).toBeNull();
+    expect(screen.queryByText("Tags of this event")).toBeNull();
     expect(screen.queryByText("SDK")).toBeNull();
     expect(screen.queryByText("Additional data")).toBeNull();
     expect(screen.queryByText("Dependencies")).toBeNull();
@@ -84,7 +84,7 @@ describe("EventContextPanels", () => {
       ]
     });
 
-    expect(screen.getByText("Tags")).toBeDefined();
+    expect(screen.getByText("Tags of this event")).toBeDefined();
     expect(screen.getByText("1.0")).toBeDefined();
     expect(screen.getByText("2.0")).toBeDefined();
   });

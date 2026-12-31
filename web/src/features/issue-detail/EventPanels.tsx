@@ -94,16 +94,7 @@ function EventPanelStack({ event, sourceLinks }: EventPanelStackProps) {
 
       {cspViolation !== null ? (
         <CspViolationPanel violation={cspViolation} />
-      ) : event.symbolicated_exception === null ? (
-        <DetailSection id="section-stack-trace" title="Stack trace">
-          <EmptyState
-            className="py-8"
-            icon={Bug}
-            title="No exception"
-            description="This event was captured as a message rather than an exception, so there is no trace to symbolicate."
-          />
-        </DetailSection>
-      ) : (
+      ) : event.symbolicated_exception !== null && (
         <StackTrace exception={event.symbolicated_exception} release={event.release} sourceLinks={sourceLinks} />
       )}
 

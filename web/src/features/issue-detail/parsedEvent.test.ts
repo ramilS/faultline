@@ -52,6 +52,6 @@ test("a payload that is not an object parses to empty views rather than throwing
   assert.deepEqual(parsed.fields.tags, []);
   assert.deepEqual(
     parsed.sections.map((section) => section.id),
-    ["section-stack-trace", "section-breadcrumbs", "section-raw-payload"]
+    ["section-breadcrumbs", "section-raw-payload"]
   );
 });

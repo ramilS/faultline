@@ -69,9 +69,9 @@ export function DigestLinkDialog({ issueId, open, onOpenChange }: DigestLinkDial
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Temporary link for AI</DialogTitle>
+          <DialogTitle>Link without sign-in</DialogTitle>
           <DialogDescription>
-            Anyone holding the link can read this issue&apos;s digest without signing in until it expires or is
+            For an AI assistant or someone without an account. Anyone holding the link can read this issue&apos;s digest without signing in until it expires or is
             revoked. The digest leaves out user identities, request headers and frame variables.
           </DialogDescription>
         </DialogHeader>

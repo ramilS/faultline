@@ -1,11 +1,38 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ALL_TIME_WINDOW } from "@/lib/issueFilters";
 
 import { EventFilterBar } from "./EventFilterBar";
 
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
+
+function openEnvironments() {
+  fireEvent.pointerDown(screen.getByRole("combobox", { name: "Environment" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+}
+
 describe("EventFilterBar", () => {
+  it("returns to every environment", () => {
+    const onEnvironmentChange = vi.fn();
+    render(
+      <EventFilterBar
+        environments={["production", "staging"]}
+        environment="staging"
+        onEnvironmentChange={onEnvironmentChange}
+        timeRange={ALL_TIME_WINDOW}
+        onTimeRangeChange={() => {}}
+      />
+    );
+
+    openEnvironments();
+    fireEvent.click(screen.getByRole("option", { name: "All environments" }));
+
+    expect(onEnvironmentChange).toHaveBeenCalledWith("");
+  });
+
   it("lists the issue's environments plus an all-environments choice, and reports a change", () => {
     const onEnvironmentChange = vi.fn();
 
@@ -19,11 +46,11 @@ describe("EventFilterBar", () => {
       />
     );
 
-    const select = screen.getByRole("combobox", { name: "Environment" });
-    const options = within(select).getAllByRole("option");
+    openEnvironments();
+    const options = screen.getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual(["All environments", "production", "staging"]);
 
-    fireEvent.change(select, { target: { value: "staging" } });
+    fireEvent.click(screen.getByRole("option", { name: "staging" }));
 
     expect(onEnvironmentChange).toHaveBeenCalledWith("staging");
   });

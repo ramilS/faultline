@@ -6,7 +6,6 @@ import type { IssueSummary, Regression } from "@/api";
 import { LevelBadge } from "@/components/LevelBadge";
 import { LinkifiedText } from "@/components/LinkifiedText";
 import { RelativeTime } from "@/components/RelativeTime";
-import { Sparkline } from "@/components/Sparkline";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useProjectName } from "@/features/projects/useProjectName";
 import { issueCulprit, issueTitle } from "@/lib/issueLabels";
@@ -123,13 +122,6 @@ export function IssueHeader({ issue, slug, latestMessage, regression, actions }:
             <Stat label="Events" value={issue.times_seen} />
             <Stat label="Users" value={issue.users_seen} />
           </dl>
-          {/* GET /api/v1/issues/{id} takes no window filters, so this is always
-              the legacy, windowless shape — counts_24h is only optional on the
-              type because IssueSummary is shared with the (sometimes windowed)
-              list response. Hidden below sm: the chart panel a screen below
-              renders the same 24h counts properly, so this 32px isn't worth the
-              space on a phone. */}
-          <Sparkline counts={issue.counts_24h ?? []} window="24 hours" className="hidden h-8 w-32 sm:block" />
         </div>
       </div>
 

@@ -69,7 +69,8 @@ describe("IssueChangesSection", () => {
   it("reads the history again once the issue has changed", async () => {
     listIssueChanges.mockResolvedValueOnce({ changes: [], next_before: null });
     const { rerender } = render(<IssueChangesSection issue={issue} />);
-    await screen.findByText("No changes");
+    await waitFor(() => expect(listIssueChanges).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("History")).toBeNull();
     listIssueChanges.mockResolvedValueOnce({ changes: [rename(1, "Renamed")], next_before: null });
 
     rerender(<IssueChangesSection issue={{ ...issue }} />);

@@ -67,14 +67,14 @@ test("an event with none of the optional payload sections yields only the uncond
     symbolicated_exception: null
   });
 
-  assert.deepEqual(ids(event), ["section-stack-trace", "section-breadcrumbs", "section-raw-payload"]);
+  assert.deepEqual(ids(event), ["section-breadcrumbs", "section-raw-payload"]);
 });
 
-test("breadcrumbs and stack trace appear even when the event has no exception and no breadcrumbs", () => {
+test("breadcrumbs appear even when there are none, a stack trace only for an exception", () => {
   const event = baseEvent({ payload: {}, symbolicated_exception: null });
 
   assert.ok(ids(event).includes("section-breadcrumbs"));
-  assert.ok(ids(event).includes("section-stack-trace"));
+  assert.ok(!ids(event).includes("section-stack-trace"));
 });
 
 test("raw payload appears unconditionally", () => {

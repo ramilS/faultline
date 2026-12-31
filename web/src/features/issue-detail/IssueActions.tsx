@@ -1,12 +1,12 @@
-import { CircleCheck, CircleDot, GitMerge, Link2, Pencil, Tag, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, CircleCheck, CircleDot, Ellipsis, GitMerge, Pencil, Tag, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import type { IgnoreCondition, IssueChanges, IssueDetail, IssueStatus, IssueSummary } from "@/api";
+import type { IgnoreCondition, IssueChanges, IssueDetail, IssueSummary } from "@/api";
 import { api } from "@/apiClient";
 import { IgnoreMenu } from "@/components/IgnoreMenu";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { messageFor } from "@/errors";
 import { useSession } from "@/features/auth/SessionProvider";
 import { DeleteIssuesDialog } from "@/features/issues/DeleteIssuesDialog";
@@ -17,15 +17,6 @@ import { DigestLinkDialog } from "./DigestLinkDialog";
 import { MergeDialog } from "./MergeDialog";
 import { RenameIssueDialog } from "./RenameIssueDialog";
 import { ResolveInVersionDialog } from "./ResolveInVersionDialog";
-
-interface StatusAction {
-  status: IssueStatus;
-  label: string;
-  icon: typeof CircleDot;
-}
-
-const RESOLVE: StatusAction = { status: "resolved", label: "Resolve", icon: CircleCheck };
-const REOPEN: StatusAction = { status: "unresolved", label: "Reopen", icon: CircleDot };
 
 interface IssueActionsProps {
   issue: IssueSummary;
@@ -87,29 +78,47 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
     void apply(condition === null ? { status: "ignored" } : { status: "ignored", ignore_until: condition }, "Issue ignored.");
   };
 
-  const statusButton = (action: StatusAction) => (
+  const reopenButton = (
     <Button
       variant="outline"
       size="sm"
       disabled={pending}
-      onClick={() => void apply({ status: action.status }, `Issue marked ${action.status}.`)}
+      onClick={() => void apply({ status: "unresolved" }, "Issue marked unresolved.")}
     >
-      <action.icon aria-hidden="true" />
-      {action.label}
+      <CircleDot aria-hidden="true" />
+      Reopen
     </Button>
   );
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {issue.status !== "resolved" && statusButton(RESOLVE)}
-      <Button variant="outline" size="sm" disabled={pending} onClick={() => setResolveInOpen(true)}>
-        <Tag aria-hidden="true" />
-        Resolve in…
-      </Button>
+      {issue.status === "resolved" ? (
+        reopenButton
+      ) : (
+        <SplitButton
+          menuLabel="More ways to resolve"
+          disabled={pending}
+          menu={<DropdownMenuItem onSelect={() => setResolveInOpen(true)}>Resolve in a version…</DropdownMenuItem>}
+        >
+          <Button
+            size="sm"
+            className="rounded-r-none"
+            disabled={pending}
+            onClick={() => void apply({ status: "resolved" }, "Issue marked resolved.")}
+          >
+            <CircleCheck aria-hidden="true" />
+            Resolve
+          </Button>
+        </SplitButton>
+      )}
       <IgnoreMenu disabled={pending} onIgnore={ignore} />
-      {issue.status !== "unresolved" && statusButton(REOPEN)}
-
-      <Separator orientation="vertical" className="data-[orientation=vertical]:h-6 max-sm:hidden" />
+      {issue.status === "ignored" && reopenButton}
+      {issue.status === "resolved" && (
+        <Button variant="outline" size="sm" disabled={pending} onClick={() => setResolveInOpen(true)}>
+          <Tag aria-hidden="true" />
+          Set fix version…
+        </Button>
+      )}
 
       <AssigneeMenu
         slug={slug}
@@ -119,42 +128,52 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
         onAssign={assign}
       />
 
-      <Separator orientation="vertical" className="data-[orientation=vertical]:h-6 max-sm:hidden" />
+      <SplitButton
+        menuLabel="More ways to share"
+        variant="outline"
+        menu={<DropdownMenuItem onSelect={() => setLinkOpen(true)}>Link without sign-in…</DropdownMenuItem>}
+      >
+        {/*
+          `value` is a function rather than the URL string itself: this bar
+          stays mounted while EventNavigator steps through events and rewrites
+          the `event` query param, so reading `window.location.href` now
+          (render time) would go stale the moment the user moves on. The
+          function defers that read to the click itself.
+        */}
+        <CopyButton
+          value={() => window.location.href}
+          label="Issue link"
+          variant="outline"
+          size="sm"
+          className="rounded-r-none"
+        >
+          Share
+        </CopyButton>
+      </SplitButton>
 
-      <Button variant="outline" size="sm" disabled={pending} onClick={() => setRenameOpen(true)}>
-        <Pencil aria-hidden="true" />
-        Rename
-      </Button>
-
-      <Button variant="outline" size="sm" disabled={pending} onClick={() => setMergeOpen(true)}>
-        <GitMerge aria-hidden="true" />
-        Merge into…
-      </Button>
-
-      <Separator orientation="vertical" className="data-[orientation=vertical]:h-6 max-sm:hidden" />
-
-      {/*
-        `value` is a function rather than the URL string itself: this bar
-        stays mounted while EventNavigator steps through events and rewrites
-        the `event` query param, so reading `window.location.href` now
-        (render time) would go stale the moment the user moves on. The
-        function defers that read to the click itself.
-      */}
-      <CopyButton value={() => window.location.href} label="Issue link" variant="outline" size="sm">
-        Share
-      </CopyButton>
-
-      <Button type="button" variant="outline" size="sm" onClick={() => setLinkOpen(true)}>
-        <Link2 aria-hidden="true" />
-        Temporary link
-      </Button>
-
-      {isOwner && (
-        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => setDeleteOpen(true)}>
-          <Trash2 aria-hidden="true" />
-          Delete
-        </Button>
-      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="outline" size="icon-sm" aria-label="More actions" disabled={pending}>
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
+            <Pencil aria-hidden="true" />
+            Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setMergeOpen(true)}>
+            <GitMerge aria-hidden="true" />
+            Merge into…
+          </DropdownMenuItem>
+          {isOwner && (
+            <DropdownMenuItem onSelect={() => setDeleteOpen(true)}>
+              <Trash2 aria-hidden="true" />
+              Delete
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       <RenameIssueDialog
         issue={issue}
@@ -194,6 +213,30 @@ export function IssueActions({ issue, slug, selectedEventId, onChanged, onMerged
           onMerged(targetId);
         }}
       />
+    </div>
+  );
+}
+
+interface SplitButtonProps {
+  children: ReactNode;
+  menuLabel: string;
+  menu: ReactNode;
+  variant?: "default" | "outline";
+  disabled?: boolean;
+}
+
+function SplitButton({ children, menuLabel, menu, variant = "default", disabled = false }: SplitButtonProps) {
+  return (
+    <div className="flex">
+      {children}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant={variant} size="icon-sm" className="-ml-px rounded-l-none" aria-label={menuLabel} disabled={disabled}>
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

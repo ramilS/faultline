@@ -1,5 +1,9 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { TimeRangeValue } from "@/features/issues/TimeRangePicker";
 import { TimeRangePicker } from "@/features/issues/TimeRangePicker";
+
+/** Radix Select refuses an empty value, which is how "every environment" is stored. */
+const ENVIRONMENT_PREFIX = "environment:";
 
 export interface EventFilterBarProps {
   readonly environments: readonly string[];
@@ -27,19 +31,19 @@ export function EventFilterBar({ environments, environment, onEnvironmentChange,
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label="Environment"
-        value={environment}
-        onChange={(event) => onEnvironmentChange(event.target.value)}
-        className="border-input h-8 rounded-md border bg-transparent px-2 text-xs"
-      >
-        <option value="">All environments</option>
-        {environments.map((env) => (
-          <option key={env} value={env}>
-            {env}
-          </option>
-        ))}
-      </select>
+      <Select value={`${ENVIRONMENT_PREFIX}${environment}`} onValueChange={(value) => onEnvironmentChange(value.slice(ENVIRONMENT_PREFIX.length))}>
+        <SelectTrigger size="sm" aria-label="Environment">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ENVIRONMENT_PREFIX}>All environments</SelectItem>
+          {environments.map((env) => (
+            <SelectItem key={env} value={`${ENVIRONMENT_PREFIX}${env}`}>
+              {env}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <TimeRangePicker subject="Events" value={timeRange} onChange={onTimeRangeChange} />
     </div>
   );

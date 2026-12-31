@@ -161,7 +161,7 @@ function IssueDetail({ slug, issueId }: IssueDetailProps) {
           <IssueStatsChart slug={slug} issueId={issueId} />
           <IssueChangesSection issue={result.issue} />
           <UserFeedbackSection issueId={issueId} />
-          <UsersFacet issueId={issueId} />
+          {result.issue.users_seen > 0 && <UsersFacet issueId={issueId} />}
           <TagFacets slug={slug} detail={result} />
           <GroupingInfoPanel fingerprint={result.issue.fingerprint} />
         </div>

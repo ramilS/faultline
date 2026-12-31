@@ -43,16 +43,13 @@ export function EventContextPanels({ fields }: EventContextPanelsProps) {
 
 function UserPanel({ user }: { user: EventUser }) {
   return (
-    <DetailSection id="section-user" title="User">
+    <DetailSection id="section-user" title="User of this event">
       <dl className="divide-y text-sm">
         <UserField label="ID" value={user.id} />
         <UserField label="Email" value={user.email} />
         <UserField label="Username" value={user.username} />
         <UserField label="IP address" value={user.ipAddress} />
       </dl>
-      <p className="text-muted-foreground mt-3 text-xs">
-        The user on this event — not a count of users affected by this issue.
-      </p>
     </DetailSection>
   );
 }
@@ -88,14 +85,14 @@ function RequestPanel({ request }: { request: HttpRequest }) {
 
       {request.query !== "" && (
         <section className="mt-3">
-          <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Query string</h3>
+          <h3 className="text-muted-foreground text-xs font-medium">Query string</h3>
           <p className="mt-1 font-mono text-xs break-all">{request.query}</p>
         </section>
       )}
 
       {request.headers.length > 0 && (
         <section className="mt-3">
-          <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Headers</h3>
+          <h3 className="text-muted-foreground text-xs font-medium">Headers</h3>
           <ul className="mt-1.5 space-y-1.5">
             {request.headers.map((header) => (
               <li key={header.name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 text-xs">
@@ -112,7 +109,7 @@ function RequestPanel({ request }: { request: HttpRequest }) {
 
 function TagsPanel({ tags }: { tags: readonly EventTag[] }) {
   return (
-    <DetailSection id="section-tags" title="Tags" description="Only this event's tags — the issue-wide breakdown is in the sidebar.">
+    <DetailSection id="section-tags" title="Tags of this event">
       <dl className="divide-y text-sm">
         {tags.map((tag, index) => (
           // Key by position because the array can contain repeated keys (e.g., array-of-pairs
@@ -148,7 +145,7 @@ function ContextFields({ context }: { context: EventContext }) {
 
   return (
     <section>
-      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{contextTitle(context.name)}</h3>
+      <h3 className="text-muted-foreground text-xs font-medium">{contextTitle(context.name)}</h3>
       <dl className="mt-1 divide-y text-sm">
         {context.fields.map((field) => (
           <div key={field.label} className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0 py-1.5">

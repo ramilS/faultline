@@ -14,6 +14,7 @@ interface CopyButtonProps {
   label: string;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
+  className?: string;
   /**
    * Visible text alongside the icon. Omit for the icon-only affordance used
    * next to a value; when given, it becomes the button's accessible name and
@@ -23,12 +24,13 @@ interface CopyButtonProps {
 }
 
 /** Matches the copy button in `features/settings/KeyList.tsx`. */
-export function CopyButton({ value, label, variant = "ghost", size = "icon-xs", children }: CopyButtonProps) {
+export function CopyButton({ value, label, variant = "ghost", size = "icon-xs", className, children }: CopyButtonProps) {
   return (
     <Button
       type="button"
       variant={variant}
       size={size}
+      className={className}
       aria-label={children === undefined ? `Copy ${label}` : undefined}
       onClick={() => void copyToClipboard(typeof value === "function" ? value() : value, label)}
     >

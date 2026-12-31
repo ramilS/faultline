@@ -1,15 +1,12 @@
-import { History } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { IssueChange, IssueChangesPage, IssueSummary } from "@/api";
 import { api } from "@/apiClient";
-import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { messageFor } from "@/errors";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 
@@ -51,20 +48,13 @@ export function IssueChangesSection({ issue }: { issue: IssueSummary }) {
     }
   };
 
+  if (state.status === "loading" || (newest !== null && changes.length === 0)) {
+    return null;
+  }
+
   return (
-    <DetailSection title="History" description="What people and AI assistants changed on this issue.">
-      {state.status === "loading" && <Skeleton className="h-24 w-full" />}
-
+    <DetailSection title="History">
       {state.status === "failed" && <ErrorState className="py-8" message={state.message} onRetry={reload} />}
-
-      {newest !== null && changes.length === 0 && (
-        <EmptyState
-          className="py-8"
-          icon={History}
-          title="No changes"
-          description="Changes of status, title and assignee, and merges, appear here."
-        />
-      )}
 
       {changes.length > 0 && (
         <ul className="divide-border divide-y">
@@ -94,12 +84,11 @@ function ChangeRow({ change, issueId }: { change: IssueChange; issueId: number }
   return (
     <li className="space-y-1 py-2 first:pt-0 last:pb-0">
       <p className="text-sm break-words">{changeSummary(change)}</p>
-      <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
+      <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
         <span className="break-all">{change.author?.name ?? "Removed account"}</span>
         {change.author?.kind === "agent" && <Badge variant="secondary">Agent</Badge>}
         {via !== null && <span>{via}</span>}
         {change.issue_id !== issueId && <span>on merged issue #{change.issue_id}</span>}
-        <span aria-hidden="true">·</span>
         <RelativeTime iso={change.created_at} />
       </p>
     </li>

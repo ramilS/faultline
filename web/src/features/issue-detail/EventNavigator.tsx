@@ -315,7 +315,7 @@ function AnchorTabs({ pager, fetching, onAnchor }: AnchorTabsProps) {
             onClick={() => onAnchor(anchor.order)}
             className={cn(
               "rounded-sm px-2.5 py-1 text-xs transition-colors disabled:opacity-50",
-              pressed ? "bg-background text-foreground font-medium shadow-xs" : "text-muted-foreground hover:text-foreground"
+              pressed ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
             )}
           >
             {anchor.label}
@@ -353,13 +353,13 @@ function EventMeta({ event, position }: { event: EventSummary; position: string 
       {event.environment !== "" && (
         <div>
           <dt className="sr-only">Environment</dt>
-          <dd className="font-mono">{event.environment}</dd>
+          <dd>{event.environment}</dd>
         </div>
       )}
       {event.release !== null && (
         <div>
           <dt className="sr-only">Release</dt>
-          <dd className="font-mono">{event.release}</dd>
+          <dd>{event.release}</dd>
         </div>
       )}
     </dl>

@@ -32,10 +32,10 @@ export function cspViolationCard(event: EventDetail, fields: EventPayloadFields)
  *
  * Every panel below always renders a card except the ones gated here: those
  * render nothing at all when their data is absent (User, Request, Tags,
- * Contexts, SDK, Additional data, Dependencies, Request timeline). Stack
- * trace, Breadcrumbs and Raw payload always render — the first two as
- * empty-state cards, the last unconditionally — except that a CSP violation
- * with no exception renders its own card in the stack trace's place. A section belongs here
+ * Contexts, SDK, Additional data, Dependencies, Request timeline, and the
+ * stack trace of an event captured as a message). Breadcrumbs and Raw payload
+ * always render. A CSP violation with no exception renders its own card in the
+ * stack trace's place. A section belongs here
  * exactly when its card is in the DOM, so each condition below must mirror
  * the panel's own render guard rather than approximate it.
  */
@@ -46,9 +46,8 @@ export function buildEventSections(
   const { user, request, contexts, sdk, tags, extra, modules } = fields;
 
   return [
-    cspViolationCard(event, fields) !== null
-      ? { id: "section-csp", label: "CSP violation" }
-      : { id: "section-stack-trace", label: "Stack trace" },
+    ...(cspViolationCard(event, fields) !== null ? [{ id: "section-csp", label: "CSP violation" }] : []),
+    ...(event.symbolicated_exception !== null ? [{ id: "section-stack-trace", label: "Stack trace" }] : []),
     { id: "section-breadcrumbs", label: "Breadcrumbs" },
     ...(user !== null && !user.isEmpty ? [{ id: "section-user", label: "User" }] : []),
     ...(request !== null && !isRequestEmpty(request) ? [{ id: "section-request", label: "Request" }] : []),

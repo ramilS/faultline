@@ -93,7 +93,7 @@ export function StackTrace({ exception, release, sourceLinks }: StackTraceProps)
                 onClick={() => setView(option.value)}
                 className={cn(
                   "rounded-sm px-2 py-0.5 text-xs transition-colors",
-                  view === option.value ? "bg-muted text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
+                  view === option.value ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 {option.label}

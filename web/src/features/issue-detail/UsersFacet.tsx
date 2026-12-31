@@ -1,9 +1,7 @@
-import { Users } from "lucide-react";
 import { useCallback } from "react";
 
 import type { AffectedUser } from "@/api";
 import { api } from "@/apiClient";
-import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,31 +33,17 @@ export function UsersFacet({ issueId }: UsersFacetProps) {
   const load = useCallback(() => api.listIssueUsers(issueId), [issueId]);
   const { state, reload } = useAsyncResource(load);
 
-  // The description is a constant rather than the count: DetailSection
-  // renders CardDescription only when description !== undefined, so a count
-  // that arrives with the data would grow the card header by a line mid-load.
-  // The count lives in the content area instead, where a shift between the
-  // skeleton and the data is expected anyway — and where it sits directly
-  // above the rows it describes.
+  if (state.status === "ready" && state.value.users.length === 0) {
+    return null;
+  }
+
   return (
-    <DetailSection title="Users affected" description="Distinct identities seen across this issue's events.">
+    <DetailSection title="Users affected">
       {state.status === "loading" && <Skeleton className="h-24 w-full" />}
 
       {state.status === "failed" && <ErrorState className="py-8" message={state.message} onRetry={reload} />}
 
-      {/* No count above this one, deliberately: "0 users" would say less than
-          "No user context" does, and the header's Users stat already renders
-          the zero. Do not add one back for symmetry with the branch below. */}
-      {state.status === "ready" && state.value.users.length === 0 && (
-        <EmptyState
-          className="py-8"
-          icon={Users}
-          title="No user context"
-          description="Events for this issue carried no id, email, username, or IP address."
-        />
-      )}
-
-      {state.status === "ready" && state.value.users.length > 0 && (
+      {state.status === "ready" && (
         <>
           {/* The total and the rows are independent facts, never "N of M":
               total comes from issues.users_seen and the rows from
@@ -86,7 +70,7 @@ export function UsersFacet({ issueId }: UsersFacetProps) {
 function UserRow({ user }: { user: AffectedUser }) {
   return (
     <li className="hover:bg-accent -mx-1.5 grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 rounded-md px-1.5 py-0.5 transition-colors">
-      <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+      <span className="text-muted-foreground text-xs font-medium">
         {KEY_LABELS[user.key]}
       </span>
       {/* Text, not a link: there is no `?user:` filter in issueFilters.ts to
