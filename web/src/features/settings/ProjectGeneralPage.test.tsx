@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const signedIn = vi.hoisted(() => ({ role: "owner" as "owner" | "member" }));
 const listed = vi.hoisted(() => ({
-  reload: vi.fn(),
+  storeProject: vi.fn(),
   links: { source_link_template: "", source_stack_root: "", source_root: "" }
 }));
 
@@ -20,7 +20,8 @@ vi.mock("@/features/projects/ProjectsProvider", () => ({
       status: "ready",
       projects: [{ id: 3, slug: "acme", name: "Acme", platform: "javascript", created_at: "2026-07-13T08:00:00Z", ...listed.links }]
     },
-    reload: listed.reload
+    reload: vi.fn(),
+    storeProject: listed.storeProject
   })
 }));
 
@@ -64,7 +65,7 @@ describe("ProjectGeneralPage", () => {
     listed.links = { source_link_template: "", source_stack_root: "", source_root: "" };
     updateProject.mockReset();
     updateSourceLinks.mockReset();
-    listed.reload.mockReset().mockResolvedValue(undefined);
+    listed.storeProject.mockReset();
   });
 
   it("saves the edited name and platform under the unchanged slug and refreshes the shared list", async () => {
@@ -77,7 +78,7 @@ describe("ProjectGeneralPage", () => {
 
     await waitFor(() => expect(updateProject).toHaveBeenCalledWith("acme", { name: "Storefront", platform: "go" }));
     expect(await screen.findByText("Saved.")).toBeDefined();
-    expect(listed.reload).toHaveBeenCalledTimes(1);
+    expect(listed.storeProject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: "Storefront" }));
   });
 
   it("saves a selected icon with other project settings", async () => {
@@ -96,7 +97,7 @@ describe("ProjectGeneralPage", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("invalid project");
     expect(screen.queryByText("Saved.")).toBeNull();
-    expect(listed.reload).not.toHaveBeenCalled();
+    expect(listed.storeProject).not.toHaveBeenCalled();
   });
 
   it("never offers the slug for editing", () => {
@@ -144,7 +145,7 @@ describe("ProjectGeneralPage", () => {
         })
       );
       expect(await screen.findByText("Saved.")).toBeDefined();
-      expect(listed.reload).toHaveBeenCalledTimes(1);
+      expect(listed.storeProject).toHaveBeenCalledTimes(1);
       expect(updateProject).not.toHaveBeenCalled();
     });
 
@@ -178,7 +179,7 @@ describe("ProjectGeneralPage", () => {
 
       expect((await screen.findByRole("alert")).textContent).toContain("source_link_template must contain {path}");
       expect(screen.queryByText("Saved.")).toBeNull();
-      expect(listed.reload).not.toHaveBeenCalled();
+      expect(listed.storeProject).not.toHaveBeenCalled();
       expect(screen.getByLabelText("Link template")).toHaveProperty("value", "https://github.com/acme/shop");
     });
 

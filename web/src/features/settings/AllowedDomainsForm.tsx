@@ -10,7 +10,7 @@ import { useSaveForm } from "@/hooks/useSaveForm";
 interface AllowedDomainsFormProps {
   project: Project;
   editable: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (project: Project) => void;
 }
 
 function domainLines(text: string): string[] {
@@ -29,7 +29,7 @@ export function AllowedDomainsForm({ project, editable, onSaved }: AllowedDomain
     await save(async () => {
       const updated = await api.updateAllowedDomains(project.slug, domainLines(text));
       setText(updated.allowed_domains.join("\n"));
-      await onSaved();
+      onSaved(updated);
     });
   };
 

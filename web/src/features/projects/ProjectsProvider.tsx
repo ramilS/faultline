@@ -12,6 +12,13 @@ type ProjectsState =
 interface ProjectsContextValue {
   readonly state: ProjectsState;
   reload: () => Promise<void>;
+  storeProject: (project: Project) => void;
+}
+
+function withProject(projects: readonly Project[], stored: Project): readonly Project[] {
+  return projects.some((project) => project.id === stored.id)
+    ? projects.map((project) => (project.id === stored.id ? stored : project))
+    : [...projects, stored];
 }
 
 const ProjectsContext = createContext<ProjectsContextValue | null>(null);
@@ -33,11 +40,15 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const storeProject = useCallback((project: Project) => {
+    setState((current) => (current.status === "ready" ? { ...current, projects: withProject(current.projects, project) } : current));
+  }, []);
+
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  const value = useMemo<ProjectsContextValue>(() => ({ state, reload }), [state, reload]);
+  const value = useMemo<ProjectsContextValue>(() => ({ state, reload, storeProject }), [state, reload, storeProject]);
 
   return <ProjectsContext value={value}>{children}</ProjectsContext>;
 }

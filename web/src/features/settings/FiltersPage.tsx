@@ -27,7 +27,7 @@ function FiltersScreen({ slug }: { slug: string }) {
   useDocumentTitle(`Filters & limits · ${useProjectName(slug)}`);
   const { session } = useSession();
   const isOwner = session.state === "authenticated" && session.user.role === "owner";
-  const { state, reload } = useProjects();
+  const { state, reload, storeProject } = useProjects();
   const project = state.status === "ready" ? state.projects.find((candidate) => candidate.slug === slug) : undefined;
 
   if (state.status === "ready" && project === undefined) {
@@ -57,16 +57,16 @@ function FiltersScreen({ slug }: { slug: string }) {
         {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
         {project !== undefined &&
           (isOwner ? (
-            <OwnerFilters key={project.id} project={project} onProjectSaved={reload} />
+            <OwnerFilters key={project.id} project={project} onProjectSaved={storeProject} />
           ) : (
-            <AcceptanceLimits key={project.id} project={project} editable={false} onSaved={reload} />
+            <AcceptanceLimits key={project.id} project={project} editable={false} onSaved={storeProject} />
           ))}
       </div>
     </>
   );
 }
 
-function OwnerFilters({ project, onProjectSaved }: { project: Project; onProjectSaved: () => Promise<void> }) {
+function OwnerFilters({ project, onProjectSaved }: { project: Project; onProjectSaved: (project: Project) => void }) {
   const { slug } = project;
   const inbound = useAsyncResource<InboundFilters>(useCallback(() => api.getInboundFilters(slug), [slug]));
   useScrollToHash(inbound.state.status !== "loading");
@@ -83,7 +83,7 @@ function OwnerFilters({ project, onProjectSaved }: { project: Project; onProject
 interface AcceptanceLimitsProps {
   project: Project;
   editable: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (project: Project) => void;
 }
 
 function AcceptanceLimits(props: AcceptanceLimitsProps) {

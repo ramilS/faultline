@@ -35,7 +35,7 @@ describe("ProjectRateLimitForm", () => {
   });
 
   it("saves a new limit and refreshes the shared list", async () => {
-    const onSaved = vi.fn().mockResolvedValue(undefined);
+    const onSaved = vi.fn();
     updateEventRateLimit.mockResolvedValue({ ...project, event_rate_limit_per_minute: 1200 });
     render(<ProjectRateLimitForm project={project} editable onSaved={onSaved} />);
 
@@ -45,12 +45,12 @@ describe("ProjectRateLimitForm", () => {
 
     await waitFor(() => expect(updateEventRateLimit).toHaveBeenCalledWith("shop", 1200));
     expect(await screen.findByText("Saved.")).toBeDefined();
-    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ event_rate_limit_per_minute: 1200 }));
   });
 
   it("sends null for an emptied field to remove the limit", async () => {
     updateEventRateLimit.mockResolvedValue({ ...project, event_rate_limit_per_minute: null });
-    render(<ProjectRateLimitForm project={project} editable onSaved={vi.fn().mockResolvedValue(undefined)} />);
+    render(<ProjectRateLimitForm project={project} editable onSaved={vi.fn()} />);
 
     fireEvent.change(screen.getByLabelText("Events per minute"), { target: { value: "" } });
     save();

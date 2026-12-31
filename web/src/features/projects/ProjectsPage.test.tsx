@@ -8,12 +8,13 @@ vi.mock("@/features/auth/SessionProvider", () => ({
   })
 }));
 
-const listed = vi.hoisted(() => ({ projects: [] as Array<Record<string, unknown>> }));
+const listed = vi.hoisted(() => ({ projects: [] as Array<Record<string, unknown>>, storeProject: vi.fn() }));
 
 vi.mock("@/features/projects/ProjectsProvider", () => ({
   useProjects: () => ({
     state: { status: "ready", projects: listed.projects },
-    reload: vi.fn().mockResolvedValue(undefined)
+    reload: vi.fn(),
+    storeProject: listed.storeProject
   })
 }));
 
@@ -254,5 +255,6 @@ describe("ProjectsPage create-project slug", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create project" }));
 
     expect(await screen.findByText("keys screen")).toBeTruthy();
+    expect(listed.storeProject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ slug: "shop-app" }));
   });
 });

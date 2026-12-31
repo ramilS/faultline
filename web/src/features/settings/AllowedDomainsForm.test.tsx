@@ -31,7 +31,7 @@ describe("AllowedDomainsForm", () => {
   });
 
   it("sends one domain per line and shows the server's normalized list", async () => {
-    const onSaved = vi.fn().mockResolvedValue(undefined);
+    const onSaved = vi.fn();
     updateAllowedDomains.mockResolvedValue({ ...project, allowed_domains: ["app.example.com", "*.example.org"] });
     render(<AllowedDomainsForm project={project} editable onSaved={onSaved} />);
 
@@ -41,7 +41,7 @@ describe("AllowedDomainsForm", () => {
     await waitFor(() => expect(updateAllowedDomains).toHaveBeenCalledWith("shop", ["App.Example.com", "*.example.org"]));
     expect(await screen.findByText("Saved.")).toBeDefined();
     expect((screen.getByLabelText("Domains") as HTMLTextAreaElement).value).toBe("app.example.com\n*.example.org");
-    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ allowed_domains: ["app.example.com", "*.example.org"] }));
   });
 
   it("shows the server's refusal without claiming the save", async () => {

@@ -27,7 +27,7 @@ function sampleFrame(stackRoot: string): SymbolicatedFrame {
 interface SourceLinksFormProps {
   project: Project;
   editable: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (project: Project) => void;
 }
 
 export function SourceLinksForm({ project, editable, onSaved }: SourceLinksFormProps) {
@@ -48,8 +48,7 @@ export function SourceLinksForm({ project, editable, onSaved }: SourceLinksFormP
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     await save(async () => {
-      await api.updateSourceLinks(project.slug, setting);
-      await onSaved();
+      onSaved(await api.updateSourceLinks(project.slug, setting));
     });
   };
 

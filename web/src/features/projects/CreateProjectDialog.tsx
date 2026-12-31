@@ -19,7 +19,7 @@ interface CreateProjectDialogProps {
 }
 
 export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogProps) {
-  const { reload } = useProjects();
+  const { storeProject } = useProjects();
   const navigate = useNavigate();
   const [slug, setSlug] = useState("");
   // Until the user types in the slug field, it is a suggestion that follows the
@@ -39,7 +39,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
     setError(null);
     try {
       const created = await api.createProject({ slug, name, platform, icon_emoji: emoji, icon_image: image });
-      await reload();
+      storeProject(created);
       setSlug("");
       setSlugEdited(false);
       setName("");

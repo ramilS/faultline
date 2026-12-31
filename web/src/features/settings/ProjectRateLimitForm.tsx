@@ -13,7 +13,7 @@ import { parseProjectRateLimit } from "./projectRateLimit";
 interface ProjectRateLimitFormProps {
   project: Project;
   editable: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (project: Project) => void;
 }
 
 function limitText(project: Project): string {
@@ -34,7 +34,7 @@ export function ProjectRateLimitForm({ project, editable, onSaved }: ProjectRate
     await save(async () => {
       const updated = await api.updateEventRateLimit(project.slug, parsed.value);
       setText(limitText(updated));
-      await onSaved();
+      onSaved(updated);
     });
   };
 

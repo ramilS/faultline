@@ -30,7 +30,7 @@ function ProjectGeneralScreen({ slug }: { slug: string }) {
   const { session } = useSession();
   useDocumentTitle(`General · ${useProjectName(slug)}`);
   const isOwner = session.state === "authenticated" && session.user.role === "owner";
-  const { state, reload } = useProjects();
+  const { state, reload, storeProject } = useProjects();
   const project = state.status === "ready" ? state.projects.find((candidate) => candidate.slug === slug) : undefined;
 
   if (state.status === "ready" && project === undefined) {
@@ -49,7 +49,7 @@ function ProjectGeneralScreen({ slug }: { slug: string }) {
         {project !== undefined && (
           <div className="space-y-4">
             <SettingsCard id="project" title="Project">
-              <ProjectForm key={project.id} project={project} editable={isOwner} onSaved={reload} />
+              <ProjectForm key={project.id} project={project} editable={isOwner} onSaved={storeProject} />
             </SettingsCard>
             {isOwner && (
               <p className="text-muted-foreground text-sm">
@@ -60,7 +60,7 @@ function ProjectGeneralScreen({ slug }: { slug: string }) {
                 .
               </p>
             )}
-            <SourceLinksForm key={`links-${project.id}`} project={project} editable={isOwner} onSaved={reload} />
+            <SourceLinksForm key={`links-${project.id}`} project={project} editable={isOwner} onSaved={storeProject} />
           </div>
         )}
       </div>
@@ -71,7 +71,7 @@ function ProjectGeneralScreen({ slug }: { slug: string }) {
 interface ProjectFormProps {
   project: Project;
   editable: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (project: Project) => void;
 }
 
 function ProjectForm({ project, editable, onSaved }: ProjectFormProps) {
@@ -87,7 +87,7 @@ function ProjectForm({ project, editable, onSaved }: ProjectFormProps) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     await save(async () => {
-      await api.updateProject(project.slug, {
+      const updated = await api.updateProject(project.slug, {
         name,
         platform,
         ...(emoji !== savedEmoji.current ? { icon_emoji: emoji } : {}),
@@ -95,9 +95,7 @@ function ProjectForm({ project, editable, onSaved }: ProjectFormProps) {
       });
       savedEmoji.current = emoji;
       savedImage.current = image;
-      // The switcher and the projects list read the shared list, so they must
-      // see the new name too.
-      await onSaved();
+      onSaved(updated);
     });
   };
 
