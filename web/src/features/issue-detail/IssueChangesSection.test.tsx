@@ -11,9 +11,10 @@ import { IssueChangesSection } from "./IssueChangesSection";
 const listIssueChanges = vi.mocked(api.listIssueChanges);
 const issue = { id: 42 } as IssueSummary;
 
-function rename(id: number, title: string, overrides: Partial<Pick<IssueChange, "author" | "source">> = {}): IssueChange {
+function rename(id: number, title: string, overrides: Partial<Pick<IssueChange, "author" | "source" | "issue_id">> = {}): IssueChange {
   return {
     id,
+    issue_id: 42,
     kind: "title",
     author: { id: 3, name: "Ann", kind: "human" },
     source: "dashboard",
@@ -33,7 +34,7 @@ describe("IssueChangesSection", () => {
 
   it("shows who changed the issue and marks an agent", async () => {
     listIssueChanges.mockResolvedValue({
-      changes: [rename(2, "By bot", { author: { id: 9, name: "Nightly triage", kind: "agent" }, source: "mcp" }), rename(1, "By Ann")],
+      changes: [rename(2, "By bot", { author: { id: 9, name: "Nightly triage", kind: "agent" }, source: "mcp" }), rename(1, "By Ann", { issue_id: 7 })],
       next_before: null
     });
 
@@ -45,6 +46,8 @@ describe("IssueChangesSection", () => {
     within(byBot).getByText("Agent");
     within(byBot).getByText("via MCP");
     within(byAnn).getByText("Ann");
+    within(byAnn).getByText("on merged issue #7");
+    expect(within(byBot).queryByText(/merged issue/)).toBeNull();
     expect(within(byAnn).queryByText("Agent")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
   });

@@ -69,7 +69,7 @@ export function IssueChangesSection({ issue }: { issue: IssueSummary }) {
       {changes.length > 0 && (
         <ul className="divide-border divide-y">
           {changes.map((change) => (
-            <ChangeRow key={change.id} change={change} />
+            <ChangeRow key={change.id} change={change} issueId={issue.id} />
           ))}
         </ul>
       )}
@@ -89,7 +89,7 @@ export function IssueChangesSection({ issue }: { issue: IssueSummary }) {
   );
 }
 
-function ChangeRow({ change }: { change: IssueChange }) {
+function ChangeRow({ change, issueId }: { change: IssueChange; issueId: number }) {
   const via = changeVia(change);
   return (
     <li className="space-y-1 py-2 first:pt-0 last:pb-0">
@@ -98,6 +98,7 @@ function ChangeRow({ change }: { change: IssueChange }) {
         <span className="break-all">{change.author?.name ?? "Removed account"}</span>
         {change.author?.kind === "agent" && <Badge variant="secondary">Agent</Badge>}
         {via !== null && <span>{via}</span>}
+        {change.issue_id !== issueId && <span>on merged issue #{change.issue_id}</span>}
         <span aria-hidden="true">·</span>
         <RelativeTime iso={change.created_at} />
       </p>

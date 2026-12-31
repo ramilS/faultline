@@ -4,10 +4,17 @@ package markdown
 
 import "strings"
 
-const minBlockFence = 3
+const (
+	minBlockFence = 3
+	// Two backticks around nothing would open a code span that swallows our own text.
+	emptyInline = "—"
+)
 
 func Inline(text string) string {
 	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return emptyInline
+	}
 	fence := fenceFor(text, 1)
 	if strings.Contains(text, "`") {
 		text = " " + text + " "

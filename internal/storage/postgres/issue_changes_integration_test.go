@@ -120,8 +120,23 @@ func TestEveryChangeOfAnIssueIsRecordedOnce(t *testing.T) {
 			t.Errorf("%s: %+v → %+v, want %+v → %+v", step.name, got.Before, got.After, step.before, step.after)
 		}
 	}
-	if left := world.changes(t, source); len(left) != 0 {
-		t.Errorf("the merged issue has %d changes of its own", len(left))
+}
+
+func TestAMergedIssueBringsItsHistoryAlong(t *testing.T) {
+	world := newChangesWorld(t)
+	actor := issue.Actor{UserID: world.person, Source: issue.SourceDashboard}
+	source := seedBareIssue(t, world.pool, world.web, strings.Repeat("d", 64), "Checkout again")
+	if err := world.repository.Rename(world.ctx, access.Unrestricted(), actor, source, "Before the merge"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := world.repository.MergeIssue(world.ctx, access.Unrestricted(), actor, source, world.issueID); err != nil {
+		t.Fatal(err)
+	}
+
+	changes := world.changes(t, world.issueID)
+	if len(changes) != 2 || changes[0].IssueID != world.issueID || changes[1].IssueID != source || changes[1].After.Title != "Before the merge" {
+		t.Errorf("changes = %+v, want the merge, then the rename of issue %d", changes, source)
 	}
 }
 

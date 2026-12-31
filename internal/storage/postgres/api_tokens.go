@@ -28,7 +28,9 @@ const personalAccessColumns = `t.id, t.user_id, t.name, t.token_prefix, t.token_
 func (repository *apiTokenRepository) Create(ctx context.Context, input apitoken.Token) (apitoken.Token, error) {
 	created, err := scanAPIToken(repository.pool.QueryRow(ctx, `
 		INSERT INTO api_tokens AS t (user_id, name, token_prefix, token_hash, scope, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		SELECT id, $2, $3, $4, $5, $6 FROM users
+		WHERE id = $1 AND deactivated_at IS NULL
+		FOR SHARE
 		RETURNING `+personalAccessColumns,
 		input.UserID, input.Name, input.TokenPrefix, input.TokenHash[:], input.Scope, input.ExpiresAt))
 	if err != nil {

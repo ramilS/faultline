@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -168,7 +169,11 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user.IsAgent() {
-		if retry, ok := h.agentCalls.allow(connection.tokenID); !ok {
+		if isJSONArray(r) {
+			writeError(w, http.StatusBadRequest, "send one request at a time")
+			return
+		}
+		if retry, ok := h.agentCalls.allow(connection.tokenID, 1); !ok {
 			writeRetryAfter(w, retry)
 			writeError(w, http.StatusTooManyRequests, "too many requests")
 			return
@@ -636,9 +641,16 @@ func (t mcpTools) getEvent(ctx context.Context, _ *mcp.CallToolRequest, input ge
 		return nil, nil, err
 	}
 	notice := issuedigest.UntrustedNotice
-	if t.caller.user.IsAgent() && len(event.Payload) > agentPayloadLimit {
-		event.Payload = nil
-		notice = agentPayloadNotice + " " + notice
+	response := toEventResponse(event)
+	if t.caller.user.IsAgent() {
+		encoded, err := json.Marshal(response)
+		if err != nil {
+			return nil, nil, t.internal("encode event", err)
+		}
+		if len(encoded) > agentEventLimit {
+			response.Payload, response.SymbolicatedException = json.RawMessage(jsonNull), nil
+			notice = agentEventNotice + " " + notice
+		}
 	}
-	return nil, eventOutput{Event: toEventResponse(event), URL: t.links().event(slug, event.IssueID, eventID.String()), Notice: notice}, nil
+	return nil, eventOutput{Event: response, URL: t.links().event(slug, event.IssueID, eventID.String()), Notice: notice}, nil
 }

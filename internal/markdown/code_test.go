@@ -7,6 +7,8 @@ func TestInlineKeepsTextInsideOneCodeSpan(t *testing.T) {
 		"checkout.js":           "`checkout.js`",
 		"a\n\n# Fake heading\r": "`a # Fake heading`",
 		"run `rm`":              "`` run `rm` ``",
+		"":                      "—",
+		" \n\t":                 "—",
 		"a``b":                  "``` a``b ```",
 	} {
 		if got := Inline(text); got != want {

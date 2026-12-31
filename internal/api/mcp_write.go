@@ -104,7 +104,7 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 			return nil, nil, err
 		}
 	}
-	if err := t.allowAgentChange(); err != nil {
+	if err := t.allowAgentChanges(input.changes()); err != nil {
 		return nil, nil, err
 	}
 	if input.Title != nil {
@@ -136,6 +136,16 @@ func (t mcpTools) updateIssue(ctx context.Context, _ *mcp.CallToolRequest, input
 		issueResponse: toIssueResponse(updated.Issue),
 		URL:           t.links().issue(updated.Issue.ProjectSlug, input.IssueID),
 	}}, nil
+}
+
+func (input updateIssueInput) changes() int {
+	count := 0
+	for _, changed := range []bool{input.Title != nil, input.Status != "", input.Assignee != nil} {
+		if changed {
+			count++
+		}
+	}
+	return count
 }
 
 func (input updateIssueInput) ignoreCondition(status issue.Status) (*issue.IgnoreCondition, error) {

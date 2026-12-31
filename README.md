@@ -56,7 +56,8 @@ into the binary; there is no separate service, queue, or worker to run.
   every merge, with the value before and after, who made it, and whether it came through
   the dashboard, MCP or a Telegram button. `GET /api/v1/issues/<id>/changes` returns the
   same, 50 changes at a time (`before` takes the answer's `next_before`), with the id of
-  the API token or the connected app behind a change over MCP. What Faultline does on its
+  the API token or the connected app behind a change over MCP. A merged issue brings its
+  history along. What Faultline does on its
   own, such as reopening a resolved issue, is not listed, nor are changes made before the
   upgrade.
   The issue list refreshes itself every 30 seconds while its tab is visible:
@@ -1135,13 +1136,14 @@ A token with *Read and write* access adds only `update_issue`, which changes the
 assignee and title of an issue. An agent never merges issues or creates tracker tasks:
 Faultline could not take that back. It has no password, no single sign-on, no two-factor
 authentication and no role to change. People can assign it an issue of a project it reads;
-the list of assignees marks it *Agent*. `get_event` leaves out a payload larger than
-256 KB, and a token gets HTTP 429 after 120 requests in a minute.
+the list of assignees marks it *Agent*. `get_event` leaves out the payload
+and the stack trace of an event larger than 256 KB, and a token gets HTTP 429 after 120 requests in a minute.
 
 Give write access only to an agent whose job needs it: text planted in an event can make
 the model resolve or hide an issue it should not. An agent may make 30 changes at once and
 then one every 2 minutes; past that `update_issue` changes nothing and says when to try
-again. A restart of the server starts the count anew. Each change is in the issue's
+again. Status, assignee and title count separately. A restart of the server starts the
+count anew, and several Faultline instances each keep their own. Each change is in the issue's
 *History* with the mark *Agent* and the values before and after: to undo one, set the
 earlier value again from the issue's page. If an agent goes wrong, revoke its token first.
 
@@ -1156,9 +1158,10 @@ only as a pull request that a person reviews. Events and feedback can hold names
 e-mail addresses, which the agent passes to its model provider: check your
 [data scrubbing](#data-scrubbing) rules first.
 
-To go back to a version without agents, run `faultline migrate down` with the current
-image before you start the older one, which would take agents for members. It deletes the
-agents and their tokens.
+An older version would take agents for members who may merge issues and create tasks. To go
+back to one without agents, first run `faultline migrate down` with the current image, one
+migration at a time, until `faultline migrate version` prints `62 clean`. This deletes the
+agents, their tokens and the history of issues.
 
 ### Skill for admin connections
 

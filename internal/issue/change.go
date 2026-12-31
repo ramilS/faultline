@@ -55,6 +55,9 @@ type ChangeState struct {
 
 type Change struct {
 	ID int64
+	// IssueID is the issue the change was made to: the listed one, or one merged
+	// into it.
+	IssueID int64
 	// Author is nil once the account is gone.
 	Author       *ChangePerson
 	Source       ChangeSource
@@ -72,7 +75,8 @@ type ChangePage struct {
 	NextBefore int64
 }
 
-// Changes lists what people and assistants changed, older than the change
+// Changes lists what people and assistants changed on the issue and on those
+// merged into it, older than the change
 // before, or from the newest when before is 0.
 func (s *Service) Changes(ctx context.Context, scope access.Scope, id, before int64) (ChangePage, error) {
 	page, err := s.repository.Changes(ctx, scope, id, before, DefaultLimit)

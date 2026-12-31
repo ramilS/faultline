@@ -86,7 +86,7 @@ func (repository *issueRepository) Changes(ctx context.Context, scope access.Sco
 		return issue.ChangePage{}, translateIssueError("issue changes", err)
 	}
 	rows, err := repository.pool.Query(ctx, `
-		SELECT c.id, c.source, c.api_token_id, c.oauth_grant_id, c.kind, c.before, c.after, c.created_at,
+		SELECT c.id, c.issue_id, c.source, c.api_token_id, c.oauth_grant_id, c.kind, c.before, c.after, c.created_at,
 		       actor.id, COALESCE(NULLIF(actor.name, ''), actor.email), actor.kind,
 		       previous.id, COALESCE(NULLIF(previous.name, ''), previous.email), previous.kind,
 		       next.id, COALESCE(NULLIF(next.name, ''), next.email), next.kind
@@ -94,7 +94,7 @@ func (repository *issueRepository) Changes(ctx context.Context, scope access.Sco
 		LEFT JOIN users actor ON actor.id = c.actor_id
 		LEFT JOIN users previous ON previous.id = (c.before->>'assignee_id')::bigint
 		LEFT JOIN users next ON next.id = (c.after->>'assignee_id')::bigint
-		WHERE c.issue_id = $1 AND ($2::bigint = 0 OR c.id < $2)
+		WHERE (c.issue_id = $1 OR c.issue_id IN (SELECT id FROM issues WHERE merged_into_id = $1)) AND ($2::bigint = 0 OR c.id < $2)
 		ORDER BY c.id DESC
 		LIMIT $3
 	`, issueID, before, limit+1)
@@ -132,7 +132,7 @@ func scanIssueChange(row pgx.CollectableRow) (issue.Change, error) {
 		before, after           issueState
 		author, previous, given personColumns
 	)
-	if err := row.Scan(&change.ID, &change.Source, &change.APITokenID, &change.OAuthGrantID, &change.Kind, &before, &after, &change.At,
+	if err := row.Scan(&change.ID, &change.IssueID, &change.Source, &change.APITokenID, &change.OAuthGrantID, &change.Kind, &before, &after, &change.At,
 		&author.id, &author.name, &author.kind, &previous.id, &previous.name, &previous.kind, &given.id, &given.name, &given.kind); err != nil {
 		return issue.Change{}, err
 	}

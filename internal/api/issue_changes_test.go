@@ -26,7 +26,7 @@ func TestIssueChangesDescribeEachKind(t *testing.T) {
 	bot := &issue.ChangePerson{ID: 9, Name: "Nightly triage", Kind: auth.KindAgent}
 	service := &stubIssueService{changes: issue.ChangePage{NextBefore: 3, Changes: []issue.Change{
 		{
-			ID: 6, Kind: issue.ChangeOfStatus, Author: bot, Source: issue.SourceMCP, APITokenID: &token, At: at,
+			ID: 6, IssueID: 5, Kind: issue.ChangeOfStatus, Author: bot, Source: issue.SourceMCP, APITokenID: &token, At: at,
 			Before: issue.ChangeState{Status: issue.StatusResolved, ResolvedInRelease: "0.5.2"},
 			After:  issue.ChangeState{Status: issue.StatusIgnored, IgnoreUntil: &issue.ActiveIgnore{Kind: issue.IgnoreForEvents, Count: 10}},
 		},
@@ -41,7 +41,7 @@ func TestIssueChangesDescribeEachKind(t *testing.T) {
 		t.Fatalf("status = %d, before = %d, scope = %+v", recorder.Code, service.lastChangesBefore, service.lastChangesScope)
 	}
 	for _, want := range []string{
-		`{"id":6,"kind":"status","author":{"id":9,"name":"Nightly triage","kind":"agent"},"source":"mcp","api_token_id":41,"oauth_grant_id":null,"created_at":"2026-12-30T10:00:00Z",` +
+		`{"id":6,"issue_id":5,"kind":"status","author":{"id":9,"name":"Nightly triage","kind":"agent"},"source":"mcp","api_token_id":41,"oauth_grant_id":null,"created_at":"2026-12-30T10:00:00Z",` +
 			`"before":{"status":"resolved","resolved_in_release":"0.5.2","ignore_until":null},` +
 			`"after":{"status":"ignored","resolved_in_release":null,"ignore_until":{"kind":"events","until":null,"count":10}}}`,
 		`"before":{"title":""},"after":{"title":"Checkout fails"}`,

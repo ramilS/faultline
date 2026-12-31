@@ -19,13 +19,15 @@ import (
 	"github.com/ramilS/faultline/internal/feedback"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/sourcemap"
 	"github.com/ramilS/faultline/internal/tracker"
 )
 
 var checkoutEvent = uuid.MustParse("0b5f2f4e-1f3a-4c9e-9a1e-2b7c8d9e0f11")
 
 type triageWorld struct {
-	payload json.RawMessage
+	payload   json.RawMessage
+	exception *sourcemap.Exception
 	issue.Repository
 	issues    map[int64]issue.Issue
 	actors    []issue.Actor
@@ -120,7 +122,7 @@ func (w *triageWorld) LatestEvent(context.Context, access.Scope, int64) (issue.E
 }
 
 func (w *triageWorld) Event(_ context.Context, _ access.Scope, id uuid.UUID) (issue.EventDetail, error) {
-	event := issue.EventDetail{EventID: id, IssueID: 5, Payload: w.payload}
+	event := issue.EventDetail{EventID: id, IssueID: 5, Payload: w.payload, SymbolicatedException: w.exception}
 	if id != checkoutEvent {
 		event.IssueID = 99
 	}

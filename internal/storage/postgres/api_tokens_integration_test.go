@@ -78,3 +78,39 @@ func TestAPITokenRepositoryKeepsTokensToTheirOwner(t *testing.T) {
 		t.Fatalf("authenticate token %d of a deactivated user err = %v, want ErrUnauthorized", second.ID, err)
 	}
 }
+
+func TestATokenCreatedWhileItsOwnerIsDisabledIsRefused(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	ctx := t.Context()
+	owner := seedViewer(t, pool, "alice@example.com")
+	disabling, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disabling.Rollback(ctx)
+	if _, err := disabling.Exec(ctx, `UPDATE users SET deactivated_at = now() WHERE id = $1`, owner); err != nil {
+		t.Fatal(err)
+	}
+
+	created := make(chan error, 1)
+	go func() {
+		_, err := storagepostgres.NewAPITokenRepository(pool).Create(ctx, apitoken.Token{UserID: owner, Name: "late", TokenPrefix: "late", Scope: apitoken.ScopeRead})
+		created <- err
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for waiting := false; !waiting; {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%INSERT INTO api_tokens%' AND pid <> pg_backend_pid())`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("creating a token does not wait for its owner's row")
+		}
+	}
+	if err := disabling.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-created; !errors.Is(err, apitoken.ErrNotFound) {
+		t.Errorf("creating the token = %v, want not found", err)
+	}
+}

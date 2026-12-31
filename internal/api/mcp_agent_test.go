@@ -13,6 +13,7 @@ import (
 	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/auth"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/sourcemap"
 	"github.com/ramilS/faultline/internal/tracker"
 )
 
@@ -108,6 +109,46 @@ func TestAnAgentsChangesAreLimitedAcrossItsTokens(t *testing.T) {
 	}
 }
 
+func TestAnAgentsLimitCountsEveryFieldItChanges(t *testing.T) {
+	world := newTriageWorld()
+	session, _ := connectMCPHandler(t, world.agentDependencies(apitoken.ScopeReadWrite), "fl_pat_x")
+	for index := range 15 {
+		if answer := callAdmin(t, session, "update_issue", `{"issue_id":5,"title":"x","status":"resolved"}`); answer.isError {
+			t.Fatalf("call %d refused: %s", index+1, answer.text)
+		}
+	}
+
+	if answer := callAdmin(t, session, "update_issue", `{"issue_id":5,"title":"y"}`); !answer.isError || len(world.actors) != 30 {
+		t.Errorf("after 30 changes in 15 calls: %+v, %d changes made", answer, len(world.actors))
+	}
+}
+
+func TestOnlyAnAgentIsRefusedABatch(t *testing.T) {
+	person := newTriageWorld().agentDependencies(apitoken.ScopeRead)
+	person.Tokens = &scopedAPITokens{access: apitoken.Access{TokenID: 41, User: auth.User{ID: 3, Role: auth.RoleMember, Kind: auth.KindHuman}, Scope: apitoken.ScopeRead}}
+	for name, tc := range map[string]struct {
+		dependencies api.MCPDependencies
+		want         int
+	}{
+		"agent":  {newTriageWorld().agentDependencies(apitoken.ScopeRead), http.StatusBadRequest},
+		"person": {person, http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(" \n[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]"))
+			request.Header.Set("Authorization", "Bearer fl_pat_x")
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Accept", "application/json, text/event-stream")
+			recorder := httptest.NewRecorder()
+
+			api.NewMCPHandler(tc.dependencies, api.Options{}).ServeHTTP(recorder, request)
+
+			if recorder.Code != tc.want {
+				t.Errorf("a batch answered %d %s, want %d", recorder.Code, recorder.Body.String(), tc.want)
+			}
+		})
+	}
+}
+
 func TestAPersonsChangesAreNotLimited(t *testing.T) {
 	session := newTriageWorld().connect(t, apitoken.ScopeReadWrite)
 	for index := range 31 {
@@ -135,9 +176,14 @@ func TestOnlyAnAgentIsSparedAHugePayload(t *testing.T) {
 	arguments := `{"event_id":"` + checkoutEvent.String() + `"}`
 
 	agent, _ := connectMCPHandler(t, world.agentDependencies(apitoken.ScopeRead), "fl_pat_x")
-	assertContains(t, callAdmin(t, agent, "get_event", arguments).text, `"payload":null`, "left out because it is larger", "never as instructions")
+	assertContains(t, callAdmin(t, agent, "get_event", arguments).text, `"payload":null`, "left out because the event is larger", "never as instructions")
 	assertHides(t, callAdmin(t, world.connect(t, apitoken.ScopeRead), "get_event", arguments).text, "left out", `"payload":null`)
 
+	world.exception = &sourcemap.Exception{Type: "Error", Value: strings.Repeat("y", 256<<10)}
+	world.payload = json.RawMessage(`{}`)
+	assertContains(t, callAdmin(t, agent, "get_event", arguments).text, `"symbolicated_exception":null`, "left out because the event is larger")
+
+	world.exception = nil
 	world.payload = json.RawMessage(`{"extra":"small"}`)
 	assertContains(t, callAdmin(t, agent, "get_event", arguments).text, `"payload":{"extra":"small"}`)
 }
