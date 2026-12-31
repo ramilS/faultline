@@ -1093,7 +1093,9 @@ configuration.
 
 Event messages, stack frames and tags are written by the applications that report
 them, and feedback by the people who use those applications. An assistant reads them as
-data; review what it proposes before acting on it.
+data; review what it proposes before acting on it. Answers keep that text inside code
+spans and blocks it cannot close, and say that it is data, so it cannot pass for
+Faultline's own words.
 Text planted in an event can try to steer an assistant, so give write access only
 to a client that asks before calling `update_issue` or `merge_issues`, and keep
 read-only tokens for unattended use.

@@ -104,9 +104,9 @@ func TestMCPReadsAnIssueInOneRelease(t *testing.T) {
 	session, crash := connectMobile(t)
 
 	assertAnswers(t, session, "get_issue", map[string]any{"issue_id": crash},
-		"releases: com.acme.app@0.5.0+17, com.acme.app@0.5.1+18\n", "release: com.acme.app@0.5.1+18 ·")
+		"releases: `com.acme.app@0.5.0+17`, `com.acme.app@0.5.1+18`\n", "release: `com.acme.app@0.5.1+18` ·")
 	assertAnswers(t, session, "get_issue", map[string]any{"issue_id": crash, "release": "0.5.0"},
-		"release: com.acme.app@0.5.0+17 ·")
+		"release: `com.acme.app@0.5.0+17` ·")
 
 	events, _ := callTool(t, session, "list_issue_events", map[string]any{"issue_id": crash, "release": "0.5.0"})
 	listed, _ := events["events"].([]any)
@@ -166,9 +166,9 @@ func TestMCPResolvesAnIssueInAVersion(t *testing.T) {
 	assertAnswers(t, session, "update_issue", map[string]any{"issue_id": crash, "status": "resolved", "resolved_in_release": "0.5.2"},
 		`"status":"resolved"`, `"resolved_in_release":"0.5.2"`)
 	seedReleaseEvents(t, fixture.pool, webID, "crash", "com.acme.app@0.5.1+18")
-	assertAnswers(t, session, "get_issue", target, "status: resolved in 0.5.2\n", "events: 2 ")
+	assertAnswers(t, session, "get_issue", target, "status: resolved in `0.5.2`\n", "events: 2 ")
 	seedReleaseEvents(t, fixture.pool, webID, "crash", "com.acme.app@0.5.2+19")
-	assertAnswers(t, session, "get_issue", target, "status: unresolved\n", "in release com.acme.app@0.5.2+19\n", "it was resolved in 0.5.2\n")
+	assertAnswers(t, session, "get_issue", target, "status: unresolved\n", "in release `com.acme.app@0.5.2+19`\n", "it was resolved in `0.5.2`\n")
 
 	for name, arguments := range map[string]map[string]any{
 		"without resolved": {"issue_id": crash, "resolved_in_release": "0.5.3"},
@@ -180,5 +180,5 @@ func TestMCPResolvesAnIssueInAVersion(t *testing.T) {
 			t.Errorf("%s = %q, error=%v; want a refusal", name, text, isError)
 		}
 	}
-	assertAnswers(t, session, "get_issue", target, "status: unresolved\n", "title: crash\n")
+	assertAnswers(t, session, "get_issue", target, "status: unresolved\n", "title: `crash`\n")
 }

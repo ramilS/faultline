@@ -7,6 +7,7 @@ import (
 
 	"github.com/ramilS/faultline/internal/issue"
 	"github.com/ramilS/faultline/internal/issuedigest"
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/outbound"
 )
 
@@ -14,7 +15,6 @@ const (
 	// maxTitleRunes is Jira's limit on a summary, the shortest of the trackers.
 	maxTitleRunes      = 255
 	maxStackTraceRunes = 12000
-	minFenceLength     = 3
 )
 
 // Draft is the content of a task, before a provider puts it into its tracker's
@@ -88,37 +88,15 @@ func (d Draft) facts() []fact {
 func (d Draft) markdown() string {
 	var out strings.Builder
 	for _, one := range d.facts() {
-		fmt.Fprintf(&out, "- **%s:** %s\n", one.label, inlineCode(one.value))
+		fmt.Fprintf(&out, "- **%s:** %s\n", one.label, markdown.Inline(one.value))
 	}
 	if d.StackTrace != "" {
-		fence := fenceFor(d.StackTrace, minFenceLength)
-		fmt.Fprintf(&out, "\n%s\n%s\n%s\n", fence, d.StackTrace, fence)
+		fmt.Fprintf(&out, "\n%s\n", markdown.Block(d.StackTrace))
 	}
 	if d.IssueURL != "" {
 		fmt.Fprintf(&out, "\n[Open in Faultline](%s)\n", d.IssueURL)
 	}
 	return out.String()
-}
-
-func inlineCode(value string) string {
-	fence := fenceFor(value, 1)
-	if strings.HasPrefix(value, "`") || strings.HasSuffix(value, "`") {
-		value = " " + value + " "
-	}
-	return fence + value + fence
-}
-
-func fenceFor(text string, minimum int) string {
-	longest, run := 0, 0
-	for _, character := range text {
-		if character == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
-		}
-	}
-	return strings.Repeat("`", max(minimum, longest+1))
 }
 
 // TemplateData is everything a body template can read. It holds only strings

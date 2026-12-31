@@ -48,7 +48,7 @@ func TestIssueDigestRendersTheIssueWithItsLatestEvent(t *testing.T) {
 		t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
 	}
 	body := recorder.Body.String()
-	for _, want := range []string{"# Issue 5 · web\n", "title: TypeError: boom\n", "## Event 11111111-1111-4111-8111-111111111111\n", "message: latest boom\n"} {
+	for _, want := range []string{"# Issue 5 · web\n", "title: `TypeError: boom`\n", "## Event 11111111-1111-4111-8111-111111111111\n", "message: `latest boom`\n"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("digest lacks %q:\n%s", want, body)
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/tracker"
 )
 
@@ -54,13 +55,13 @@ func toMCPTask(link tracker.Link) mcpTask {
 func (k mcpTask) text() string {
 	text := "a task"
 	if k.ExternalID != "" {
-		text = "task " + inlineCode(k.ExternalID)
+		text = "task " + markdown.Inline(k.ExternalID)
 	}
 	if k.IntegrationName != "" {
-		text += fmt.Sprintf(" in %s (%s)", inlineCode(k.IntegrationName), k.Kind)
+		text += fmt.Sprintf(" in %s (%s)", markdown.Inline(k.IntegrationName), k.Kind)
 	}
 	if k.ExternalURL != "" {
-		text += " at " + inlineCode(k.ExternalURL)
+		text += " at " + markdown.Inline(k.ExternalURL)
 	}
 	switch {
 	case k.Stale:
@@ -117,7 +118,7 @@ func (t mcpTools) listIssueTasks(ctx context.Context, _ *mcp.CallToolRequest, in
 	return mcpText(fmt.Sprintf("Tasks of %s:\n%s\n\nIntegrations a task can be created with:\n%s%s",
 		issueLabel(detail.Issue), bulletList(itemLines(output.Tasks, noValue, mcpTask.text)),
 		bulletList(itemLines(output.Integrations, "none; an owner sets one up in the settings", func(integration mcpTaskIntegration) string {
-			return fmt.Sprintf("%s (id %d): %s, of the %s", inlineCode(integration.Name), integration.ID, integration.Kind, integration.Scope)
+			return fmt.Sprintf("%s (id %d): %s, of the %s", markdown.Inline(integration.Name), integration.ID, integration.Kind, integration.Scope)
 		})), linkLine(output.URL))), output, nil
 }
 

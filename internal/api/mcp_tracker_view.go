@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/tracker"
 )
@@ -50,8 +51,8 @@ func shownTrackerURL(kind tracker.Kind, target string) string {
 }
 
 func trackerLabel(integration tracker.Integration) string {
-	return fmt.Sprintf("tracker integration %s (id %d, %s at %s)", inlineCode(integration.Name), integration.ID, integration.Kind,
-		inlineCode(shownTrackerURL(integration.Kind, integration.Target)))
+	return fmt.Sprintf("tracker integration %s (id %d, %s at %s)", markdown.Inline(integration.Name), integration.ID, integration.Kind,
+		markdown.Inline(shownTrackerURL(integration.Kind, integration.Target)))
 }
 
 type trackerSetting struct{ name, value string }
@@ -71,10 +72,10 @@ func textTrackerSettings(settings trackerSettings) []trackerSetting {
 }
 
 func (i mcpTracker) text() string {
-	parts := []string{fmt.Sprintf("%s (id %d): %s at %s, %s", inlineCode(i.Name), i.ID, i.Kind, inlineCode(i.Target), onOff(i.Enabled))}
+	parts := []string{fmt.Sprintf("%s (id %d): %s at %s, %s", markdown.Inline(i.Name), i.ID, i.Kind, markdown.Inline(i.Target), onOff(i.Enabled))}
 	for _, setting := range textTrackerSettings(i.Settings) {
 		if setting.value != "" {
-			parts = append(parts, setting.name+" "+inlineCode(setting.value))
+			parts = append(parts, setting.name+" "+markdown.Inline(setting.value))
 		}
 	}
 	if len(i.Settings.Labels) > 0 {

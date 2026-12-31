@@ -389,6 +389,7 @@ type searchIssuesOutput struct {
 	Issues     []mcpListedIssue `json:"issues"`
 	NextCursor *string          `json:"next_cursor"`
 	Hint       string           `json:"hint,omitempty"`
+	Notice     string           `json:"notice"`
 }
 
 func (t mcpTools) searchIssues(ctx context.Context, _ *mcp.CallToolRequest, input searchIssuesInput) (*mcp.CallToolResult, any, error) {
@@ -417,7 +418,7 @@ func (t mcpTools) searchIssues(ctx context.Context, _ *mcp.CallToolRequest, inpu
 		token := issue.EncodeCursor(*page.NextCursor)
 		nextCursor = &token
 	}
-	output := searchIssuesOutput{Issues: items, NextCursor: nextCursor}
+	output := searchIssuesOutput{Issues: items, NextCursor: nextCursor, Notice: issuedigest.UntrustedNotice}
 	if len(items) == 0 && input.Cursor == "" && len(input.Release) > 0 {
 		output.Hint = releaseFilterHint
 	}
@@ -513,7 +514,8 @@ type listIssueEventsInput struct {
 
 type issueEventsOutput struct {
 	eventsResponse
-	URL string `json:"url,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Notice string `json:"notice"`
 }
 
 func (t mcpTools) listIssueEvents(ctx context.Context, _ *mcp.CallToolRequest, input listIssueEventsInput) (*mcp.CallToolResult, any, error) {
@@ -561,7 +563,7 @@ func (t mcpTools) listIssueEvents(ctx context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, nil, err
 	}
-	return nil, issueEventsOutput{Events: items, NextCursor: nextCursor, URL: link}, nil
+	return nil, issueEventsOutput{Events: items, NextCursor: nextCursor, URL: link, Notice: issuedigest.UntrustedNotice}, nil
 }
 
 type getEventInput struct {
@@ -570,7 +572,8 @@ type getEventInput struct {
 
 type eventOutput struct {
 	eventDetailResponse
-	URL string `json:"url,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Notice string `json:"notice"`
 }
 
 func (t mcpTools) getEvent(ctx context.Context, _ *mcp.CallToolRequest, input getEventInput) (*mcp.CallToolResult, any, error) {
@@ -589,5 +592,5 @@ func (t mcpTools) getEvent(ctx context.Context, _ *mcp.CallToolRequest, input ge
 	if err != nil {
 		return nil, nil, err
 	}
-	return nil, eventOutput{Event: toEventResponse(event), URL: t.links().event(slug, event.IssueID, eventID.String())}, nil
+	return nil, eventOutput{Event: toEventResponse(event), URL: t.links().event(slug, event.IssueID, eventID.String()), Notice: issuedigest.UntrustedNotice}, nil
 }

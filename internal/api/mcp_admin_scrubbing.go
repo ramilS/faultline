@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/scrub"
 )
 
@@ -72,7 +73,7 @@ func (t mcpTools) previewDataScrubbing(ctx context.Context, _ *mcp.CallToolReque
 	if redacted {
 		verdict = "The sample is redacted."
 	}
-	return mcpText(verdict + note + " Scrubbed:\n" + codeBlock(preview.Scrubbed) + linkLine(link)), previewDataScrubbingOutput{Scrubbed: preview.Scrubbed, Redacted: redacted, URL: link}, nil
+	return mcpText(verdict + note + " Scrubbed:\n" + markdown.Block(preview.Scrubbed) + linkLine(link)), previewDataScrubbingOutput{Scrubbed: preview.Scrubbed, Redacted: redacted, URL: link}, nil
 }
 
 // indentedJSON is a JSON sample as the preview prints it when nothing in it is

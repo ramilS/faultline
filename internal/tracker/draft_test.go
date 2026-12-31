@@ -11,7 +11,7 @@ func TestMarkdownKeepsReportedTextInsideCode(t *testing.T) {
 	draft.IssueTitle = "@all `` **bold**\n# heading"
 	draft.StackTrace = "at x\n```\n@channel"
 	text := draft.markdown()
-	if !strings.Contains(text, "- **Error:** ```@all `` **bold** # heading```\n") {
+	if !strings.Contains(text, "- **Error:** ``` @all `` **bold** # heading ```\n") {
 		t.Errorf("title left its code span:\n%s", text)
 	}
 	if !strings.Contains(text, "\n````\nat x\n```\n@channel\n````\n") {
