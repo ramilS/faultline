@@ -1,6 +1,6 @@
 import { KeyRound } from "lucide-react";
 import { useCallback, useState } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { Navigate, useLocation, useParams } from "react-router-dom";
 
 import type { CreatedKey, Key } from "@/api";
 import { NotFoundPage } from "@/app/NotFoundPage";
@@ -10,26 +10,33 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/SessionProvider";
-import { AllowedDomainsForm } from "@/features/settings/AllowedDomainsForm";
 import { CreateKeyDialog } from "@/features/settings/CreateKeyDialog";
 import { KeyList } from "@/features/settings/KeyList";
-import { ProjectRateLimitForm } from "@/features/settings/ProjectRateLimitForm";
 import { useProjects } from "@/features/projects/ProjectsProvider";
 import { useProjectName } from "@/features/projects/useProjectName";
 import { RevealedKey } from "@/features/settings/RevealedKey";
 import { RevokeKeyDialog } from "@/features/settings/RevokeKeyDialog";
 import { SdkSetupCard } from "@/features/settings/SdkSetupCard";
-import { SpikeProtectionForm } from "@/features/settings/SpikeProtectionForm";
 import { SetupWithAiDialog } from "@/features/settings/SetupWithAiDialog";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { buildDsn } from "@/lib/dsn";
 
+/** Spike notifications already sent link here; the block lives on FiltersPage. */
+const MOVED_SPIKE_PROTECTION_HASH = "#spike-protection";
+
 export function KeysPage() {
   const { slug } = useParams<{ slug: string }>();
   // The route pattern cannot match without a slug; the guard keeps the type
   // honest instead of forcing a non-null assertion downstream.
-  return slug === undefined ? <Navigate to="/projects" replace /> : <KeysScreen slug={slug} />;
+  const { hash } = useLocation();
+  if (slug === undefined) {
+    return <Navigate to="/projects" replace />;
+  }
+  if (hash === MOVED_SPIKE_PROTECTION_HASH) {
+    return <Navigate to={`/${slug}/settings/filters${hash}`} replace />;
+  }
+  return <KeysScreen slug={slug} />;
 }
 
 interface KeysScreenProps {
@@ -38,14 +45,14 @@ interface KeysScreenProps {
 
 function KeysScreen({ slug }: KeysScreenProps) {
   const { session } = useSession();
-  useDocumentTitle(`Ingest keys · ${useProjectName(slug)}`);
+  useDocumentTitle(`SDK setup & keys · ${useProjectName(slug)}`);
   const isOwner = session.state === "authenticated" && session.user.role === "owner";
   const { state, reload } = useAsyncResource<Key[]>(useCallback(() => api.listKeys(slug), [slug]));
   const [revealed, setRevealed] = useState<CreatedKey | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<Key | null>(null);
-  const { state: projects, reload: reloadProjects } = useProjects();
-  const project = projects.status === "ready" ? projects.projects.find((candidate) => candidate.slug === slug) : undefined;
-  const platform = project?.platform;
+  const { state: projects } = useProjects();
+  const platform =
+    projects.status === "ready" ? projects.projects.find((candidate) => candidate.slug === slug)?.platform : undefined;
 
   const revealCreated = async (created: CreatedKey) => {
     setRevealed(created);
@@ -67,7 +74,7 @@ function KeysScreen({ slug }: KeysScreenProps) {
   return (
     <>
       <PageHeader
-        title="Ingest keys"
+        title="SDK setup & keys"
         description={
           isOwner
             ? "Point any Sentry SDK at this project by setting its DSN."
@@ -77,7 +84,7 @@ function KeysScreen({ slug }: KeysScreenProps) {
         {state.status === "ready" && (
           <SetupWithAiDialog slug={slug} projectPlatform={platform} dsn={usableDsn(state.value, isOwner)} />
         )}
-        {isOwner && <CreateKeyDialog slug={slug} onCreated={revealCreated} />}
+        {isOwner && state.status === "ready" && state.value.length > 0 && <CreateKeyDialog slug={slug} onCreated={revealCreated} />}
       </PageHeader>
 
       <div className="space-y-4 p-4 sm:p-6">
@@ -118,14 +125,6 @@ function KeysScreen({ slug }: KeysScreenProps) {
 
         {state.status === "ready" && platform !== undefined && (
           <SdkSetupCard platform={platform} dsn={usableDsn(state.value, isOwner)} />
-        )}
-
-        {state.status === "ready" && project !== undefined && (
-          <>
-            <AllowedDomainsForm key={`domains-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
-            <ProjectRateLimitForm key={`rate-${project.id}`} project={project} editable={isOwner} onSaved={reloadProjects} />
-            {isOwner && <SpikeProtectionForm key={`spike-${project.id}`} slug={slug} />}
-          </>
         )}
       </div>
 

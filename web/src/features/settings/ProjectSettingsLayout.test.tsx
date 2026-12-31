@@ -47,7 +47,7 @@ describe("ProjectSettingsLayout", () => {
     renderAt("/shop/settings/keys");
 
     const nav = screen.getByRole("navigation", { name: "Project settings" });
-    expect(within(nav).getByRole("link", { name: "Ingest keys" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "SDK setup & keys" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav).getByRole("link", { name: "General" }).getAttribute("href")).toBe("/shop/settings/general");
     expect(screen.getByText("Keys screen")).toBeDefined();
   });

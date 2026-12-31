@@ -3,6 +3,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import type { Spike, SpikeProtection } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,26 +32,22 @@ export function SpikeProtectionForm({ slug }: SpikeProtectionFormProps) {
   );
 
   return (
-    <section
+    <SettingsCard
       id="spike-protection"
-      aria-labelledby="spike-protection-title"
-      className="max-w-2xl space-y-4 border-t pt-6"
-    >
-      <div className="space-y-1">
-        <h2 id="spike-protection-title" className="text-base font-semibold">
-          Spike protection
-        </h2>
-        <p className="text-muted-foreground text-sm">
+      title="Spike protection"
+      description={
+        <>
           Drops this project's error events above a multiple of its usual hourly rate, averaged over the last week. SDKs
           over the limit get <code>429</code> and back off; channels that notify about event spikes hear once per spike.
-        </p>
-      </div>
+        </>
+      }
+    >
       {state.status === "loading" && <Skeleton className="h-40 w-full" />}
       {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
       {state.status === "ready" && (
         <SpikeProtectionEditor key={slug} slug={slug} protection={state.value} onSaved={replace} />
       )}
-    </section>
+    </SettingsCard>
   );
 }
 
@@ -90,7 +87,7 @@ function SpikeProtectionEditor({ slug, protection, onSaved }: SpikeProtectionEdi
   const active = protection.spikes.find((spike) => spike.active);
 
   return (
-    <>
+    <div className="space-y-4">
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
           <dt className="text-muted-foreground">Status</dt>
@@ -146,7 +143,7 @@ function SpikeProtectionEditor({ slug, protection, onSaved }: SpikeProtectionEdi
         </div>
         <p className="text-muted-foreground text-sm">
           The limit is never below the minimum, which alone applies until the project has a day of history. Leave a
-          field empty to follow the instance default.
+          field empty to follow the default for all projects.
         </p>
 
         {error !== null && (
@@ -159,12 +156,12 @@ function SpikeProtectionEditor({ slug, protection, onSaved }: SpikeProtectionEdi
             Saved.
           </p>
         )}
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" variant="outline" disabled={submitting}>
           {submitting ? "Saving…" : "Save spike protection"}
         </Button>
       </form>
       {protection.spikes.length > 0 && <SpikeList spikes={protection.spikes} />}
-    </>
+    </div>
   );
 }
 
@@ -172,9 +169,9 @@ function SpikeList({ spikes }: { spikes: readonly Spike[] }) {
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-medium">Recent spikes</h3>
-      <ul className="divide-y rounded-md border text-sm">
+      <ul className="divide-y text-sm">
         {spikes.map((spike) => (
-          <li key={spike.started_at} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <li key={spike.started_at} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span>
               {new Date(spike.started_at).toLocaleString()}
               {" – "}

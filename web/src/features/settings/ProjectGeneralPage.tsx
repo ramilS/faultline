@@ -1,6 +1,6 @@
 import { ProjectIdentityEditor, validProjectEmoji } from "@/features/projects/ProjectIdentity";
 import { useRef, useState, type FormEvent } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 
 import type { Project } from "@/api";
 import { NotFoundPage } from "@/app/NotFoundPage";
@@ -48,6 +48,15 @@ function ProjectGeneralScreen({ slug }: { slug: string }) {
         {project !== undefined && (
           <div className="space-y-8">
             <ProjectForm key={project.id} project={project} editable={isOwner} onSaved={reload} />
+            {isOwner && (
+              <p className="text-muted-foreground max-w-2xl text-sm">
+                Members reach this project through{" "}
+                <Link to="/settings/groups" className="underline underline-offset-4">
+                  groups
+                </Link>
+                .
+              </p>
+            )}
             <SourceLinksForm key={`links-${project.id}`} project={project} editable={isOwner} onSaved={reload} />
           </div>
         )}
@@ -127,7 +136,7 @@ function ProjectForm({ project, editable, onSaved }: ProjectFormProps) {
           }}
         />
         <p className="text-muted-foreground text-sm">
-          Decides which SDK setup instructions the ingest keys page shows. Events already received are not affected.
+          Decides which SDK setup instructions the setup page shows. Events already received are not affected.
         </p>
       </div>
 

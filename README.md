@@ -177,7 +177,7 @@ docker compose exec faultline faultline user create --email admin@example.com --
 The last command prompts for a password (12 characters minimum) without echoing
 it. This account is an **owner**, so it reaches every project unconditionally.
 Now sign in at **http://localhost:8080**, create a project, and create an
-ingest key under its **Settings → Ingest keys** — the dashboard shows that key's DSN
+ingest key under its **Settings → SDK setup & keys** — the dashboard shows that key's DSN
 right next to it.
 
 A **member** account is different: it reaches a project only through a group
@@ -328,7 +328,7 @@ page says it has no stored events.
 ## Allowed domains
 
 Owners can list the sites a project accepts browser events from, under
-*Allowed domains* on the project's **Ingest keys** page or with
+*Allowed domains* on the project's **Filters & limits** page or with
 `PUT /api/v1/projects/<slug>/allowed-domains` (`{"allowed_domains": [...]}`), so
 another site that copied the DSN from your page source cannot send events with
 it. Each entry is a
@@ -351,7 +351,7 @@ seconds.
 
 Each ingest key has its own rate limit, set when the key is created. An owner
 can also cap the whole project, across all of its keys, under *Project rate
-limit* on the project's **Ingest keys** page or with
+limit* on the project's **Filters & limits** page or with
 `PUT /api/v1/projects/<slug>/rate-limit`
 (`{"event_rate_limit_per_minute": 600}`, or `null` for no cap, the default; 1 to
 1,000,000). The cap is a token bucket that refills at the set number of events a
@@ -383,7 +383,7 @@ key and project rate limits and before deduplication and inbound filters, so
 duplicates and filtered events count too.
 
 Protection is on for every project by default. Owners change it under *Spike
-protection* on the project's **Ingest keys** page, or with
+protection* on the project's **Filters & limits** page, or with
 `PUT /api/v1/projects/<slug>/spike-protection`
 (`{"enabled": true, "multiplier": 20, "floor_per_hour": 500}`; `null` or a missing
 field follows the instance default; the multiplier is 2 to 1,000, the minimum 1 to
@@ -409,7 +409,7 @@ rate limits.
 
 ## Inbound filters
 
-Owners drop events before they are grouped or stored under *Inbound filters* in
+Owners drop events before they are grouped or stored under *Filters & limits* in
 a project's settings. The SDK still gets the same `200` and event id as for a
 stored event, so it does not retry. Three built-in filters are off until an owner
 turns them on:
@@ -480,7 +480,7 @@ time an issue is opened. Events are stored as the SDK sent them, and grouping an
 fingerprints still see the obfuscated names.
 
 Uploads authenticate with a per-project **artifact token**. An owner creates one
-on the project's *Artifact tokens* screen, and the raw token is shown once, at
+on the project's *Debug files* screen, and the raw token is shown once, at
 creation; the list afterwards shows only a prefix. The same is available over the
 API with `POST /api/v1/projects/<slug>/artifact-tokens` and a JSON body of
 `{"name": "gradle"}`, whose reply carries the `raw_token`.
@@ -749,7 +749,7 @@ its `event_id` is the newest event of the batch that reached it, and
 `event_id` is the event that created or reopened the issue, and `issue.url`
 opens the dashboard on that event under that environment; it is `null` for a
 delivery queued before the server recorded it. A `project.spike` delivery has
-`"issue": null` and `"spike": {"limit_per_hour": 870, "baseline_per_hour": 87, "url": "…/shop/settings/keys#spike-protection"}`,
+`"issue": null` and `"spike": {"limit_per_hour": 870, "baseline_per_hour": 87, "url": "…/shop/settings/filters#spike-protection"}`,
 where `baseline_per_hour` is `null` while the project has less than a day of
 history; every other event sends `"spike": null`. A retry
 repeats the same `X-Faultline-Delivery` id, so a receiver can drop duplicates.
@@ -885,7 +885,7 @@ channels, so a self-hosted tracker on a private address needs
 
 ## AI assistant prompts
 
-**Set up with AI.** The project's *Ingest keys* screen has a *Set up with AI*
+**Set up with AI.** The project's *SDK setup & keys* screen has a *Set up with AI*
 button. It opens a prompt for Claude Code, Cursor or another coding assistant,
 for a platform you pick (browser JavaScript, Node.js, React Native, Android, iOS,
 Python, Go, Java/Kotlin, .NET, PHP). The prompt has the assistant install the

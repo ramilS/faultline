@@ -2,21 +2,50 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const signedIn = vi.hoisted(() => ({ role: "owner" as "owner" | "member" }));
+
 vi.mock("@/features/projects/ProjectsProvider", () => ({
-  useProjects: () => ({ state: { status: "ready", projects: [{ id: 1, slug: "acme", name: "Acme" }] }, reload: vi.fn() })
+  useProjects: () => ({
+    state: {
+      status: "ready",
+      projects: [{ id: 1, slug: "acme", name: "Acme", allowed_domains: ["shop.example.com"], event_rate_limit_per_minute: 600 }]
+    },
+    reload: vi.fn()
+  })
+}));
+
+vi.mock("@/features/auth/SessionProvider", () => ({
+  useSession: () => ({
+    session: { state: "authenticated", user: { id: 1, name: "Ada", email: "ada@example.com", role: signedIn.role } }
+  })
 }));
 
 vi.mock("@/apiClient", () => ({
-  api: { getInboundFilters: vi.fn(), updateInboundFilters: vi.fn() }
+  api: { getInboundFilters: vi.fn(), updateInboundFilters: vi.fn(), getSpikeProtection: vi.fn(), listKeys: vi.fn() }
 }));
 
 import { ApiError, type InboundFilters } from "@/api";
 import { api } from "@/apiClient";
 
-import { InboundFiltersPage } from "./InboundFiltersPage";
+import { FiltersPage } from "./FiltersPage";
+import { KeysPage } from "./KeysPage";
 
 const getInboundFilters = vi.mocked(api.getInboundFilters);
 const updateInboundFilters = vi.mocked(api.updateInboundFilters);
+const getSpikeProtection = vi.mocked(api.getSpikeProtection);
+
+// Radix Select opens on pointerdown and probes pointer capture and scrolling
+// APIs that jsdom does not implement.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+const scrollIntoView = vi.fn();
+Element.prototype.scrollIntoView = scrollIntoView;
+
+function chooseOption(combobox: string, option: string) {
+  fireEvent.pointerDown(screen.getByRole("combobox", { name: combobox }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  fireEvent.click(screen.getByRole("option", { name: option }));
+}
 
 const current: InboundFilters = {
   presets: [
@@ -40,20 +69,51 @@ const current: InboundFilters = {
   rules: [{ id: "0123456789abcdef", kind: "environment", mode: "glob", pattern: "*-preview", dropped: 1, last_dropped_at: "2026-12-05T10:00:00Z" }]
 };
 
-function renderPage() {
+function renderPage(address = "/acme/settings/filters") {
   return render(
-    <MemoryRouter initialEntries={["/acme/settings/inbound-filters"]}>
+    <MemoryRouter initialEntries={[address]}>
       <Routes>
-        <Route path="/:slug/settings/inbound-filters" element={<InboundFiltersPage />} />
+        <Route path="/:slug/settings/filters" element={<FiltersPage />} />
+        <Route path="/:slug/settings/keys" element={<KeysPage />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-describe("InboundFiltersPage", () => {
+describe("FiltersPage", () => {
   beforeEach(() => {
     getInboundFilters.mockReset();
     updateInboundFilters.mockReset();
+    getSpikeProtection.mockReset();
+    getSpikeProtection.mockReturnValue(new Promise(() => {}));
+    scrollIntoView.mockReset();
+    signedIn.role = "owner";
+  });
+
+  it("shows a member the domains and the limit without asking for what only an owner may read", async () => {
+    signedIn.role = "member";
+    renderPage();
+
+    expect(screen.getByLabelText("Domains")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("Events per minute")).toHaveProperty("value", "600");
+    expect(screen.queryByRole("region", { name: "Inbound filters" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Spike protection" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "mute rules" })).toBeNull();
+    expect(getInboundFilters).not.toHaveBeenCalled();
+    expect(getSpikeProtection).not.toHaveBeenCalled();
+  });
+
+  it("opens spike protection from a link that still points at the keys page", async () => {
+    let answer: (filters: InboundFilters) => void = () => {};
+    getInboundFilters.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderPage("/acme/settings/keys#spike-protection");
+
+    const spikes = await screen.findByRole("region", { name: "Spike protection" });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    answer(current);
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.contexts[0]).toBe(spikes);
   });
 
   it("shows the presets, the rules and their drop counts", async () => {
@@ -79,10 +139,10 @@ describe("InboundFiltersPage", () => {
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Cross-origin script errors" }));
     fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
-    fireEvent.change(screen.getByLabelText("Rule 2 field"), { target: { value: "user_agent" } });
-    fireEvent.change(screen.getByLabelText("Rule 2 pattern type"), { target: { value: "regex" } });
+    chooseOption("Rule 2 field", "User agent");
+    chooseOption("Rule 2 pattern type", "Regex");
     fireEvent.change(screen.getByLabelText("Rule 2 pattern"), { target: { value: "MSIE" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save filters" }));
 
     expect(await screen.findByRole("status")).toHaveProperty("textContent", "Saved.");
     expect(updateInboundFilters).toHaveBeenCalledWith("acme", {
@@ -100,7 +160,7 @@ describe("InboundFiltersPage", () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove rule 1" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save filters" }));
 
     await waitFor(() => expect(updateInboundFilters).toHaveBeenCalledWith("acme", { presets: ["crawlers"], rules: [] }));
   });
@@ -110,7 +170,7 @@ describe("InboundFiltersPage", () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: "Add rule" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save filters" }));
 
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Rule 2: enter a pattern.");
     expect(updateInboundFilters).not.toHaveBeenCalled();
@@ -124,7 +184,7 @@ describe("InboundFiltersPage", () => {
     renderPage();
 
     fireEvent.change(await screen.findByLabelText("Rule 1 pattern"), { target: { value: "(" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save filters" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("pattern is not valid RE2");
   });

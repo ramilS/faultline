@@ -96,7 +96,7 @@ func TestGetProjectSettingsLeadsWithWhatNeedsAttention(t *testing.T) {
 	attention, rest, _ := strings.Cut(answer.text, "## General")
 	assertContains(t, attention, "No active DSN key", "77 dropped", "Data scrubbing is off", "Channel `Alerts` (id 11) is failing, last on 2 Dec 2026: HTTP 400, given up")
 	assertContains(t, rest, filterRuleID, "dropped 42", "message:a* => a (id 31)", slackMasked, "instance channel `Ops`", "-100200300",
-		dashboardURL+"/web/settings/inbound-filters", dashboardURL+"/web/settings/notifications", dashboardURL+"/web/settings/keys")
+		dashboardURL+"/web/settings/filters", dashboardURL+"/web/settings/notifications", dashboardURL+"/web/settings/keys")
 	assertHides(t, answer.everything(), "secret customer", "slacksecret", storedBotKey)
 	var settings struct {
 		NeedsAttention []string `json:"needs_attention"`
@@ -337,7 +337,7 @@ func TestSetInboundFilters(t *testing.T) {
 	answer := callAdmin(t, session, "set_inbound_filters",
 		`{"project":"web","presets":{"enable":["crawlers"]},"rules":{"add":[{"kind":"environment","pattern":"dev*"}]}}`)
 
-	assertContains(t, answer.text, "presets: added `crawlers`", "environment glob dev*", dashboardURL+"/web/settings/inbound-filters")
+	assertContains(t, answer.text, "presets: added `crawlers`", "environment glob dev*", dashboardURL+"/web/settings/filters")
 	if len(world.filters.Rules) != 2 {
 		t.Fatalf("rules = %+v, want the stored one kept", world.filters.Rules)
 	}

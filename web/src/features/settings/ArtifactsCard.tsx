@@ -1,37 +1,32 @@
 import { Boxes } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
-import { ApiError, type ArtifactPage, type ArtifactType, type ProjectArtifact } from "@/api";
+import { type ArtifactPage, type ArtifactType, type ProjectArtifact } from "@/api";
 import { api } from "@/apiClient";
-import { NotFoundPage } from "@/app/NotFoundPage";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useProjectName } from "@/features/projects/useProjectName";
-import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 
 type Filter = "all" | ArtifactType;
 type LoadState =
   | { status: "loading" }
-  | { status: "failed"; message: string; notFound: boolean }
+  | { status: "failed"; message: string }
   | { status: "ready"; page: ArtifactPage };
 
-export function ArtifactsPage() {
-  const { slug } = useParams<{ slug: string }>();
-  return slug === undefined ? <Navigate to="/projects" replace /> : <ArtifactsScreen slug={slug} />;
-}
+const TYPE_PARAM = "type";
+const ARTIFACT_TYPES: readonly ArtifactType[] = ["source_map", "proguard_mapping", "native_debug_file"];
 
-function ArtifactsScreen({ slug }: { slug: string }) {
-  useDocumentTitle(`Artifacts · ${useProjectName(slug)}`);
-  const [filter, setFilter] = useState<Filter>("all");
+export function ArtifactsCard({ slug }: { slug: string }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filter: Filter = ARTIFACT_TYPES.find((type) => type === searchParams.get(TYPE_PARAM)) ?? "all";
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
@@ -48,7 +43,7 @@ function ArtifactsScreen({ slug }: { slug: string }) {
       setState({ status: "ready", page });
     } catch (error) {
       if (generation.current !== requestGeneration) return;
-      setState({ status: "failed", message: error instanceof Error ? error.message : "Unable to load artifacts.", notFound: error instanceof ApiError && error.status === 404 });
+      setState({ status: "failed", message: error instanceof Error ? error.message : "Unable to load files." });
     }
   }, [filter, slug]);
 
@@ -65,43 +60,44 @@ function ArtifactsScreen({ slug }: { slug: string }) {
       setState({ status: "ready", page: { artifacts: [...state.page.artifacts, ...next.artifacts], next_cursor: next.next_cursor } });
     } catch (error) {
       if (generation.current !== requestGeneration) return;
-      setLoadMoreError(error instanceof Error ? error.message : "Unable to load more artifacts.");
+      setLoadMoreError(error instanceof Error ? error.message : "Unable to load more files.");
     } finally {
       if (generation.current === requestGeneration) setLoadingMore(false);
     }
   };
 
-  if (state.status === "failed" && state.notFound) return <NotFoundPage />;
+  const typeSelect = (
+    <Select value={filter} onValueChange={(value) => setSearchParams(value === "all" ? {} : { [TYPE_PARAM]: value }, { replace: true })}>
+      <SelectTrigger aria-label="File type" size="sm">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All types</SelectItem>
+        {ARTIFACT_TYPES.map((type) => (
+          <SelectItem key={type} value={type}>
+            {typeLabel(type)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 
-  return <>
-    <PageHeader title="Artifacts" description="Source maps, ProGuard/R8 mappings, and native debug files currently available for symbolication." />
-    <div className="space-y-4 p-4 sm:p-6">
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-medium">Type</span>
-        <Select value={filter} onValueChange={(value) => setFilter(value as Filter)}>
-          <SelectTrigger aria-label="Artifact type"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All types</SelectItem>
-            <SelectItem value="source_map">Source maps</SelectItem>
-            <SelectItem value="proguard_mapping">ProGuard / R8</SelectItem>
-            <SelectItem value="native_debug_file">Native debug files</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+  return <SettingsCard id="files" title="Files" action={typeSelect}>
+    <div className="space-y-4">
       {state.status === "loading" && <div className="space-y-2">{[0, 1, 2].map((row) => <Skeleton key={row} className="h-16 w-full" />)}</div>}
       {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void loadFirst()} />}
-      {state.status === "ready" && state.page.artifacts.length === 0 && <EmptyState icon={Boxes} title={filter === "all" ? "No artifacts yet" : "No matching artifacts"} description={emptyDescription(filter)} />}
+      {state.status === "ready" && state.page.artifacts.length === 0 && <EmptyState icon={Boxes} title={filter === "all" ? "No files yet" : "No files of this type"} description={emptyDescription(filter)} />}
       {state.status === "ready" && state.page.artifacts.length > 0 && <>
         <ArtifactTable artifacts={state.page.artifacts} />
         {loadMoreError !== null && <ErrorState className="py-6" title="Could not load more" message={loadMoreError} onRetry={() => void loadMore()} />}
         {state.page.next_cursor !== null && loadMoreError === null && <div className="flex justify-center"><Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load more"}</Button></div>}
       </>}
     </div>
-  </>;
+  </SettingsCard>;
 }
 
 function ArtifactTable({ artifacts }: { artifacts: readonly ProjectArtifact[] }) {
-  return <div className="rounded-md border"><Table className={STACKED_ROWS_BELOW_MD}>
+  return <Table className={STACKED_ROWS_BELOW_MD}>
     <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Identifier / references</TableHead><TableHead>Size</TableHead><TableHead>Uploaded</TableHead><TableHead>Last used</TableHead></TableRow></TableHeader>
     <TableBody>{artifacts.map((artifact) => <TableRow key={artifactKey(artifact)}>
       <TableCell><Badge variant="outline">{typeLabel(artifact.type)}</Badge></TableCell>
@@ -110,7 +106,7 @@ function ArtifactTable({ artifacts }: { artifacts: readonly ProjectArtifact[] })
       <TableCell><MobileLabel>Uploaded</MobileLabel><RelativeTime iso={artifact.uploaded_at} /></TableCell>
       <TableCell><MobileLabel>Last used</MobileLabel>{artifact.last_used_at === null ? "—" : <RelativeTime iso={artifact.last_used_at} />}</TableCell>
     </TableRow>)}</TableBody>
-  </Table></div>;
+  </Table>;
 }
 
 function MobileLabel({ children }: { children: string }) {
@@ -123,13 +119,13 @@ function ArtifactIdentity({ artifact }: { artifact: ProjectArtifact }) {
     {artifact.references.map((ref, index) => <li key={`${ref.debug_id ?? ref.generated_path ?? "ref"}-${index}`}>{sourceReference(ref)}</li>)}
   </ul></div>;
   return <div className="space-y-1"><code className="break-all text-xs">sha256:{artifact.content_sha256}</code><ul className="text-muted-foreground space-y-0.5 text-xs">
-    {artifact.references.map((ref) => <li key={ref.debug_id}>{ref.debug_id} · {ref.cpu_name}</li>)}
+    {artifact.references.map((ref) => <li key={ref.debug_id}>{ref.debug_id} ({ref.cpu_name})</li>)}
   </ul></div>;
 }
 
 function sourceReference(ref: { release?: string; generated_path?: string; debug_id?: string }) {
   if (ref.debug_id) return `Debug ID ${ref.debug_id}`;
-  return `${ref.release ?? "Unknown release"} · ${ref.generated_path ?? "Unknown path"}`;
+  return `${ref.generated_path ?? "Unknown path"} in ${ref.release ?? "an unknown release"}`;
 }
 
 function artifactKey(artifact: ProjectArtifact) { return artifact.type === "proguard_mapping" ? `${artifact.type}:${artifact.mapping_uuid}` : `${artifact.type}:${artifact.content_sha256}`; }

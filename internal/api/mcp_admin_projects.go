@@ -178,7 +178,7 @@ func (t mcpTools) updateProject(ctx context.Context, _ *mcp.CallToolRequest, inp
 	admission.value("event rate limit per minute", rateLimitText(before.EventRateLimitPerMinute), rateLimitText(after.EventRateLimitPerMinute))
 	page := pageGeneral
 	if len(general) == 0 && len(admission) > 0 {
-		page = pageKeys
+		page = pageFilters
 	}
 	changes := slices.Concat(general, admission)
 	link := t.links().settings(after.Slug, page)

@@ -15,13 +15,12 @@ import { IssueEventsPage } from "@/features/issue-detail/IssueEventsPage";
 import { AllIssuesPage, IssueStreamPage } from "@/features/issues/IssueStreamPage";
 import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { ProjectsProvider } from "@/features/projects/ProjectsProvider";
-import { ArtifactTokensPage } from "@/features/settings/ArtifactTokensPage";
-import { ArtifactsPage } from "@/features/artifacts/ArtifactsPage";
 import { ConsentPage } from "@/features/oauth/ConsentPage";
 import { DataScrubbingPage } from "@/features/settings/DataScrubbingPage";
+import { DebugFilesPage } from "@/features/settings/DebugFilesPage";
+import { FiltersPage } from "@/features/settings/FiltersPage";
 import { GlobalDataScrubbingPage } from "@/features/settings/GlobalDataScrubbingPage";
 import { SsoProvidersPage } from "@/features/settings/SsoProvidersPage";
-import { InboundFiltersPage } from "@/features/settings/InboundFiltersPage";
 import { GroupingRulesPage } from "@/features/settings/GroupingRulesPage";
 import { KeysPage } from "@/features/settings/KeysPage";
 import { InstanceNotificationsPage, NotificationsPage } from "@/features/settings/NotificationsPage";
@@ -119,18 +118,13 @@ export function AppRouter() {
             <Route index element={<Navigate to="keys" replace />} />
             <Route path="general" element={<ProjectGeneralPage />} />
             <Route path="keys" element={<KeysPage />} />
-            <Route path="artifact-tokens" element={<ArtifactTokensPage />} />
-            <Route path="artifacts" element={<ArtifactsPage />} />
+            <Route path="debug-files" element={<DebugFilesPage />} />
+            <Route path="artifact-tokens" element={<Navigate to="../debug-files" replace />} />
+            <Route path="artifacts" element={<Navigate to="../debug-files" replace />} />
+            <Route path="filters" element={<FiltersPage />} />
+            <Route path="inbound-filters" element={<Navigate to="../filters" replace />} />
             <Route path="grouping" element={<GroupingRulesPage />} />
             <Route path="data-scrubbing" element={<DataScrubbingPage />} />
-            <Route
-              path="inbound-filters"
-              element={
-                <RequireOwner subject="inbound filters">
-                  <InboundFiltersPage />
-                </RequireOwner>
-              }
-            />
             <Route
               path="notifications"
               element={

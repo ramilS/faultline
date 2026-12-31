@@ -33,7 +33,7 @@ func SpikeURL(publicURL, projectSlug string) string {
 	if publicURL == "" {
 		return ""
 	}
-	return strings.TrimRight(publicURL, "/") + "/" + url.PathEscape(projectSlug) + "/settings/keys#spike-protection"
+	return strings.TrimRight(publicURL, "/") + "/" + url.PathEscape(projectSlug) + "/settings/filters#spike-protection"
 }
 
 func (n Notification) link(publicURL string) string {

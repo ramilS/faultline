@@ -148,13 +148,14 @@ func (t mcpTools) projectSettings(ctx context.Context, current project.Project) 
 	if err != nil {
 		return projectSettingsOutput{}, err
 	}
-	output.InboundFilters = toMCPInboundFilters(filters, links.settings(current.Slug, pageInboundFilters))
+	filtersURL := links.settings(current.Slug, pageFilters)
+	output.InboundFilters = toMCPInboundFilters(filters, filtersURL)
 
 	status, err := dependencies.SpikeProtection.Get(ctx, current.ID)
 	if err != nil {
 		return projectSettingsOutput{}, err
 	}
-	output.SpikeProtection = toMCPSpikeProtection(toSpikeProtectionView(status), output.KeysURL)
+	output.SpikeProtection = toMCPSpikeProtection(toSpikeProtectionView(status), filtersURL)
 
 	rules, err := dependencies.GroupingRules.ListRules(ctx, current.Slug)
 	if err != nil {

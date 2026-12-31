@@ -3,7 +3,6 @@ import {
   Bot,
   Bug,
   Boxes,
-  FileKey,
   Filter,
   KeyRound,
   LayoutGrid,
@@ -66,23 +65,42 @@ export function projectNavItems(slug: string): readonly NavItem[] {
   ];
 }
 
+export interface NavGroup {
+  readonly label: string | null;
+  readonly items: readonly NavItem[];
+}
+
 /**
- * The project settings screens. Inbound filters, notifications and issue
- * trackers are owner-only on the server, reads included, so a member gets no link to them.
+ * The project settings screens. Notifications and issue trackers are owner-only
+ * on the server, reads included, so a member gets no link to them.
  */
-export function projectSettingsNavItems(slug: string, role: UserRole): readonly NavItem[] {
-  const items: NavItem[] = [
-    { to: `/${slug}/settings/keys`, label: "Ingest keys", icon: KeyRound },
-    { to: `/${slug}/settings/artifact-tokens`, label: "Artifact tokens", icon: FileKey },
-    { to: `/${slug}/settings/artifacts`, label: "Artifacts", icon: Boxes },
-    { to: `/${slug}/settings/grouping`, label: "Grouping rules", icon: ListFilter },
-    { to: `/${slug}/settings/data-scrubbing`, label: "Data scrubbing", icon: ShieldCheck }
+export function projectSettingsNavGroups(slug: string, role: UserRole): readonly NavGroup[] {
+  const groups: NavGroup[] = [
+    { label: null, items: [{ to: `/${slug}/settings/general`, label: "General", icon: Settings2 }] },
+    {
+      label: "Setup",
+      items: [
+        { to: `/${slug}/settings/keys`, label: "SDK setup & keys", icon: KeyRound },
+        { to: `/${slug}/settings/debug-files`, label: "Debug files", icon: Boxes }
+      ]
+    },
+    {
+      label: "Event processing",
+      items: [
+        { to: `/${slug}/settings/filters`, label: "Filters & limits", icon: Filter },
+        { to: `/${slug}/settings/grouping`, label: "Grouping rules", icon: ListFilter },
+        { to: `/${slug}/settings/data-scrubbing`, label: "Data scrubbing", icon: ShieldCheck }
+      ]
+    }
   ];
   if (role === "owner") {
-    items.push({ to: `/${slug}/settings/inbound-filters`, label: "Inbound filters", icon: Filter });
-    items.push({ to: `/${slug}/settings/notifications`, label: "Notifications", icon: BellRing });
-    items.push({ to: `/${slug}/settings/trackers`, label: "Issue trackers", icon: Ticket });
+    groups.push({
+      label: "Integrations",
+      items: [
+        { to: `/${slug}/settings/notifications`, label: "Notifications", icon: BellRing },
+        { to: `/${slug}/settings/trackers`, label: "Issue trackers", icon: Ticket }
+      ]
+    });
   }
-  items.push({ to: `/${slug}/settings/general`, label: "General", icon: Settings2 });
-  return items;
+  return groups;
 }

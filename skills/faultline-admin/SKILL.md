@@ -27,7 +27,7 @@ description: Configures Faultline, a self-hosted error tracker, over its admin M
 4. Open the linked keys page for the platform's setup snippet, or ask the user to paste it. Install the official Sentry SDK for the platform, and set the DSN, release and environment. Read the DSN from an environment variable where the platform has one.
 5. For a browser app, limit who can use the DSN: call `update_project` and add every host the app runs on to `allowed_domains`, the development one included. Browsers on other hosts are then refused.
 6. If events can carry the service's own sensitive values, try a rule on a made-up sample with `preview_data_scrubbing`, then save it with `set_data_scrubbing`. Do this before real events arrive: it does not change stored ones.
-7. For minified or native code, send the user to the project's artifact tokens page for a token to upload source maps or symbols with, and read it from `SENTRY_AUTH_TOKEN` in CI.
+7. For minified or native code, send the user to the project's debug files page for a token to upload source maps or symbols with, and read it from `SENTRY_AUTH_TOKEN` in CI.
 8. Set up alerts as below, then have the user send a test error and look for it in the dashboard. This connection cannot read it.
 
 ## Set up Slack alerts

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { administrationNavItems, globalNavItems, projectNavItems, projectSettingsNavItems } from "./navItems.ts";
+import { administrationNavItems, globalNavItems, projectNavItems, projectSettingsNavGroups } from "./navItems.ts";
 
 test("everyday navigation is the same for both roles", () => {
   assert.deepEqual(
@@ -28,22 +28,21 @@ test("a project offers its issues and one settings entry", () => {
   );
 });
 
-// Inbound filters, notification channels and issue trackers are owner-only on the
-// server, listing included: a webhook URL can itself be a credential.
-test("the project inbound filters, notifications and issue trackers entries are owner-only and sit before General", () => {
-  const memberLinks = projectSettingsNavItems("shop", "member").map((item) => item.to);
-  assert.equal(memberLinks.includes("/shop/settings/notifications"), false);
-  assert.equal(memberLinks.includes("/shop/settings/inbound-filters"), false);
-  assert.equal(memberLinks.includes("/shop/settings/trackers"), false);
-  assert.deepEqual(
-    projectSettingsNavItems("shop", "owner").slice(-4).map((item) => item.to),
-    ["/shop/settings/inbound-filters", "/shop/settings/notifications", "/shop/settings/trackers", "/shop/settings/general"]
-  );
-});
+const settingsPaths = (role: "owner" | "member") =>
+  projectSettingsNavGroups("shop", role).map((group) => [group.label, group.items.map((item) => item.to)]);
 
-test("artifacts are discoverable beside artifact tokens for owners and members", () => {
-  for (const role of ["owner", "member"] as const) {
-    const paths = projectSettingsNavItems("shop", role).map((item) => item.to);
-    assert.equal(paths.indexOf("/shop/settings/artifacts"), paths.indexOf("/shop/settings/artifact-tokens") + 1);
-  }
+const EVERYONES_GROUPS = [
+  [null, ["/shop/settings/general"]],
+  ["Setup", ["/shop/settings/keys", "/shop/settings/debug-files"]],
+  ["Event processing", ["/shop/settings/filters", "/shop/settings/grouping", "/shop/settings/data-scrubbing"]]
+];
+
+// Notification channels and issue trackers are owner-only on the server, listing
+// included: a webhook URL can itself be a credential.
+test("a member's project settings have no integrations group", () => {
+  assert.deepEqual(settingsPaths("member"), EVERYONES_GROUPS);
+  assert.deepEqual(settingsPaths("owner"), [
+    ...EVERYONES_GROUPS,
+    ["Integrations", ["/shop/settings/notifications", "/shop/settings/trackers"]]
+  ]);
 });

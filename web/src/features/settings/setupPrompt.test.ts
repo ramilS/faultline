@@ -20,11 +20,11 @@ test("platforms with artifact uploads send the user to the artifact token screen
   for (const platform of ["javascript-browser", "node", "react-native", "android", "ios", "java"] as const) {
     const prompt = buildSetupPrompt({ ...BASE, platform });
 
-    assert.ok(prompt.includes("https://faultline.example.com/web/settings/artifact-tokens"), platform);
+    assert.ok(prompt.includes("https://faultline.example.com/web/settings/debug-files"), platform);
     assert.ok(prompt.includes("SENTRY_AUTH_TOKEN"), platform);
   }
   for (const platform of ["python", "go", "dotnet", "php"] as const) {
-    assert.ok(!buildSetupPrompt({ ...BASE, platform }).includes("/settings/artifact-tokens"), platform);
+    assert.ok(!buildSetupPrompt({ ...BASE, platform }).includes("/settings/debug-files"), platform);
   }
 });
 

@@ -1,12 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const signedIn = vi.hoisted(() => ({ role: "owner" as "owner" | "member" }));
-
-vi.mock("@/features/projects/ProjectsProvider", () => ({
-  useProjects: () => ({ state: { status: "ready", projects: [{ id: 1, slug: "acme", name: "Acme" }] }, reload: vi.fn() })
-}));
 
 vi.mock("@/features/auth/SessionProvider", () => ({
   useSession: () => ({
@@ -27,7 +22,7 @@ vi.mock("@/apiClient", () => ({
 import { ApiError, type ArtifactToken } from "@/api";
 import { api } from "@/apiClient";
 
-import { ArtifactTokensPage } from "./ArtifactTokensPage";
+import { ArtifactTokensCard } from "./ArtifactTokensCard";
 
 const listArtifactTokens = vi.mocked(api.listArtifactTokens);
 const createArtifactToken = vi.mocked(api.createArtifactToken);
@@ -46,18 +41,11 @@ function buildToken(overrides: Partial<ArtifactToken> = {}): ArtifactToken {
   };
 }
 
-function renderPage() {
-  return render(
-    <MemoryRouter initialEntries={["/acme/settings/artifact-tokens"]}>
-      <Routes>
-        <Route path="/:slug/settings/artifact-tokens" element={<ArtifactTokensPage />} />
-        <Route path="/projects" element={<p>projects screen</p>} />
-      </Routes>
-    </MemoryRouter>
-  );
+function renderCard() {
+  return render(<ArtifactTokensCard slug="acme" />);
 }
 
-describe("ArtifactTokensPage", () => {
+describe("ArtifactTokensCard", () => {
   beforeEach(() => {
     signedIn.role = "owner";
     listArtifactTokens.mockReset();
@@ -68,7 +56,7 @@ describe("ArtifactTokensPage", () => {
   it("lists each token by name and prefix, never a raw value", async () => {
     listArtifactTokens.mockResolvedValue([buildToken({ name: "ci-release", token_prefix: "fla_zz99" })]);
 
-    renderPage();
+    renderCard();
 
     expect(await screen.findByText("ci-release")).toBeDefined();
     expect(screen.getByText("fla_zz99…")).toBeDefined();
@@ -78,7 +66,7 @@ describe("ArtifactTokensPage", () => {
   it("says a token that has never been used has never been used", async () => {
     listArtifactTokens.mockResolvedValue([buildToken({ last_used_at: null })]);
 
-    renderPage();
+    renderCard();
 
     expect(await screen.findByText("Never")).toBeDefined();
   });
@@ -86,19 +74,19 @@ describe("ArtifactTokensPage", () => {
   it("offers an owner the first token when there are none", async () => {
     listArtifactTokens.mockResolvedValue([]);
 
-    renderPage();
+    renderCard();
 
     expect(await screen.findByText("No artifact tokens yet")).toBeDefined();
-    expect(screen.getAllByRole("button", { name: "New artifact token" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "New artifact token" })).toHaveLength(1);
   });
 
   it("reveals the raw token once after creating it and refreshes the list", async () => {
     listArtifactTokens.mockResolvedValueOnce([]).mockResolvedValueOnce([buildToken({ name: "gradle" })]);
     createArtifactToken.mockResolvedValue({ token: buildToken({ name: "gradle" }), raw_token: "fla_the_raw_secret" });
-    renderPage();
+    renderCard();
     await screen.findByText("No artifact tokens yet");
 
-    fireEvent.click(screen.getAllByRole("button", { name: "New artifact token" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "New artifact token" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  gradle  " } });
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
@@ -110,10 +98,10 @@ describe("ArtifactTokensPage", () => {
 
   it("asks for a name instead of sending a blank one", async () => {
     listArtifactTokens.mockResolvedValue([]);
-    renderPage();
+    renderCard();
     await screen.findByText("No artifact tokens yet");
 
-    fireEvent.click(screen.getAllByRole("button", { name: "New artifact token" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "New artifact token" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "   " } });
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
@@ -124,10 +112,10 @@ describe("ArtifactTokensPage", () => {
   it("shows the server's reason when creation fails, without revealing anything", async () => {
     listArtifactTokens.mockResolvedValue([]);
     createArtifactToken.mockRejectedValue(new ApiError(500, "internal server error", null));
-    renderPage();
+    renderCard();
     await screen.findByText("No artifact tokens yet");
 
-    fireEvent.click(screen.getAllByRole("button", { name: "New artifact token" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "New artifact token" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "gradle" } });
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
@@ -140,7 +128,7 @@ describe("ArtifactTokensPage", () => {
       .mockResolvedValueOnce([buildToken({ id: 3 })])
       .mockResolvedValueOnce([buildToken({ id: 3, revoked_at: "2026-09-29T08:00:00Z" })]);
     revokeArtifactToken.mockResolvedValue(undefined);
-    renderPage();
+    renderCard();
 
     fireEvent.click(await screen.findByRole("button", { name: "Revoke gradle" }));
     expect(revokeArtifactToken).not.toHaveBeenCalled();
@@ -154,7 +142,7 @@ describe("ArtifactTokensPage", () => {
   it("leaves a revoked token with no action", async () => {
     listArtifactTokens.mockResolvedValue([buildToken({ revoked_at: "2026-09-29T08:00:00Z" })]);
 
-    renderPage();
+    renderCard();
 
     expect(await screen.findByText("Revoked")).toBeDefined();
     expect(screen.queryByRole("button", { name: /Revoke/ })).toBeNull();
@@ -164,19 +152,11 @@ describe("ArtifactTokensPage", () => {
     signedIn.role = "member";
     listArtifactTokens.mockResolvedValue([buildToken()]);
 
-    renderPage();
+    renderCard();
 
     expect(await screen.findByText("gradle")).toBeDefined();
     expect(screen.queryByRole("button", { name: /New artifact token/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Revoke/ })).toBeNull();
     expect(screen.getByText(/managed by an owner/)).toBeDefined();
-  });
-
-  it("renders the not-found screen when the project is outside the caller's scope", async () => {
-    listArtifactTokens.mockRejectedValue(new ApiError(404, "project not found", null));
-
-    renderPage();
-
-    expect(await screen.findByText("Page not found")).toBeDefined();
   });
 });

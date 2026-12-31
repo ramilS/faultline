@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import type { Project } from "@/api";
 import { api } from "@/apiClient";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,48 +39,52 @@ export function ProjectRateLimitForm({ project, editable, onSaved }: ProjectRate
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="max-w-2xl space-y-4 border-t pt-6">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold">Project rate limit</h2>
-        <p className="text-muted-foreground text-sm">
-          Caps the events this project accepts across all of its keys, on top of each key's own limit. SDKs over the
-          limit get <code>429</code> with <code>Retry-After</code> and back off.
-        </p>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="project-rate-limit">Events per minute</Label>
-        <Input
-          id="project-rate-limit"
-          inputMode="numeric"
-          value={text}
-          disabled={!editable}
-          placeholder="No limit"
-          aria-describedby="project-rate-limit-hint"
-          className="max-w-48"
-          onChange={(event) => {
-            setText(event.target.value);
-            touch();
-          }}
-        />
-        <p id="project-rate-limit-hint" className="text-muted-foreground text-sm">
-          Up to this many events may also arrive at once after a quiet minute. Leave empty for no project-wide limit.
-        </p>
-      </div>
-      {error !== null && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-      {saved && (
-        <p role="status" className="text-sm">
-          Saved.
-        </p>
-      )}
-      {editable && (
-        <Button type="submit" disabled={submitting}>
-          {submitting ? "Saving…" : "Save rate limit"}
-        </Button>
-      )}
-    </form>
+    <SettingsCard
+      id="rate-limit"
+      title="Project rate limit"
+      description={
+        <>
+            Caps the events this project accepts across all of its keys, on top of each key's own limit. SDKs over the
+            limit get <code>429</code> with <code>Retry-After</code> and back off.
+        </>
+      }
+    >
+      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="project-rate-limit">Events per minute</Label>
+          <Input
+            id="project-rate-limit"
+            inputMode="numeric"
+            value={text}
+            disabled={!editable}
+            placeholder="No limit"
+            aria-describedby="project-rate-limit-hint"
+            className="max-w-48"
+            onChange={(event) => {
+              setText(event.target.value);
+              touch();
+            }}
+          />
+          <p id="project-rate-limit-hint" className="text-muted-foreground text-sm">
+            Up to this many events may also arrive at once after a quiet minute. Leave empty for no project-wide limit.
+          </p>
+        </div>
+        {error !== null && (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        )}
+        {saved && (
+          <p role="status" className="text-sm">
+            Saved.
+          </p>
+        )}
+        {editable && (
+          <Button type="submit" variant="outline" disabled={submitting}>
+            {submitting ? "Saving…" : "Save rate limit"}
+          </Button>
+        )}
+      </form>
+    </SettingsCard>
   );
 }

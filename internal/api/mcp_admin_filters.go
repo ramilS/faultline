@@ -92,7 +92,7 @@ func (t mcpTools) setInboundFilters(ctx context.Context, _ *mcp.CallToolRequest,
 	var changes changeLog
 	changes.list("presets", presetNames(before.Presets), presetNames(after.Presets))
 	changes.list("rules", inboundRuleNames(before.Rules), inboundRuleNames(after.Rules))
-	link := t.links().settings(current.Slug, pageInboundFilters)
+	link := t.links().settings(current.Slug, pageFilters)
 	return mcpText(changes.report("inbound filters of "+projectLabel(current), link)), mcpProjectChangeOutput{Project: current.Slug, Changes: changes.orEmpty(), URL: link}, nil
 }
 
@@ -141,7 +141,7 @@ func (t mcpTools) setSpikeProtection(ctx context.Context, _ *mcp.CallToolRequest
 	changes.value("enabled", overrideText(change.Before.Enabled, change.Defaults.Enabled, onOff), overrideText(change.After.Enabled, change.Defaults.Enabled, onOff))
 	changes.value("multiplier", overrideText(change.Before.Multiplier, change.Defaults.Multiplier, strconv.Itoa), overrideText(change.After.Multiplier, change.Defaults.Multiplier, strconv.Itoa))
 	changes.value("floor per hour", overrideText(change.Before.FloorPerHour, change.Defaults.FloorPerHour, strconv.Itoa), overrideText(change.After.FloorPerHour, change.Defaults.FloorPerHour, strconv.Itoa))
-	link := t.links().settings(current.Slug, pageKeys)
+	link := t.links().settings(current.Slug, pageFilters)
 	return mcpText(changes.report("spike protection of "+projectLabel(current), link)), mcpProjectChangeOutput{Project: current.Slug, Changes: changes.orEmpty(), URL: link}, nil
 }
 

@@ -1,4 +1,4 @@
-import { Ban, CircleCheck } from "lucide-react";
+import { Ban } from "lucide-react";
 
 import type { ArtifactToken } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -71,12 +71,7 @@ function TokenRow({ token, isOwner, onRevokeRequested }: TokenRowProps) {
       </TableCell>
 
       <TableCell>
-        {token.revoked_at === null ? (
-          <Badge variant="outline">
-            <CircleCheck className="text-status-resolved" aria-hidden="true" />
-            Active
-          </Badge>
-        ) : (
+        {token.revoked_at !== null && (
           <span className="flex items-center gap-2">
             <Badge variant="outline">
               <Ban aria-hidden="true" />
@@ -95,7 +90,6 @@ function TokenRow({ token, isOwner, onRevokeRequested }: TokenRowProps) {
             type="button"
             variant="outline"
             size="sm"
-            className="text-destructive hover:text-destructive"
             aria-label={`Revoke ${token.name}`}
             onClick={() => onRevokeRequested(token)}
           >

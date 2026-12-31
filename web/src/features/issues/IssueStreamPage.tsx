@@ -240,9 +240,14 @@ function StreamEmptyState({ slug, filtered, canClearFilters, onClearFilters }: S
       title="No issues yet"
       description="Issues appear here as soon as an SDK configured with this project's DSN reports its first event."
       action={
-        <Button asChild variant="outline" size="sm">
-          <Link to={`/${slug}/settings/keys`}>View ingest keys</Link>
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button asChild size="sm">
+            <Link to={`/${slug}/settings/keys`}>Set up the SDK</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to={`/${slug}/settings/filters`}>Check filters and limits</Link>
+          </Button>
+        </div>
       }
     />
   );

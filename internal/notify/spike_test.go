@@ -22,7 +22,7 @@ func TestWebhookBodyReportsASpikeWithoutAnIssue(t *testing.T) {
 
 	want := `{"event":"project.spike","delivery_id":5,"sent_at":"1970-01-01T00:00:00Z",` +
 		`"project":{"slug":"shop","name":"Shop"},"issue":null,"environment":"","event_id":null,"threshold":null,"release":null,` +
-		`"spike":{"limit_per_hour":870,"baseline_per_hour":87,"url":"https://faultline.example/shop/settings/keys#spike-protection"}}`
+		`"spike":{"limit_per_hour":870,"baseline_per_hour":87,"url":"https://faultline.example/shop/settings/filters#spike-protection"}}`
 	if string(body) != want {
 		t.Fatalf("body =\n%s\nwant\n%s", body, want)
 	}

@@ -1,18 +1,16 @@
 import { Plus, Trash2 } from "lucide-react";
-import { useCallback, useState, type FormEvent } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { useState, type FormEvent } from "react";
 
 import type { InboundFilterPreset, InboundFilterPresetId, InboundFilters } from "@/api";
-import { NotFoundPage } from "@/app/NotFoundPage";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
-import { PageHeader } from "@/components/PageHeader";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useProjectName } from "@/features/projects/useProjectName";
 import {
   RULE_KINDS,
   RULE_MODES,
@@ -22,40 +20,26 @@ import {
   ruleDrafts,
   type RuleDraft
 } from "@/features/settings/inboundFilterDraft";
-import { useAsyncResource } from "@/hooks/useAsyncResource";
-import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import type { AsyncResource } from "@/hooks/useAsyncResource";
 import { useSaveForm } from "@/hooks/useSaveForm";
 import { absoluteTime, compactAge } from "@/lib/time";
 
-export function InboundFiltersPage() {
-  const { slug } = useParams<{ slug: string }>();
-  return slug === undefined ? <Navigate to="/projects" replace /> : <InboundFiltersScreen slug={slug} />;
+interface InboundFiltersCardProps {
+  slug: string;
+  filters: AsyncResource<InboundFilters>;
 }
 
-function InboundFiltersScreen({ slug }: { slug: string }) {
-  useDocumentTitle(`Inbound filters · ${useProjectName(slug)}`);
-  const { state, reload, replace } = useAsyncResource<InboundFilters>(
-    useCallback(() => api.getInboundFilters(slug), [slug])
-  );
-
-  if (state.status === "failed" && state.notFound) {
-    return <NotFoundPage />;
-  }
-
+export function InboundFiltersCard({ slug, filters: { state, reload, replace } }: InboundFiltersCardProps) {
   return (
-    <>
-      <PageHeader
-        title="Inbound filters"
-        description="Drop noise before it is grouped or stored. SDKs still get a success response, and dropped events are only counted."
-      />
-      <div className="space-y-4 p-4 sm:p-6">
-        {state.status === "loading" && <Skeleton className="h-48 w-full" />}
-        {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
-        {state.status === "ready" && (
-          <InboundFiltersForm slug={slug} initial={state.value} onSaved={replace} />
-        )}
-      </div>
-    </>
+    <SettingsCard
+      id="inbound-filters"
+      title="Inbound filters"
+      description="Drop noise before it is grouped. SDKs still get a success response, and dropped events are only counted."
+    >
+      {state.status === "loading" && <Skeleton className="h-48 w-full" />}
+      {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
+      {state.status === "ready" && <InboundFiltersForm slug={slug} initial={state.value} onSaved={replace} />}
+    </SettingsCard>
   );
 }
 
@@ -107,9 +91,9 @@ function InboundFiltersForm({ slug, initial, onSaved }: InboundFiltersFormProps)
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="max-w-3xl space-y-8">
+    <form onSubmit={(event) => void submit(event)} className="space-y-6">
       <section className="space-y-4">
-        <h2 className="text-base font-semibold">Built-in filters</h2>
+        <h3 className="text-sm font-medium">Built-in filters</h3>
         {initial.presets.map((preset) => (
           <PresetToggle
             key={preset.id}
@@ -122,14 +106,13 @@ function InboundFiltersForm({ slug, initial, onSaved }: InboundFiltersFormProps)
 
       <section className="space-y-4">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold">Custom rules</h2>
+          <h3 className="text-sm font-medium">Custom rules</h3>
           <p className="text-muted-foreground text-sm">
             An event matching any rule is dropped. A glob is exact, or uses <code>*</code> at the start or end:{" "}
             <code>ChunkLoadError*</code>, <code>*ResizeObserver*</code>. A regex is RE2 and matches anywhere; prefix{" "}
             <code>(?i)</code> to ignore case. A message rule also checks every exception value.
           </p>
         </div>
-        {rules.length === 0 && <p className="text-muted-foreground text-sm">No custom rules.</p>}
         <ol className="space-y-3">
           {rules.map((rule, index) => (
             <RuleEditor
@@ -161,8 +144,8 @@ function InboundFiltersForm({ slug, initial, onSaved }: InboundFiltersFormProps)
           Saved.
         </p>
       )}
-      <Button type="submit" disabled={submitting}>
-        {submitting ? "Saving…" : "Save"}
+      <Button type="submit" variant="outline" disabled={submitting}>
+        {submitting ? "Saving…" : "Save filters"}
       </Button>
     </form>
   );
@@ -207,36 +190,34 @@ interface RuleEditorProps {
   onRemove: () => void;
 }
 
-const selectClassName = "border-input bg-background h-9 rounded-md border px-2 text-sm";
-
 function RuleEditor({ rule, position, onChange, onRemove }: RuleEditorProps) {
   return (
     <li className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label={`Rule ${position} field`}
-          value={rule.kind}
-          onChange={(event) => onChange({ kind: event.target.value as RuleDraft["kind"] })}
-          className={selectClassName}
-        >
-          {RULE_KINDS.map((kind) => (
-            <option key={kind.value} value={kind.value}>
-              {kind.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={`Rule ${position} pattern type`}
-          value={rule.mode}
-          onChange={(event) => onChange({ mode: event.target.value as RuleDraft["mode"] })}
-          className={selectClassName}
-        >
-          {RULE_MODES.map((mode) => (
-            <option key={mode.value} value={mode.value}>
-              {mode.label}
-            </option>
-          ))}
-        </select>
+        <Select value={rule.kind} onValueChange={(value) => onChange({ kind: value as RuleDraft["kind"] })}>
+          <SelectTrigger aria-label={`Rule ${position} field`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RULE_KINDS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={rule.mode} onValueChange={(value) => onChange({ mode: value as RuleDraft["mode"] })}>
+          <SelectTrigger aria-label={`Rule ${position} pattern type`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RULE_MODES.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Input
           aria-label={`Rule ${position} pattern`}
           value={rule.pattern}

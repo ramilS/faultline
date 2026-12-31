@@ -178,13 +178,13 @@ func isRefusedSetting(err error) bool {
 type dashboardLinks struct{ publicURL string }
 
 const (
-	pageGeneral        = "general"
-	pageKeys           = "keys"
-	pageGrouping       = "grouping"
-	pageDataScrubbing  = "data-scrubbing"
-	pageInboundFilters = "inbound-filters"
-	pageNotifications  = "notifications"
-	pageTrackers       = "trackers"
+	pageGeneral       = "general"
+	pageKeys          = "keys"
+	pageGrouping      = "grouping"
+	pageDataScrubbing = "data-scrubbing"
+	pageFilters       = "filters"
+	pageNotifications = "notifications"
+	pageTrackers      = "trackers"
 )
 
 func (t mcpTools) links() dashboardLinks {

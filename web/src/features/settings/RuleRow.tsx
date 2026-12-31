@@ -95,7 +95,6 @@ export function RuleRow({ rule, position, isFirst, isLast, canManage, onMove, on
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="text-destructive hover:text-destructive"
                 aria-label={`Delete rule ${position}`}
                 onClick={() => onDelete(rule)}
               >

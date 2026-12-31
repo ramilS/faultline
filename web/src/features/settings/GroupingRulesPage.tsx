@@ -91,7 +91,7 @@ function GroupingRulesScreen({ slug }: GroupingRulesScreenProps) {
             : "Override automatic grouping so related events land in one issue instead of many. Grouping rules are managed by an owner."
         }
       >
-        {isOwner && (
+        {isOwner && state.status === "ready" && state.value.length > 0 && (
           <Button size="sm" onClick={openCreateForm}>
             <Plus aria-hidden="true" />
             New rule
@@ -125,7 +125,7 @@ function GroupingRulesScreen({ slug }: GroupingRulesScreenProps) {
               isOwner ? (
                 <Button size="sm" onClick={openCreateForm}>
                   <Plus aria-hidden="true" />
-                  Add the first rule
+                  New rule
                 </Button>
               ) : undefined
             }

@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, Copy } from "lucide-react";
+import { Ban, Copy } from "lucide-react";
 
 import type { Key } from "@/api";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -102,16 +102,11 @@ function KeyRow({ keyRecord, isOwner, onRevokeRequested }: KeyRowProps) {
 
       <TableCell className="whitespace-nowrap tabular-nums">
         {keyRecord.rate_limit_rps.toLocaleString("en-US")}/s
-        <span className="text-muted-foreground"> · burst {keyRecord.rate_limit_burst.toLocaleString("en-US")}</span>
+        <span className="text-muted-foreground block text-xs">burst {keyRecord.rate_limit_burst.toLocaleString("en-US")}</span>
       </TableCell>
 
       <TableCell>
-        {keyRecord.revoked_at === null ? (
-          <Badge variant="outline">
-            <CircleCheck className="text-status-resolved" aria-hidden="true" />
-            Active
-          </Badge>
-        ) : (
+        {keyRecord.revoked_at !== null && (
           <span className="flex items-center gap-2">
             <Badge variant="outline">
               <Ban aria-hidden="true" />
@@ -131,7 +126,6 @@ function KeyRow({ keyRecord, isOwner, onRevokeRequested }: KeyRowProps) {
             type="button"
             variant="outline"
             size="sm"
-            className="text-destructive hover:text-destructive"
             onClick={() => onRevokeRequested(keyRecord)}
           >
             Revoke

@@ -13,7 +13,7 @@ interface SettingsCardProps {
 export function SettingsCard({ id, title, description, action, children }: SettingsCardProps) {
   const headingId = `${id}-heading`;
   return (
-    <Card aria-labelledby={headingId} role="region" className="gap-4 py-5">
+    <Card id={id} aria-labelledby={headingId} role="region" className="scroll-mt-24 gap-4 py-5">
       <div data-slot="card-header" className="flex flex-col gap-3 px-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1.5">
           <CardTitle id={headingId} role="heading" aria-level={2} className="text-sm">

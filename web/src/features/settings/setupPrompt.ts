@@ -68,7 +68,7 @@ export function buildSetupPrompt({ platform, origin, slug, dsn }: SetupPromptInp
     "",
     "Faultline project:",
     `- URL: ${origin}`,
-    `- DSN: ${dsn ?? "ask me for it: it is on the project's Ingest keys screen"}`,
+    `- DSN: ${dsn ?? "ask me for it: it is on the project's SDK setup & keys screen"}`,
     `- Project slug: ${slug} (use it wherever Sentry tooling asks for a project)`,
     `- Organization: "${ORG}" (required by Sentry tooling, ignored by Faultline)`,
     "",
@@ -85,7 +85,7 @@ export function buildSetupPrompt({ platform, origin, slug, dsn }: SetupPromptInp
 }
 
 function artifactToken(origin: string, slug: string): string {
-  return `Ask me to create an artifact token at ${origin}/${slug}/settings/artifact-tokens (an owner can; the token is shown once) and to export it as SENTRY_AUTH_TOKEN locally and in CI.`;
+  return `Ask me to create an artifact token at ${origin}/${slug}/settings/debug-files (an owner can; the token is shown once) and to export it as SENTRY_AUTH_TOKEN locally and in CI.`;
 }
 
 function cliEnvironment(origin: string, slug: string): string {

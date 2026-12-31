@@ -165,7 +165,7 @@ describe("ProjectGeneralPage", () => {
       renderPage();
       fireEvent.change(screen.getByLabelText("Link template"), { target: { value: "javascript:alert(1)//{path}" } });
 
-      expect(screen.queryByRole("link")).toBeNull();
+      expect(screen.queryByRole("link", { name: /:\/\// })).toBeNull();
       expect(screen.getByText(/absolute https:\/\/ or http:\/\/ URL containing \{path\}/)).toBeDefined();
     });
 
