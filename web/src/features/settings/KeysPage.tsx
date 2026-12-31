@@ -1,6 +1,6 @@
 import { KeyRound } from "lucide-react";
 import { useCallback, useState } from "react";
-import { Navigate, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 
 import type { CreatedKey, Key } from "@/api";
 import { NotFoundPage } from "@/app/NotFoundPage";
@@ -125,6 +125,16 @@ function KeysScreen({ slug }: KeysScreenProps) {
 
         {state.status === "ready" && platform !== undefined && (
           <SdkSetupCard platform={platform} dsn={usableDsn(state.value, isOwner)} />
+        )}
+
+        {state.status === "ready" && state.value.length > 0 && (
+          <p className="text-muted-foreground text-sm">
+            Events not arriving? They may be dropped by{" "}
+            <Link to={`/${slug}/settings/filters`} className="underline underline-offset-4">
+              filters and limits
+            </Link>
+            .
+          </p>
         )}
       </div>
 

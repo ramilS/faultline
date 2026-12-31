@@ -84,8 +84,9 @@ into the binary; there is no separate service, queue, or worker to run.
   backfilled.
   *Saved filters* name the list's current filters for a project or for *All
   issues*; a project's saved filter can be shared with everyone who can read the
-  project, and only its author can delete it. *All issues* lists every project you can access in one
-  stream; environment, release, and tag pickers stay per project, because tag values
+  project, and only its author can delete it. *All projects* in the project
+  switcher opens *All issues*, one stream of every project you can access;
+  environment, release, and tag pickers stay per project, because tag values
   belong to a project. *Projects* shows for each project the unresolved issues seen in
   14 days and how many of them are new in 24 hours (`GET /api/v1/issues/counts`). Owners can delete issues one at a time, by selection, or every
   issue matching the list's filters; deletion takes the issue's events with it (they

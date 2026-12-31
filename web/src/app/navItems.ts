@@ -4,7 +4,6 @@ import {
   Bug,
   Boxes,
   Filter,
-  Inbox,
   KeyRound,
   LayoutGrid,
   ListFilter,
@@ -36,7 +35,6 @@ export interface NavGroup {
 
 export function globalNavItems(): readonly NavItem[] {
   return [
-    { to: "/issues", label: "All issues", icon: Inbox, end: true },
     { to: "/projects", label: "Projects", icon: LayoutGrid, end: true },
     { to: "/settings/assistants", label: "AI assistants", icon: Bot }
   ];
