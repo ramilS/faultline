@@ -166,8 +166,8 @@ func TestMCPToolsRunUnderTheTokenOwnersScope(t *testing.T) {
 
 	digest, isError := callToolText(t, session, "get_issue", map[string]any{"issue_id": fixture.localIssue})
 	heading := "# Issue " + strconv.FormatInt(fixture.localIssue, 10) + " · web\n"
-	if isError || !strings.HasPrefix(digest, heading) || !strings.Contains(digest, "title: local\n") ||
-		!strings.Contains(digest, "\n## Event ") || !strings.Contains(digest, "message: local\n") {
+	if isError || !strings.HasPrefix(digest, heading) || !strings.Contains(digest, "title: `local`\n") ||
+		!strings.Contains(digest, "\n## Event ") || !strings.Contains(digest, "message: `local`\n") {
 		t.Fatalf("get_issue(local) = %q", digest)
 	}
 

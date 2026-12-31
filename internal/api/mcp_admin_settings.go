@@ -11,6 +11,7 @@ import (
 
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/notify"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/scrub"
@@ -269,7 +270,7 @@ func failingChannels(channels []mcpChannel) []string {
 	for _, channel := range channels {
 		if channel.Failing {
 			problems = append(problems, fmt.Sprintf("Channel %s (id %d) is failing, last on %s: %s",
-				inlineCode(channel.Name), channel.ID, dateText(*channel.LastErrorAt), channel.LastError))
+				markdown.Inline(channel.Name), channel.ID, dateText(*channel.LastErrorAt), channel.LastError))
 		}
 	}
 	return problems
@@ -315,7 +316,7 @@ func (o projectSettingsOutput) text() string {
 		if address == "" {
 			address = "public key " + key.PublicKey
 		}
-		return fmt.Sprintf("key %d: %s, %d requests per second, burst %d", key.ID, inlineCode(address), key.RateLimitRPS, key.RateLimitBurst)
+		return fmt.Sprintf("key %d: %s, %d requests per second, burst %d", key.ID, markdown.Inline(address), key.RateLimitRPS, key.RateLimitBurst)
 	})
 	keys = append(keys,
 		fmt.Sprintf("revoked keys: %d", o.RevokedKeys),
@@ -324,7 +325,7 @@ func (o projectSettingsOutput) text() string {
 	)
 	sourceLinks := "source links: off"
 	if o.SourceLinks.Template != "" {
-		sourceLinks = "source links: " + inlineCode(o.SourceLinks.Template)
+		sourceLinks = "source links: " + markdown.Inline(o.SourceLinks.Template)
 	}
 	notifications := itemLines(o.Notifications.Channels, "no channel of its own", mcpChannel.text)
 	if o.Notifications.InstanceChannels.Total > 0 {
@@ -333,17 +334,17 @@ func (o projectSettingsOutput) text() string {
 		})...)
 	}
 	notifications = append(notifications, itemLines(o.Notifications.MuteRules, "no mute rules", func(rule notificationMuteRule) string {
-		return "muted: " + rule.Field + " ~ " + inlineCode(rule.Pattern)
+		return "muted: " + rule.Field + " ~ " + markdown.Inline(rule.Pattern)
 	})...)
 	sections := []string{
 		"# " + o.Project.Name + "\n",
 		attentionText(o.NeedsAttention) + "\n",
-		settingsSection("General", o.URL, "slug: "+inlineCode(o.Project.Slug), "platform: "+o.Project.Platform, sourceLinks),
+		settingsSection("General", o.URL, "slug: "+markdown.Inline(o.Project.Slug), "platform: "+o.Project.Platform, sourceLinks),
 		settingsSection("DSN keys and limits", o.KeysURL, keys...),
 		settingsSection("Spike protection", o.SpikeProtection.URL, o.SpikeProtection.lines()...),
 		settingsSection("Inbound filters", o.InboundFilters.URL, o.InboundFilters.lines()...),
 		settingsSection("Grouping rules", o.Grouping.URL, itemLines(o.Grouping.Rules, "none", func(rule groupingRuleResponse) string {
-			return fmt.Sprintf("%d. %s", rule.Position, inlineCode(groupingRuleName(grouping.Rule{ID: rule.ID, Matcher: rule.Matcher, Template: rule.Template})))
+			return fmt.Sprintf("%d. %s", rule.Position, markdown.Inline(groupingRuleName(grouping.Rule{ID: rule.ID, Matcher: rule.Matcher, Template: rule.Template})))
 		})...),
 		settingsSection("Data scrubbing", o.DataScrubbing.URL, o.DataScrubbing.lines()...),
 		settingsSection("Notifications", o.Notifications.URL, notifications...),
@@ -371,7 +372,7 @@ func (f mcpInboundFilters) lines() []string {
 		lines = append(lines, fmt.Sprintf("preset %s: %s, dropped %d", preset.ID, onOff(preset.Enabled), preset.Dropped))
 	}
 	return append(lines, itemLines(f.Rules, "no rules of its own", func(rule mcpFilterRule) string {
-		return fmt.Sprintf("rule %s: %s %s %s, dropped %d", rule.ID, rule.Kind, rule.Mode, inlineCode(rule.Pattern), rule.Dropped)
+		return fmt.Sprintf("rule %s: %s %s %s, dropped %d", rule.ID, rule.Kind, rule.Mode, markdown.Inline(rule.Pattern), rule.Dropped)
 	})...)
 }
 
@@ -386,7 +387,7 @@ func (s mcpDataScrubbing) lines() []string {
 
 func scrubRuleLines(rules mcpItems[scrub.Rule]) []string {
 	return itemLines(rules, "no rules", func(rule scrub.Rule) string {
-		return "rule " + inlineCode(scrubRuleNames([]scrub.Rule{rule})[0])
+		return "rule " + markdown.Inline(scrubRuleNames([]scrub.Rule{rule})[0])
 	})
 }
 

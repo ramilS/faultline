@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/project"
 )
 
@@ -68,10 +69,10 @@ func (l dashboardLinks) dsn(key project.Key) string {
 
 func (k mcpKey) text() string {
 	if k.DSN != "" {
-		return "DSN:\n" + codeBlock(k.DSN)
+		return "DSN:\n" + markdown.Block(k.DSN)
 	}
 	return fmt.Sprintf("Public key %s, project id %d. The DSN's host is missing because FAULTLINE_PUBLIC_URL is not set on the server: "+
-		"the DSN is https://<public key>@<Faultline host>/<project id>.", inlineCode(k.PublicKey), k.ProjectID)
+		"the DSN is https://<public key>@<Faultline host>/<project id>.", markdown.Inline(k.PublicKey), k.ProjectID)
 }
 
 type createProjectInput struct {
@@ -103,7 +104,7 @@ func (t mcpTools) createProject(ctx context.Context, _ *mcp.CallToolRequest, inp
 	output.Key = &key
 	text := fmt.Sprintf("Created %s with DSN key %d.\n\n%s", projectLabel(created), key.ID, key.text())
 	if link != "" {
-		text += "\n\nThe setup snippet for " + inlineCode(created.Platform) + " is on the keys page: " + link
+		text += "\n\nThe setup snippet for " + markdown.Inline(created.Platform) + " is on the keys page: " + link
 	}
 	return mcpText(text), output, nil
 }
@@ -249,6 +250,6 @@ func (t mcpTools) revokeKey(ctx context.Context, current project.Project, keyID 
 	}
 	output.Changed = true
 	text := fmt.Sprintf("Revoked DSN key %d (%s) of %s. Applications still using it can no longer send events.%s",
-		keyID, inlineCode(maskPublicKey(keys[index].PublicKey)), projectLabel(current), linkLine(link))
+		keyID, markdown.Inline(maskPublicKey(keys[index].PublicKey)), projectLabel(current), linkLine(link))
 	return mcpText(text), output, nil
 }

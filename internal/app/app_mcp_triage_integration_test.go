@@ -60,7 +60,7 @@ func TestMCPTriageRenamesMergesAndReadsFeedback(t *testing.T) {
 	assertAnswers(t, session, "merge_issues", map[string]any{"source_issue_id": duplicate, "target_issue_id": fixture.localIssue}, "Nothing changed")
 
 	assertAnswers(t, session, "list_issue_feedback", target, "`Cannot pay`")
-	assertAnswers(t, session, "get_issue", target, "title: Checkout broken", link)
+	assertAnswers(t, session, "get_issue", target, "title: `Checkout broken`", link)
 	assertAnswers(t, session, "get_issue_stats", target, link)
 	assertAnswers(t, session, "list_issue_events", target, link)
 	if text, isError := callToolText(t, session, "list_issue_feedback", map[string]any{"issue_id": duplicate}); !isError || !strings.Contains(text, "was merged into issue") {

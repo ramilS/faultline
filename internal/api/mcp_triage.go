@@ -13,6 +13,7 @@ import (
 	"github.com/ramilS/faultline/internal/feedback"
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/issue"
+	"github.com/ramilS/faultline/internal/markdown"
 )
 
 func addFeedbackTool(server *mcp.Server, tools mcpTools) {
@@ -71,7 +72,7 @@ func issueLabel(source issue.Issue) string {
 	if title == "" {
 		title = source.Title
 	}
-	return fmt.Sprintf("issue %d (%s)", source.ID, inlineCode(title))
+	return fmt.Sprintf("issue %d (%s)", source.ID, markdown.Inline(title))
 }
 
 type listIssueFeedbackInput struct {
@@ -145,7 +146,7 @@ func (f mcpFeedback) text() string {
 	parts := []string{f.ReceivedAt.UTC().Format(time.RFC3339)}
 	add := func(label, value string) {
 		if value != "" {
-			parts = append(parts, label+" "+inlineCode(value))
+			parts = append(parts, label+" "+markdown.Inline(value))
 		}
 	}
 	add("from", f.Name)
@@ -154,7 +155,7 @@ func (f mcpFeedback) text() string {
 	add("environment", f.Environment)
 	add("release", f.Release)
 	add("event", f.EventID)
-	return strings.Join(parts, ", ") + ": " + inlineCode(f.Message)
+	return strings.Join(parts, ", ") + ": " + markdown.Inline(f.Message)
 }
 
 const (
@@ -205,16 +206,16 @@ func (t mcpTools) listTagValues(ctx context.Context, _ *mcp.CallToolRequest, inp
 	output := listTagValuesOutput{Project: input.Project, Key: input.Key, Values: &items, TotalIsAtLeast: len(values) == mcpCountedTagValues, URL: link}
 	if items.Total == 0 {
 		return mcpText(fmt.Sprintf("No issue of project %s has the tag %s. Call list_tag_values without key to list its keys.%s",
-			inlineCode(input.Project), inlineCode(input.Key), linkLine(link))), output, nil
+			markdown.Inline(input.Project), markdown.Inline(input.Key), linkLine(link))), output, nil
 	}
 	lines := itemLines(items, "", func(value mcpTagValue) string {
-		return fmt.Sprintf("%s: seen %d times, last on %s", inlineCode(value.Value), value.TimesSeen, dateText(value.LastSeen))
+		return fmt.Sprintf("%s: seen %d times, last on %s", markdown.Inline(value.Value), value.TimesSeen, dateText(value.LastSeen))
 	})
 	if output.TotalIsAtLeast {
 		lines[len(lines)-1] = fmt.Sprintf("and at least %d more", items.Total-len(items.Items))
 	}
 	return mcpText(fmt.Sprintf("Values of the tag %s in project %s, most frequent first:\n%s%s",
-		inlineCode(input.Key), inlineCode(input.Project), bulletList(lines), linkLine(link))), output, nil
+		markdown.Inline(input.Key), markdown.Inline(input.Project), bulletList(lines), linkLine(link))), output, nil
 }
 
 func (t mcpTools) tagKeys(ctx context.Context, slug string) (*mcp.CallToolResult, listTagValuesOutput, error) {
@@ -227,13 +228,13 @@ func (t mcpTools) tagKeys(ctx context.Context, slug string) (*mcp.CallToolResult
 	link := t.links().issueStream(slug)
 	output := listTagValuesOutput{Project: slug, Keys: &items, URL: link}
 	if items.Total == 0 {
-		return mcpText(fmt.Sprintf("The events of project %s carry no tags yet.%s", inlineCode(slug), linkLine(link))), output, nil
+		return mcpText(fmt.Sprintf("The events of project %s carry no tags yet.%s", markdown.Inline(slug), linkLine(link))), output, nil
 	}
 	lines := itemLines(items, "", func(key mcpTagKey) string {
-		return fmt.Sprintf("%s: %d values, seen %d times", inlineCode(key.Key), key.ValueCount, key.TimesSeen)
+		return fmt.Sprintf("%s: %d values, seen %d times", markdown.Inline(key.Key), key.ValueCount, key.TimesSeen)
 	})
 	return mcpText(fmt.Sprintf("Tag keys of project %s, most frequent first. Pass one as key to list its values:\n%s%s",
-		inlineCode(slug), bulletList(lines), linkLine(link))), output, nil
+		markdown.Inline(slug), bulletList(lines), linkLine(link))), output, nil
 }
 
 func (t mcpTools) tagError(operation string, err error) error {
@@ -299,7 +300,7 @@ func (t mcpTools) mergeIssues(ctx context.Context, _ *mcp.CallToolRequest, input
 	changes.value("last seen", target.Issue.LastSeen.Format(time.RFC3339), merged.Issue.LastSeen.Format(time.RFC3339))
 	output.Merged, output.Changes = true, changes.orEmpty()
 	text := fmt.Sprintf("Merged %s into %s of project %s. New events of both are counted in issue %d.",
-		issueLabel(source.Issue), issueLabel(merged.Issue), inlineCode(target.Issue.ProjectSlug), input.TargetIssueID)
+		issueLabel(source.Issue), issueLabel(merged.Issue), markdown.Inline(target.Issue.ProjectSlug), input.TargetIssueID)
 	if len(changes) > 0 {
 		text += "\n" + bulletList(changes.lines())
 	}

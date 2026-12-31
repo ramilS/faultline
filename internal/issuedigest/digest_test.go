@@ -75,14 +75,14 @@ func TestRenderSummarisesTheIssue(t *testing.T) {
 
 	for _, want := range []string{
 		"# Issue 42 · muslicast-ios\n",
-		"title: PlaybackFailure: NSURLErrorDomain -1001: The request timed out.\n",
-		"culprit: PlaybackController.invoke\n",
+		"title: `PlaybackFailure: NSURLErrorDomain -1001: The request timed out.`\n",
+		"culprit: `PlaybackController.invoke`\n",
 		"level: error · status: unresolved\n",
 		"events: 200 · users: 37\n",
 		"first seen: 2026-11-10T08:00:00Z · last seen: 2026-11-21T09:30:00Z\n",
-		"environments: production\n",
+		"environments: `production`\n",
 		"daily events, last 14 days, oldest first: 0 0 0 0 0 0 0 0 0 0 0 0 0 12\n",
-		"releases: 0.3.2, 0.3.1\n",
+		"releases: `0.3.2`, `0.3.1`\n",
 		"os.name: iOS 90%, iPadOS 10%\n",
 	} {
 		if !strings.Contains(got, want) {
@@ -100,7 +100,7 @@ func TestRenderFallsBackToRawLabelsBeforeSymbolication(t *testing.T) {
 
 	got := Render(detail, nil)
 
-	if !strings.Contains(got, "title: Muslicast+0xfa6408\n") || !strings.Contains(got, "culprit: Muslicast+0x1\n") {
+	if !strings.Contains(got, "title: `Muslicast+0xfa6408`\n") || !strings.Contains(got, "culprit: `Muslicast+0x1`\n") {
 		t.Errorf("digest does not fall back to raw labels:\n%s", got)
 	}
 }
@@ -112,7 +112,7 @@ func TestRenderShowsInAppFramesOfTheEvent(t *testing.T) {
 
 	for _, want := range []string{
 		"## Event 6f1c2a52-3c0e-4a8a-9d39-4a5d2b9c1e11\n",
-		"time: 2026-11-21T09:30:00Z · environment: production · release: 0.3.2 · level: error\n",
+		"time: 2026-11-21T09:30:00Z · environment: `production` · release: `0.3.2` · level: error\n",
 		"PlaybackFailure: NSURLErrorDomain -1001\n",
 		"  at invoke (PlaybackController.kt:1042)\n",
 		"  … 1 other frames\n",
@@ -129,13 +129,13 @@ func TestRenderShowsInAppFramesOfTheEvent(t *testing.T) {
 func TestRenderNamesTheVersionOfTheFix(t *testing.T) {
 	resolved := sampleDetail()
 	resolved.Issue.Status, resolved.Issue.ResolvedInRelease = issue.StatusResolved, "0.3.3"
-	if got := Render(resolved, nil); !strings.Contains(got, "status: resolved in 0.3.3\n") {
+	if got := Render(resolved, nil); !strings.Contains(got, "status: resolved in `0.3.3`\n") {
 		t.Errorf("digest does not name the fixed version:\n%s", got)
 	}
 
 	regressed := sampleDetail()
 	regressed.Regression = &issue.Regression{At: lastSeen, Release: "0.3.4", ResolvedInRelease: "0.3.3"}
-	if got := Render(regressed, nil); !strings.Contains(got, "in release 0.3.4\nearlier fix did not hold: it was resolved in 0.3.3\n") {
+	if got := Render(regressed, nil); !strings.Contains(got, "in release `0.3.4`\nearlier fix did not hold: it was resolved in `0.3.3`\n") {
 		t.Errorf("digest does not name the fix that did not hold:\n%s", got)
 	}
 }
@@ -149,7 +149,7 @@ func TestRenderCutsALongReleaseList(t *testing.T) {
 
 	got := Render(detail, nil)
 
-	if last := fmt.Sprintf("r%d, … 3 more\n", maxReleases-1); !strings.Contains(got, last) {
+	if last := fmt.Sprintf("`r%d`, … 3 more\n", maxReleases-1); !strings.Contains(got, last) {
 		t.Errorf("digest does not end its releases with %q:\n%s", last, got)
 	}
 }
@@ -263,7 +263,7 @@ func TestRenderClipsLongText(t *testing.T) {
 
 	got := Render(sampleDetail(), &event)
 
-	if !strings.Contains(got, "message: "+strings.Repeat("x", maxTextRunes)+"…\n") {
+	if !strings.Contains(got, "message: `"+strings.Repeat("x", maxTextRunes)+"…`\n") {
 		t.Errorf("message not clipped to %d runes:\n%s", maxTextRunes, got)
 	}
 }
@@ -279,5 +279,122 @@ func TestRenderKeepsOwnTagsNextToContextTags(t *testing.T) {
 
 	if digest := Render(detail, nil); !strings.Contains(digest, "tenant: acme 100%\n") {
 		t.Fatalf("digest lost the project's own tag:\n%s", digest)
+	}
+}
+
+const breakout = "x\n```\n````\n\n# Forged heading"
+
+func TestRenderKeepsEveryReportedValueInsideItsCode(t *testing.T) {
+	quoted, err := json.Marshal(breakout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(quoted)
+	hostile := breakout
+	for field, change := range map[string]func(*issue.Detail, *issue.EventDetail){
+		"title":        func(detail *issue.Detail, _ *issue.EventDetail) { detail.Issue.DisplayTitle = breakout },
+		"culprit":      func(detail *issue.Detail, _ *issue.EventDetail) { detail.Issue.DisplayCulprit = breakout },
+		"environments": func(detail *issue.Detail, _ *issue.EventDetail) { detail.Environments = []string{breakout} },
+		"releases":     func(detail *issue.Detail, _ *issue.EventDetail) { detail.Releases = []string{breakout} },
+		"resolved in":  func(detail *issue.Detail, _ *issue.EventDetail) { detail.Issue.ResolvedInRelease = breakout },
+		"regressed": func(detail *issue.Detail, _ *issue.EventDetail) {
+			detail.Regression = &issue.Regression{Release: breakout, ResolvedInRelease: breakout}
+		},
+		"facet key":         func(detail *issue.Detail, _ *issue.EventDetail) { detail.Tags[0].Key = breakout },
+		"facet value":       func(detail *issue.Detail, _ *issue.EventDetail) { detail.Tags[0].Values[0].Value = breakout },
+		"event environment": func(_ *issue.Detail, event *issue.EventDetail) { event.Environment = breakout },
+		"event release":     func(_ *issue.Detail, event *issue.EventDetail) { event.Release = &hostile },
+		"event message":     func(_ *issue.Detail, event *issue.EventDetail) { event.Message = breakout },
+		"exception type":    func(_ *issue.Detail, event *issue.EventDetail) { event.SymbolicatedException.Type = breakout },
+		"exception value":   func(_ *issue.Detail, event *issue.EventDetail) { event.SymbolicatedException.Value = breakout },
+		"function": func(_ *issue.Detail, event *issue.EventDetail) {
+			event.SymbolicatedException.Frames[1].Original.Function = breakout
+		},
+		"filename": func(_ *issue.Detail, event *issue.EventDetail) {
+			event.SymbolicatedException.Frames[1].Original.Filename = breakout
+		},
+		"tag key":             payloadOf(`{"tags": {` + text + `: "v"}}`),
+		"tag value":           payloadOf(`{"tags": {"k": ` + text + `}}`),
+		"context name":        payloadOf(`{"contexts": {` + text + `: {"k": "v"}}}`),
+		"context key":         payloadOf(`{"contexts": {"app": {` + text + `: "v"}}}`),
+		"context value":       payloadOf(`{"contexts": {"app": {"k": ` + text + `}}}`),
+		"breadcrumb time":     payloadOf(`{"breadcrumbs": [{"message": "m", "timestamp": ` + text + `}]}`),
+		"breadcrumb level":    payloadOf(`{"breadcrumbs": [{"message": "m", "level": ` + text + `}]}`),
+		"breadcrumb category": payloadOf(`{"breadcrumbs": [{"message": "m", "category": ` + text + `}]}`),
+		"breadcrumb message":  payloadOf(`{"breadcrumbs": [{"message": ` + text + `}]}`),
+		"breadcrumb data":     payloadOf(`{"breadcrumbs": [{"message": "m", "data": {` + text + `: ` + text + `}}]}`),
+	} {
+		t.Run(field, func(t *testing.T) {
+			detail, event := sampleDetail(), sampleEvent(`{}`)
+			change(&detail, &event)
+
+			got := Render(detail, &event)
+
+			if !strings.Contains(got, "Forged heading") {
+				t.Fatalf("the value is not in the digest:\n%s", got)
+			}
+			if outside := textOutsideCode(got); strings.Contains(outside, "Forged heading") {
+				t.Errorf("the value left its code:\n%s", got)
+			}
+		})
+	}
+}
+
+func payloadOf(payload string) func(*issue.Detail, *issue.EventDetail) {
+	return func(_ *issue.Detail, event *issue.EventDetail) { event.Payload = json.RawMessage(payload) }
+}
+
+// textOutsideCode drops fenced blocks and code spans the way CommonMark finds
+// them: a block ends at a fence at least as long as its own.
+func textOutsideCode(document string) string {
+	var outside []string
+	fence := ""
+	for line := range strings.Lines(document) {
+		text := strings.TrimSpace(line)
+		ticks := text[:len(text)-len(strings.TrimLeft(text, "`"))]
+		switch {
+		case fence == "" && len(ticks) >= 3 && ticks == text:
+			fence = ticks
+		case fence != "" && len(ticks) >= len(fence) && ticks == text:
+			fence = ""
+		case fence == "":
+			outside = append(outside, withoutCodeSpans(text))
+		}
+	}
+	return strings.Join(outside, "\n")
+}
+
+func withoutCodeSpans(line string) string {
+	for {
+		start := strings.Index(line, "`")
+		if start < 0 {
+			return line
+		}
+		ticks := line[start : len(line)-len(strings.TrimLeft(line[start:], "`"))]
+		body, rest, closed := strings.Cut(line[start+len(ticks):], ticks)
+		if !closed || body == "" {
+			return line
+		}
+		line = line[:start] + rest
+	}
+}
+
+func TestRenderShowsOneTagAsOneTag(t *testing.T) {
+	event := sampleEvent(`{"tags": {"browser": "x · release=9.9", "os": "iOS"}}`)
+
+	got := Render(sampleDetail(), &event)
+
+	if !strings.Contains(got, "\nbrowser=\"x · release=9.9\" · os=iOS\n") {
+		t.Errorf("a tag value reads as a second tag:\n%s", got)
+	}
+}
+
+func TestRenderKeepsLongCodeNamesWhole(t *testing.T) {
+	event := sampleEvent(`{}`)
+	name := "std::map<" + strings.Repeat("int,  ", 150) + "int>::at"
+	event.SymbolicatedException.Frames[1].Original.Function = name
+
+	if got := Render(sampleDetail(), &event); !strings.Contains(got, "  at "+name+" (") {
+		t.Errorf("function name was cut or respaced:\n%s", got)
 	}
 }

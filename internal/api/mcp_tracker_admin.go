@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/tracker"
 )
 
@@ -206,11 +207,11 @@ func toMCPTrackerPreview(integration tracker.Integration, preview tracker.Previe
 }
 
 func (p mcpTrackerPreview) text() string {
-	text := p.Method + " " + inlineCode(p.URL) + "\n"
+	text := p.Method + " " + markdown.Inline(p.URL) + "\n"
 	if p.BodyHidden {
 		return text + "The body comes from the integration's own template, which can hold a credential, so only the dashboard shows it."
 	}
-	return text + codeBlock(p.Body)
+	return text + markdown.Block(p.Body)
 }
 
 func trackerChanges(before, after tracker.Integration, edit tracker.IntegrationEdit) changeLog {

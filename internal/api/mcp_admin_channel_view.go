@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/notify"
 )
 
@@ -143,11 +144,11 @@ func thresholdText(threshold *notify.Threshold) string {
 }
 
 func channelLabel(channel notify.Channel) string {
-	return fmt.Sprintf("channel %s (id %d, %s to %s)", inlineCode(channel.Name), channel.ID, channel.Kind, inlineCode(maskedTarget(channel.Kind, channel.Target)))
+	return fmt.Sprintf("channel %s (id %d, %s to %s)", markdown.Inline(channel.Name), channel.ID, channel.Kind, markdown.Inline(maskedTarget(channel.Kind, channel.Target)))
 }
 
 func (c mcpChannel) text() string {
-	parts := []string{fmt.Sprintf("%s (id %d): %s to %s, %s", inlineCode(c.Name), c.ID, c.Kind, inlineCode(c.Target), onOff(c.Enabled))}
+	parts := []string{fmt.Sprintf("%s (id %d): %s to %s, %s", markdown.Inline(c.Name), c.ID, c.Kind, markdown.Inline(c.Target), onOff(c.Enabled))}
 	parts = append(parts, "events "+inlineList(wholeList(c.Events), noValue), "level "+c.MinLevel+" and above")
 	if c.Threshold != nil {
 		parts = append(parts, "alert at "+thresholdText((*notify.Threshold)(c.Threshold)))

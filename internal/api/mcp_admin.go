@@ -16,6 +16,7 @@ import (
 	"github.com/ramilS/faultline/internal/grouping"
 	"github.com/ramilS/faultline/internal/inboundfilter"
 	"github.com/ramilS/faultline/internal/listedit"
+	"github.com/ramilS/faultline/internal/markdown"
 	"github.com/ramilS/faultline/internal/project"
 	"github.com/ramilS/faultline/internal/scrub"
 	"github.com/ramilS/faultline/internal/spike"
@@ -269,33 +270,13 @@ func inlineList(items mcpItems[string], none string) string {
 	}
 	quoted := make([]string, len(items.Items))
 	for index, item := range items.Items {
-		quoted[index] = inlineCode(item)
+		quoted[index] = markdown.Inline(item)
 	}
 	text := strings.Join(quoted, ", ")
 	if more := items.more(); more != "" {
 		text += " " + more
 	}
 	return text
-}
-
-func inlineCode(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
-	fence := "`"
-	for strings.Contains(text, fence) {
-		fence += "`"
-	}
-	if fence == "`" {
-		return fence + text + fence
-	}
-	return fence + " " + text + " " + fence
-}
-
-func codeBlock(text string) string {
-	fence := "```"
-	for strings.Contains(text, fence) {
-		fence += "`"
-	}
-	return fence + "\n" + text + "\n" + fence
 }
 
 func bulletList(lines []string) string {
@@ -355,7 +336,7 @@ func (l *changeLog) orEmpty() []mcpChange {
 
 func (c mcpChange) text() string {
 	if c.Added == nil && c.Removed == nil {
-		return fmt.Sprintf("%s: %s → %s", c.Setting, inlineCode(c.Before), inlineCode(c.After))
+		return fmt.Sprintf("%s: %s → %s", c.Setting, markdown.Inline(c.Before), markdown.Inline(c.After))
 	}
 	var parts []string
 	if c.Added != nil {
@@ -397,5 +378,5 @@ func onOff(enabled bool) string {
 }
 
 func projectLabel(current project.Project) string {
-	return fmt.Sprintf("project %s (%s)", inlineCode(current.Name), inlineCode(current.Slug))
+	return fmt.Sprintf("project %s (%s)", markdown.Inline(current.Name), markdown.Inline(current.Slug))
 }

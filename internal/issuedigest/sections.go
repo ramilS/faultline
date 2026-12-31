@@ -32,9 +32,9 @@ func Describe(detail issue.Detail, event *issue.EventDetail) Sections {
 	fields := readPayload(event.Payload)
 	sections.Level = preferred(event.Level, source.Level)
 	sections.Message = clip(event.Message)
-	sections.Environment = event.Environment
+	sections.Environment = clip(event.Environment)
 	if event.Release != nil {
-		sections.Release = *event.Release
+		sections.Release = clip(*event.Release)
 	}
 	sections.Request = clip(fields.request)
 	sections.Tags = joinEventTags(fields.tags)
