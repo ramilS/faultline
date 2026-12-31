@@ -215,3 +215,34 @@ func TestChangesArePagedAndStayInsideTheScope(t *testing.T) {
 		t.Errorf("an issue out of scope answered %v, want not found", err)
 	}
 }
+
+func TestAMergedIssueCannotBeChanged(t *testing.T) {
+	world := newChangesWorld(t)
+	ctx, scope := world.ctx, access.Unrestricted()
+	actor := issue.Actor{UserID: world.person, Source: issue.SourceDashboard}
+	merged := seedBareIssue(t, world.pool, world.web, strings.Repeat("d", 64), "Checkout again")
+	if _, err := world.repository.MergeIssue(ctx, scope, actor, merged, world.issueID); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, change := range map[string]func() error{
+		"status": func() error {
+			return world.repository.UpdateStatus(ctx, scope, actor, merged, issue.StatusResolved)
+		},
+		"release": func() error {
+			return world.repository.ResolveIn(ctx, scope, actor, merged, issue.ResolvedIn{Release: "0.5.2"})
+		},
+		"ignore": func() error {
+			return world.repository.Ignore(ctx, scope, actor, merged, issue.IgnoreCondition{Kind: issue.IgnoreForEvents, Count: 10})
+		},
+		"assignee": func() error { return world.repository.Assign(ctx, scope, actor, merged, &world.person) },
+		"title":    func() error { return world.repository.Rename(ctx, scope, actor, merged, "Renamed") },
+	} {
+		if err := change(); !errors.Is(err, issue.ErrNotFound) {
+			t.Errorf("changing the %s of a merged issue = %v, want not found", name, err)
+		}
+	}
+	if changes := world.changes(t, world.issueID); len(changes) != 1 {
+		t.Errorf("history = %+v, want only the merge", changes)
+	}
+}

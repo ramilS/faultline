@@ -57,7 +57,7 @@ into the binary; there is no separate service, queue, or worker to run.
   the dashboard, MCP or a Telegram button. `GET /api/v1/issues/<id>/changes` returns the
   same, 50 changes at a time (`before` takes the answer's `next_before`), with the id of
   the API token or the connected app behind a change over MCP. A merged issue brings its
-  history along. What Faultline does on its
+  history along and takes no more changes of its own. What Faultline does on its
   own, such as reopening a resolved issue, is not listed, nor are changes made before the
   upgrade.
   The issue list refreshes itself every 30 seconds while its tab is visible:
