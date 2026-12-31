@@ -111,7 +111,7 @@ describe("GlobalDataScrubbingPage", () => {
 
     const defaults = await screen.findByRole("list", { name: "Default sensitive field names" });
     expect(defaults.textContent).toBe("passwordtoken");
-    expect(screen.getByRole("heading", { name: "Scrubbing (all projects)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Data scrubbing for all projects" })).toBeTruthy();
     expect(screen.getByText("No custom rules. The defaults above still apply.")).toBeTruthy();
   });
 

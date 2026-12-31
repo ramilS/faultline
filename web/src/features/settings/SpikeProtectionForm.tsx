@@ -61,7 +61,7 @@ interface SpikeProtectionEditorProps {
 }
 
 function defaultLabel(protection: SpikeProtection): string {
-  return `Instance default (${protection.defaults.enabled ? "on" : "off"})`;
+  return `Default for all projects (${protection.defaults.enabled ? "on" : "off"})`;
 }
 
 function SpikeProtectionEditor({ slug, protection, onSaved }: SpikeProtectionEditorProps) {

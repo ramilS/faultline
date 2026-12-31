@@ -19,7 +19,7 @@ import {
 
 import type { UserRole } from "@/api";
 
-export const INSTANCE_SCRUBBING_LABEL = "Scrubbing (all projects)";
+export const INSTANCE_SCRUBBING_LABEL = "Data scrubbing for all projects";
 
 export interface NavItem {
   readonly to: string;

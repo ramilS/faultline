@@ -24,7 +24,7 @@ export function GlobalDataScrubbingPage() {
     <>
       <PageHeader
         title={INSTANCE_SCRUBBING_LABEL}
-        description="Rules applied to every project, including projects that switch scrubbing off. Events received after a change are scrubbed within about 30 seconds."
+        description="Rules also apply to projects that switch scrubbing off. Events received after a change are scrubbed within about 30 seconds."
       />
       <div className="space-y-4 p-4 sm:p-6">
         {state.status === "loading" && <Skeleton className="h-48 w-full" />}

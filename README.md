@@ -177,13 +177,13 @@ docker compose exec faultline faultline user create --email admin@example.com --
 The last command prompts for a password (12 characters minimum) without echoing
 it. This account is an **owner**, so it reaches every project unconditionally.
 Now sign in at **http://localhost:8080**, create a project, and create an
-ingest key under its **Settings → Keys** — the dashboard shows that key's DSN
+ingest key under its **Settings → Ingest keys** — the dashboard shows that key's DSN
 right next to it.
 
 A **member** account is different: it reaches a project only through a group
 that has been granted it, and there is no seed group, so a member with no
 group sees no projects. `faultline user create` only ever produces an owner —
-create a member from the dashboard's **Settings → Users** screen (or
+create a member from the dashboard's **Administration → Users** screen (or
 [invite one by link](#inviting-users-by-link)), then grant it a project:
 
 ```sh
@@ -287,8 +287,8 @@ it off per project under *Data scrubbing*.
 Owners can also add regex rules that replace matches in any string (a bot token
 in a URL, an account number in a message), from a preset gallery or as a custom
 pattern, previewed through the server's own scrubber: per project under *Data
-scrubbing*, or for every project under *Scrubbing (all projects)*. Instance-wide
-rules still apply to a project that turns scrubbing off.
+scrubbing*, or for every project under *Administration →
+Data scrubbing*. Rules for all projects still apply to a project that turns scrubbing off.
 
 Rules added in the dashboard run before the built-in scrubbing, so they see the
 original text. A rule an assistant adds over an [admin MCP connection](#admin-connection)
@@ -581,7 +581,7 @@ for a frequency alert, and a link to the issue. Text from the issue cannot menti
 escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
-An owner can also add channels for the whole instance under *Settings →
+An owner can also add channels for the whole instance under *Administration →
 Notifications*: each serves every project, including ones created later, or the
 projects it lists, with the same types, triggers and filters as a project's own
 channel. A project's mute rules apply to these channels too, and their messages
@@ -705,7 +705,7 @@ FAULTLINE_TELEGRAM_BOT_TOKEN=123456789:AA...   # from @BotFather; a bot nothing 
 FAULTLINE_TELEGRAM_PROXY=socks5://user:password@proxy.example.com:1080   # optional
 ```
 
-Each user links their account under *Account → Profile → Telegram*: *Link
+Each user links their account under *Account → Notifications → Telegram*: *Link
 Telegram* opens `https://t.me/<bot>?start=<code>`, and pressing *Start* links
 the account. The code works once, for 10 minutes, only in a private chat with
 the instance bot, and only its SHA-256 is stored. Channel bots do not take
@@ -1182,7 +1182,7 @@ assistant that supports skills, copy the folder to where it looks for them.
 
 ## Inviting users by link
 
-Faultline sends no email. Instead an owner creates an invite under **Settings →
+Faultline sends no email. Instead an owner creates an invite under **Administration →
 Users → Invite by link**: the invitee's email address, optionally a group to
 join, and how long the link stays valid (1, 7, 14 or 30 days; 7 by default).
 The dashboard shows the link `https://<your host>/invite/<token>` once; send it
@@ -1212,7 +1212,7 @@ one owner, so an invite always creates a member.
 
 Any password account can require a code from an authenticator app (1Password,
 Google Authenticator, Aegis and others: TOTP, 6 digits, 30 seconds) after the
-password. Turn it on under **Account → Profile**: confirm your password, scan
+password. Turn it on under **Account → Security**: confirm your password, scan
 the QR code or type the key shown under it, and enter a code to prove the app
 has it. Two-factor authentication is on only after that code is accepted, and
 your other sessions are signed out at that moment.
@@ -1231,7 +1231,7 @@ the sign-in has to start again from the password, and code attempts are
 rate-limited per account across all of them, at sign-in and on the account page
 alike: five in a burst, then one every twelve seconds.
 
-An owner can reset another user's two-factor authentication under **Settings →
+An owner can reset another user's two-factor authentication under **Administration →
 Users** (*Reset 2FA*) when they have lost their device and their recovery codes;
 the reset is written to the server log. An owner who is locked out themselves
 resets it from the host:
@@ -1264,7 +1264,7 @@ places:
 - **The environment**: one provider, read at startup. Existing Google and
   Zitadel configurations keep working unchanged.
 - **The dashboard or the API**: any number, added by the owner under
-  **Settings → Single sign-on** (`/api/v1/settings/sso-providers`), effective
+  **Administration → Single sign-on** (`/api/v1/settings/sso-providers`), effective
   immediately.
 
 Every provider uses the same redirect URI, `/api/v1/auth/sso/callback` on your
@@ -1359,7 +1359,7 @@ What a first sign-in produces:
 
 - A **member** account with no group membership. Members reach projects only
   through groups, and there is no seed group, so a new member sees no projects
-  until an owner adds them to one (**Settings → Users**, or `faultline group
+  until an owner adds them to one (**Administration → Groups**, or `faultline group
   members --add`). This is deliberate: no IdP attribute is mapped to a
   faultline role, so signing in cannot grant access to anything.
 - No [two-factor](#two-factor-authentication) step: the identity provider

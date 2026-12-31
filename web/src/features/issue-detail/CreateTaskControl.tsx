@@ -14,7 +14,7 @@ import {
 
 const SCOPES: readonly { scope: TrackerChoice["scope"]; label: string }[] = [
   { scope: "project", label: "This project's trackers" },
-  { scope: "instance", label: "Shared trackers" }
+  { scope: "instance", label: "Trackers for all projects" }
 ];
 
 interface CreateTaskControlProps {

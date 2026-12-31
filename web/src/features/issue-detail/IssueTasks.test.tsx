@@ -108,7 +108,7 @@ describe("IssueTasks", () => {
 
     const own = within(screen.getByRole("group", { name: "This project's trackers" })).getAllByRole("menuitem");
     expect(own.map((item) => item.textContent)).toEqual(["Linear"]);
-    fireEvent.click(within(screen.getByRole("group", { name: "Shared trackers" })).getByRole("menuitem", { name: "Shared board" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Trackers for all projects" })).getByRole("menuitem", { name: "Shared board" }));
 
     await waitFor(() => expect(createTask).toHaveBeenCalledWith(42, 8));
   });

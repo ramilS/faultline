@@ -206,7 +206,7 @@ describe("DataScrubbingPage", () => {
     expect(screen.getByRole("list", { name: "Default sensitive field names" }).textContent).toBe("passwordtoken");
     expect(screen.queryByRole("button", { name: "Add rule" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Use latest event" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Scrubbing (all projects)" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Data scrubbing for all projects" })).toBeNull();
   });
 
   it("opens with the defaults served by the server", async () => {
@@ -218,12 +218,12 @@ describe("DataScrubbingPage", () => {
     expect(screen.getByRole("heading", { name: "Protected by default" })).toBeTruthy();
   });
 
-  it("links the instance-wide rules by the name the navigation uses", async () => {
+  it("links the rules for all projects by the name the navigation uses", async () => {
     getDataScrubbing.mockResolvedValue(current);
 
     renderPage();
 
-    expect((await screen.findByRole("link", { name: "Scrubbing (all projects)" })).getAttribute("href")).toBe("/settings/data-scrubbing");
+    expect((await screen.findByRole("link", { name: "Data scrubbing for all projects" })).getAttribute("href")).toBe("/settings/data-scrubbing");
   });
 
   it("hides a phone field picked from the dialog and previews the draft without saving", async () => {

@@ -173,7 +173,7 @@ function ScrubbingForm({ slug, initial, editable, onSaved }: ScrubbingFormProps)
         hasEvents={initial.has_events}
       />
       <p className="text-muted-foreground text-sm">
-        Instance-wide rules set by an owner under{" "}
+        Rules in{" "}
         {editable ? (
           <Link to="/settings/data-scrubbing" className="underline underline-offset-4">
             {INSTANCE_SCRUBBING_LABEL}
