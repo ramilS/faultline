@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { AssignableUser, IssueSummary } from "@/api";
 import { api } from "@/apiClient";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -87,7 +88,8 @@ export function AssigneeMenu({ slug, assignee, currentUserId, disabled, onAssign
             <DropdownMenuRadioItem value={UNASSIGNED}>Unassigned</DropdownMenuRadioItem>
             {withCurrentAssignee(teammates.users, assignee).map((user) => (
               <DropdownMenuRadioItem key={user.id} value={String(user.id)}>
-                {user.id === currentUserId ? `${user.name} (you)` : user.name}
+                {user.id === currentUserId ? `${user.name} (you)` : user.name}{" "}
+                {"kind" in user && user.kind === "agent" && <Badge variant="secondary">Agent</Badge>}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -105,7 +107,7 @@ export function AssigneeMenu({ slug, assignee, currentUserId, disabled, onAssign
 function withCurrentAssignee(
   users: readonly AssignableUser[],
   assignee: IssueSummary["assignee"]
-): readonly AssignableUser[] {
+): readonly (AssignableUser | NonNullable<IssueSummary["assignee"]>)[] {
   if (assignee === null || users.some((user) => user.id === assignee.id)) {
     return users;
   }

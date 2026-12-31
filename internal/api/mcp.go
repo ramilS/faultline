@@ -86,6 +86,7 @@ type MCPHandler struct {
 	transport    *mcp.StreamableHTTPHandler
 	schemas      *mcp.SchemaCache
 	agentCalls   *limiterSet
+	agentChanges *limiterSet
 }
 
 type mcpCaller struct {
@@ -104,8 +105,10 @@ type mcpConnection struct {
 
 func (c mcpCaller) instructions() string {
 	switch {
+	case c.user.IsAgent() && c.connection.canWrite:
+		return mcpAgentIntroduction + mcpAgentWriting + mcpAgentReading
 	case c.user.IsAgent():
-		return mcpAgentInstructions
+		return mcpAgentIntroduction + mcpAgentOnlyReads + mcpAgentReading
 	case !c.connection.admin:
 		return mcpInstructions
 	case c.user.IsOwner():
@@ -130,7 +133,7 @@ func NewMCPHandler(dependencies MCPDependencies, options Options) *MCPHandler {
 	if audit == nil {
 		audit = func(string) {}
 	}
-	handler := &MCPHandler{dependencies: dependencies, reportError: reportError, audit: audit, schemas: mcp.NewSchemaCache(), agentCalls: newLimiterSet(agentRequestsPerMinute, time.Minute)}
+	handler := &MCPHandler{dependencies: dependencies, reportError: reportError, audit: audit, schemas: mcp.NewSchemaCache(), agentCalls: newLimiterSet(agentRequestsPerMinute, time.Minute), agentChanges: newLimiterSet(agentChangesPerHour, time.Hour)}
 	handler.transport = mcp.NewStreamableHTTPHandler(handler.serverFor, &mcp.StreamableHTTPOptions{
 		Stateless:           true,
 		JSONResponse:        true,
@@ -239,8 +242,11 @@ func (h *MCPHandler) serverFor(r *http.Request) *mcp.Server {
 		return server
 	}
 	addIssueReadTools(server, tools)
-	if !caller.user.IsAgent() {
+	switch {
+	case !caller.user.IsAgent():
 		addIssueWriteTools(server, tools)
+	case caller.connection.canWrite:
+		addUpdateTool(server, tools, updateIssueAgentDescription)
 	}
 	server.AddReceivingMiddleware(h.logUnsuccessfulWrites(caller))
 	return server
@@ -310,15 +316,19 @@ func addIssueReadTools(server *mcp.Server, tools mcpTools) {
 }
 
 func addIssueWriteTools(server *mcp.Server, tools mcpTools) {
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        toolUpdateIssue,
-		Description: updateIssueDescription,
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true},
-	}, tools.updateIssue)
+	addUpdateTool(server, tools, updateIssueUserDescription)
 	addMergeTool(server, tools)
 	if tools.handler.dependencies.Trackers != nil {
 		addCreateTaskTool(server, tools)
 	}
+}
+
+func addUpdateTool(server *mcp.Server, tools mcpTools, description string) {
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        toolUpdateIssue,
+		Description: description,
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true},
+	}, tools.updateIssue)
 }
 
 func buildVersion() string {

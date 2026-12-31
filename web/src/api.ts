@@ -983,6 +983,7 @@ export interface AssignableUser {
   id: number;
   name: string;
   email: string;
+  kind: "human" | "agent";
 }
 
 export interface CreateUserInput {

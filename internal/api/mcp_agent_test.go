@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -31,13 +32,18 @@ var agentReadTools = []string{
 	"list_issue_tasks", "list_projects", "list_tag_values", "search_issues",
 }
 
-func TestAnAgentGetsOnlyTheReadingTools(t *testing.T) {
+func TestAnAgentGetsExactlyTheToolsOfItsScope(t *testing.T) {
 	for _, scope := range []apitoken.Scope{apitoken.ScopeRead, apitoken.ScopeReadWrite, apitoken.ScopeAdmin} {
 		session, _ := connectMCPHandler(t, newTriageWorld().agentDependencies(scope), "fl_pat_x")
 		names := mcpToolNames(t, session)
 		slices.Sort(names)
-		want := agentReadTools
-		if scope == apitoken.ScopeAdmin {
+		var want []string
+		switch scope {
+		case apitoken.ScopeRead:
+			want = agentReadTools
+		case apitoken.ScopeReadWrite:
+			want = append(slices.Clone(agentReadTools), "update_issue")
+		case apitoken.ScopeAdmin:
 			want = []string{"list_projects"}
 		}
 		if !slices.Equal(names, want) {
@@ -47,20 +53,66 @@ func TestAnAgentGetsOnlyTheReadingTools(t *testing.T) {
 }
 
 func TestAnAgentIsNotSentToAPersonOrAToolItLacks(t *testing.T) {
-	session, _ := connectMCPHandler(t, newTriageWorld().agentDependencies(apitoken.ScopeRead), "fl_pat_x")
-	schemas, err := json.Marshal(listedTools(t, session))
-	if err != nil {
-		t.Fatal(err)
-	}
-	described := session.InitializeResult().Instructions + string(schemas)
-	for _, absent := range []string{"ask the user", "the user asks", "tell the user", "update_issue", "merge_issues", "create_issue_task", "Account →"} {
-		if strings.Contains(described, absent) {
-			t.Errorf("an agent is told about %q", absent)
+	unknown := []string{"ask the user", "the user asks", "tell the user", "merge_issues", "create_issue_task", "Account →"}
+	for scope, absent := range map[apitoken.Scope][]string{
+		apitoken.ScopeRead:      append(slices.Clone(unknown), "update_issue"),
+		apitoken.ScopeReadWrite: append(slices.Clone(unknown), "can only read"),
+	} {
+		session, _ := connectMCPHandler(t, newTriageWorld().agentDependencies(scope), "fl_pat_x")
+		tools := listedTools(t, session)
+		schemas, err := json.Marshal(tools)
+		if err != nil {
+			t.Fatal(err)
+		}
+		instructions := session.InitializeResult().Instructions
+		for _, phrase := range absent {
+			if strings.Contains(instructions+string(schemas), phrase) {
+				t.Errorf("an agent with %s access is told %q", scope, phrase)
+			}
+		}
+		for _, tool := range tools {
+			if tool.Name != "list_projects" && !strings.Contains(instructions, tool.Name) {
+				t.Errorf("instructions for %s access do not mention %s", scope, tool.Name)
+			}
 		}
 	}
-	for _, name := range agentReadTools {
-		if name != "list_projects" && !strings.Contains(session.InitializeResult().Instructions, name) {
-			t.Errorf("instructions do not mention %s", name)
+}
+
+func TestAnAgentsChangesAreLimitedAcrossItsTokens(t *testing.T) {
+	world := newTriageWorld()
+	dependencies := world.agentDependencies(apitoken.ScopeReadWrite)
+	tokens := dependencies.Tokens.(*scopedAPITokens)
+	session, audited := connectMCPHandler(t, dependencies, "fl_pat_x")
+	if missing := callAdmin(t, session, "update_issue", `{"issue_id":99,"title":"x"}`); !missing.isError {
+		t.Fatal("an agent changed a missing issue")
+	}
+	for index := range 30 {
+		tokens.access.TokenID = int64(100 + index%2)
+		if answer := callAdmin(t, session, "update_issue", fmt.Sprintf(`{"issue_id":5,"title":"title %d"}`, index)); answer.isError {
+			t.Fatalf("change %d refused: %s", index+1, answer.text)
+		}
+	}
+	audited()
+
+	answer := callAdmin(t, session, "update_issue", `{"issue_id":5,"title":"one too many","status":"resolved"}`)
+
+	if !answer.isError {
+		t.Fatal("the 31st change was made")
+	}
+	assertContains(t, answer.text, "nothing was changed", "30 changes at once", "one every 2 minutes", "seconds")
+	if found := world.issues[5]; found.CustomTitle != "title 29" || found.Status != issue.StatusUnresolved || len(world.actors) != 30 {
+		t.Errorf("a refused change left %+v after %d changes", found, len(world.actors))
+	}
+	if lines := audited(); len(lines) != 1 || !strings.Contains(lines[0], `"update_issue" refused for user 9`) {
+		t.Errorf("audit = %q", lines)
+	}
+}
+
+func TestAPersonsChangesAreNotLimited(t *testing.T) {
+	session := newTriageWorld().connect(t, apitoken.ScopeReadWrite)
+	for index := range 31 {
+		if answer := callAdmin(t, session, "update_issue", `{"issue_id":5,"status":"resolved"}`); answer.isError {
+			t.Fatalf("change %d refused: %s", index+1, answer.text)
 		}
 	}
 }

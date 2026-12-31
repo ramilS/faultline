@@ -45,13 +45,18 @@ func (f *memberFixture) createAgent(t *testing.T, server *httptest.Server, name 
 
 func (f *memberFixture) issueAgentToken(t *testing.T, server *httptest.Server, agentID int64) mcpToken {
 	t.Helper()
+	return f.issueScopedAgentToken(t, server, agentID, "read")
+}
+
+func (f *memberFixture) issueScopedAgentToken(t *testing.T, server *httptest.Server, agentID int64, scope string) mcpToken {
+	t.Helper()
 	var issued struct {
 		Token struct {
 			ID int64 `json:"id"`
 		} `json:"token"`
 		RawToken string `json:"raw_token"`
 	}
-	f.call(t, server, http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens", agentID), `{"name":"runner","expires_in_days":90}`, http.StatusCreated, &issued)
+	f.call(t, server, http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens", agentID), fmt.Sprintf(`{"name":"runner","expires_in_days":90,"scope":%q}`, scope), http.StatusCreated, &issued)
 	return mcpToken{id: issued.Token.ID, raw: issued.RawToken}
 }
 
@@ -81,12 +86,39 @@ func TestAnAgentReadsItsProjectAndNothingElse(t *testing.T) {
 			t.Errorf("the agent has the writing tool %s", tool.Name)
 		}
 	}
-	if body := owner.call(t, server, http.MethodGet, "/api/v1/users/assignable?project=web", "", http.StatusOK, nil); strings.Contains(body, bot.Email) {
-		t.Errorf("a reading agent is offered as an assignee: %s", body)
-	}
-	owner.call(t, server, http.MethodPatch, fmt.Sprintf("/api/v1/issues/%d", member.localIssue), fmt.Sprintf(`{"assignee_id":%d}`, bot.ID), http.StatusBadRequest, nil)
 	if body := owner.call(t, server, http.MethodGet, "/api/v1/users", "", http.StatusOK, nil); !strings.Contains(body, `"kind":"agent"`) {
 		t.Errorf("users do not name the agent's kind: %s", body)
+	}
+}
+
+func TestAnAgentIsAssignedAndItsChangesAreMarkedInTheHistory(t *testing.T) {
+	server, member := startServerForMemberOfWebOnly(t)
+	owner := member.as(member.addOwner(t, server).cookie)
+	bot := owner.createAgent(t, server, "Triage bot")
+	assignee := fmt.Sprintf(`{"assignee_id":%d}`, bot.ID)
+
+	if body := member.getJSON(t, server, "/api/v1/users/assignable?project=web"); !strings.Contains(body, bot.Email+`","kind":"agent"`) {
+		t.Errorf("the agent is not offered as an assignee: %s", body)
+	}
+	if body := owner.getJSON(t, server, "/api/v1/users/assignable?project=secret"); strings.Contains(body, bot.Email) {
+		t.Errorf("the agent is offered in a project it does not read: %s", body)
+	}
+	owner.call(t, server, http.MethodPatch, fmt.Sprintf("/api/v1/issues/%d", member.localIssue), assignee, http.StatusOK, nil)
+	owner.call(t, server, http.MethodPatch, fmt.Sprintf("/api/v1/issues/%d", member.foreignIssue), assignee, http.StatusBadRequest, nil)
+
+	token := owner.issueScopedAgentToken(t, server, bot.ID, "read_write")
+	session := connectMCP(t, server, token.raw)
+	if text, isError := callToolText(t, session, "update_issue", map[string]any{"issue_id": member.localIssue, "status": "resolved", "assignee": "none"}); isError {
+		t.Fatalf("update_issue refused: %s", text)
+	}
+	if text, isError := callToolText(t, session, "update_issue", map[string]any{"issue_id": member.foreignIssue, "status": "resolved"}); !isError || text != "issue not found" {
+		t.Errorf("a foreign issue = %q (error %v), want not found", text, isError)
+	}
+
+	history := member.getJSON(t, server, fmt.Sprintf("/api/v1/issues/%d/changes", member.localIssue))
+	marked := fmt.Sprintf(`"author":{"id":%d,"name":"Triage bot","kind":"agent"},"source":"mcp","api_token_id":%d`, bot.ID, token.id)
+	if strings.Count(history, marked) != 2 {
+		t.Errorf("history does not mark both changes of the agent: %s", history)
 	}
 }
 
@@ -160,7 +192,7 @@ func TestAgentAdministrationRefusals(t *testing.T) {
 		{"token of a person", http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens", member.memberID), `{"name":"x","expires_in_days":1}`, 404, 403},
 		{"token without expiry", http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens", bot.ID), `{"name":"x"}`, 400, 403},
 		{"token for too long", http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens", bot.ID), `{"name":"x","expires_in_days":366}`, 400, 403},
-		{"writing token", http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens", bot.ID), `{"name":"x","expires_in_days":1,"scope":"read_write"}`, 400, 403},
+		{"admin token", http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens", bot.ID), `{"name":"x","expires_in_days":1,"scope":"admin"}`, 400, 403},
 		{"unknown token", http.MethodPost, fmt.Sprintf("/api/v1/agents/%d/tokens/999999/revoke", bot.ID), "", 404, 403},
 		{"role", http.MethodPatch, fmt.Sprintf("/api/v1/users/%d", bot.ID), `{"role":"owner"}`, 409, 403},
 		{"password", http.MethodPost, fmt.Sprintf("/api/v1/users/%d/password", bot.ID), `{"password":"correct-horse-battery"}`, 409, 403},

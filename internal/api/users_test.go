@@ -307,7 +307,7 @@ func TestListAssignableAllowsAMemberAndOmitsRole(t *testing.T) {
 	if len(decoded.Users) != 1 {
 		t.Fatalf("users = %v, want 1", decoded.Users)
 	}
-	assertExactKeys(t, decoded.Users[0], "id", "name", "email")
+	assertExactKeys(t, decoded.Users[0], "id", "name", "email", "kind")
 }
 
 func TestListAssignablePassesTheProjectSlugToTheService(t *testing.T) {

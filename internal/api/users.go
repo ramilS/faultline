@@ -66,9 +66,10 @@ type managedUserResponse struct {
 // leaks it to every member's browser, so its key set is pinned by
 // TestListAssignableAllowsAMemberAndOmitsRole.
 type assignableUserResponse struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	ID    int64     `json:"id"`
+	Name  string    `json:"name"`
+	Email string    `json:"email"`
+	Kind  auth.Kind `json:"kind"`
 }
 
 type listedUserResponse struct {
@@ -155,7 +156,7 @@ func (h *UserHandler) ListAssignable(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]assignableUserResponse, 0, len(users))
 	for _, user := range users {
-		items = append(items, assignableUserResponse{ID: user.ID, Name: user.Name, Email: user.Email})
+		items = append(items, assignableUserResponse{ID: user.ID, Name: user.Name, Email: user.Email, Kind: user.Kind})
 	}
 	writeJSON(w, http.StatusOK, assignableUsersResponse{Users: items})
 }

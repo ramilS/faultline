@@ -197,7 +197,6 @@ func (repository *userRepository) ListAssignableForProject(ctx context.Context, 
 		SELECT u.id, u.email, u.name, u.role, u.kind, u.deactivated_at, u.created_at
 		FROM users u
 		WHERE u.deactivated_at IS NULL
-		  AND u.kind = 'human'
 		  AND (u.role = 'owner' OR EXISTS (
 		      SELECT 1
 		      FROM group_members gm
