@@ -46,6 +46,7 @@ type Administration struct {
 	sessions         SessionRepository
 	invites          InviteRepository
 	membersSSOOnly   bool
+	audit            func(string)
 	clock            Clock
 	entropy          io.Reader
 	verifyPassword   func(string, string) (bool, error)
@@ -62,11 +63,16 @@ func NewAdministration(users UserRepository, sessions SessionRepository, options
 	if clock == nil {
 		clock = systemClock{}
 	}
+	audit := options.Audit
+	if audit == nil {
+		audit = func(string) {}
+	}
 	return &Administration{
 		users:            users,
 		sessions:         sessions,
 		invites:          options.Invites,
 		membersSSOOnly:   options.MembersUseSSOOnly,
+		audit:            audit,
 		clock:            clock,
 		entropy:          entropy,
 		verifyPassword:   VerifyPassword,
@@ -160,6 +166,13 @@ func (a *Administration) SetRole(ctx context.Context, actorID, id int64, role Ro
 	if err != nil {
 		return User{}, err
 	}
+	subject, err := a.users.FindByID(ctx, id)
+	if err != nil {
+		return User{}, fmt.Errorf("find user: %w", err)
+	}
+	if subject.IsAgent() {
+		return User{}, ErrAgentAccount
+	}
 	updated, err := a.users.Update(ctx, id, UserChanges{Role: &role})
 	if err != nil {
 		return User{}, fmt.Errorf("set role: %w", err)
@@ -189,6 +202,13 @@ func (a *Administration) SetDeactivated(ctx context.Context, actorID, id int64, 
 		if err := a.sessions.DeleteByUserID(ctx, id); err != nil {
 			return User{}, fmt.Errorf("clear sessions for deactivated user: %w", err)
 		}
+	}
+	if updated.IsAgent() {
+		change := "enabled"
+		if deactivated {
+			change = "disabled, its tokens revoked,"
+		}
+		a.audit(fmt.Sprintf("agent %d %s by user %d", id, change, actorID))
 	}
 	return updated, nil
 }
@@ -271,14 +291,15 @@ func (a *Administration) SetPassword(ctx context.Context, id int64, password str
 	if err := ValidatePassword(password); err != nil {
 		return err
 	}
-	if a.membersSSOOnly {
-		user, err := a.users.FindByID(ctx, id)
-		if err != nil {
-			return fmt.Errorf("find user: %w", err)
-		}
-		if !passwordAllowed(user.Role, a.membersSSOOnly) {
-			return ErrPasswordSignInDisabled
-		}
+	user, err := a.users.FindByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("find user: %w", err)
+	}
+	if user.IsAgent() {
+		return ErrAgentAccount
+	}
+	if !passwordAllowed(user.Role, a.membersSSOOnly) {
+		return ErrPasswordSignInDisabled
 	}
 	passwordHash, err := HashPassword(password, a.entropy)
 	if err != nil {

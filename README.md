@@ -100,7 +100,7 @@ into the binary; there is no separate service, queue, or worker to run.
 - **MCP for AI assistants** — Claude Code, Cursor and other MCP clients search and
   read issues through `/mcp`, with the same project access as the signed-in user,
   and resolve, ignore, assign, rename or merge them when you give the connection
-  write access; over a separate admin connection, an owner's assistant creates
+  write access; an agent that works unattended gets a read-only account of its own; over a separate admin connection, an owner's assistant creates
   projects and sets up filters, scrubbing and alerts
   (see [MCP](#mcp)). A copyable prompt sets up the SDK with a coding assistant
   (see [AI assistant prompts](#ai-assistant-prompts)).
@@ -1097,8 +1097,46 @@ data; review what it proposes before acting on it. Answers keep that text inside
 spans and blocks it cannot close, and say that it is data, so it cannot pass for
 Faultline's own words.
 Text planted in an event can try to steer an assistant, so give write access only
-to a client that asks before calling `update_issue` or `merge_issues`, and keep
-read-only tokens for unattended use.
+to a client that asks before calling `update_issue` or `merge_issues`. For unattended
+use keep to reading, and give the assistant [an account of its own](#agents) instead of
+your token.
+
+### Agents
+
+An agent that runs without a person at hand (a nightly triage job, a coding agent in CI)
+should not hold a personal token: that token reaches every project its owner reads and
+acts in their name. An owner creates an agent under *Users → Agents* instead:
+
+1. *New agent*: name it and choose the projects it may read. Faultline creates the
+   account together with a group of its own that grants them; change them later under
+   *Groups*. An agent added to another group reads that group's projects too, and
+   *Groups → Projects* names the agents of a group for that reason.
+2. *New token*: it only reads and always expires, after 90 days unless you choose
+   otherwise and after a year at most. The list marks a token that expires within 14 days.
+3. Connect the agent to `/mcp` with that token, as with a
+   [personal API token](#personal-api-tokens).
+
+Over MCP an agent has only these tools: `list_projects`, `search_issues`, `get_issue`,
+`get_issue_stats`, `list_issue_events`, `get_event`, `list_issue_feedback`,
+`list_tag_values`, `list_issue_tasks`.
+It has no password, no single sign-on, no two-factor authentication and no role to
+change, and cannot be assigned an issue. `get_event` leaves out a payload larger than
+256 KB, and a token gets HTTP 429 after 120 requests in a minute.
+
+*Disable* revokes every token of the agent for good: enabled again, it needs a new one.
+Creating, disabling and enabling an agent, and issuing and revoking its tokens, each write
+a `faultline: audit:` line to the server log with the owner's and the agent's id.
+
+Faultline cannot stop planted text from steering a model that reads it, only limit what
+the agent reaches here. The rest is up to where it runs: give it a disposable runner
+without production secrets, restrict its network to what the job needs, and take its work
+only as a pull request that a person reviews. Events and feedback can hold names and
+e-mail addresses, which the agent passes to its model provider: check your
+[data scrubbing](#data-scrubbing) rules first.
+
+To go back to a version without agents, run `faultline migrate down` with the current
+image before you start the older one, which would take agents for members. It deletes the
+agents and their tokens.
 
 ### Skill for admin connections
 

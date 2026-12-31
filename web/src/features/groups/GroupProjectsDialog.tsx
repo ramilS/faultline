@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
 import type { Group, Project } from "@/api";
 import { api } from "@/apiClient";
@@ -31,8 +31,10 @@ interface GroupProjectsDialogProps {
  * thing standing between a misclick and a silently granted or revoked access.
  */
 export function GroupProjectsDialog({ group, onClose, onUpdated, onMissing }: GroupProjectsDialogProps) {
+  const [agents, setAgents] = useState<string[]>([]);
   const load = useCallback(async (target: Group) => {
-    const [projects, detail] = await Promise.all([api.listProjects(), api.getGroup(target.id)]);
+    const [projects, detail, users] = await Promise.all([api.listProjects(), api.getGroup(target.id), api.listUsers()]);
+    setAgents(users.filter((user) => user.kind === "agent" && detail.user_ids.includes(user.id)).map((user) => user.name));
     return { items: projects, selectedIds: detail.project_ids };
   }, []);
 
@@ -70,6 +72,12 @@ export function GroupProjectsDialog({ group, onClose, onUpdated, onMissing }: Gr
 
           {dialog.state.status === "failed" && (
             <ErrorState message={dialog.state.message} onRetry={dialog.reload} />
+          )}
+
+          {dialog.state.status === "ready" && agents.length > 0 && (
+            <p className="text-sm">
+              AI agents in this group read these projects too: <strong>{agents.join(", ")}</strong>.
+            </p>
           )}
 
           {dialog.state.status === "ready" && (

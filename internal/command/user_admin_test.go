@@ -82,8 +82,8 @@ func TestUserDeactivateWithEmailSwallowingForceFailsCleanly(t *testing.T) {
 
 func TestUserListPrintsTabAlignedTable(t *testing.T) {
 	admin := &fakeUserAdmin{listUsers: []auth.User{
-		{ID: 1, Email: "owner@example.com", Name: "Owner", Role: auth.RoleOwner},
-		{ID: 2, Email: "member@example.com", Name: "Member", Role: auth.RoleMember, DeactivatedAt: &pastTimestamp},
+		{ID: 1, Email: "owner@example.com", Name: "Owner", Role: auth.RoleOwner, Kind: auth.KindHuman},
+		{ID: 2, Email: "bot@agents.invalid", Name: "Bot", Role: auth.RoleMember, Kind: auth.KindAgent, DeactivatedAt: &pastTimestamp},
 	}}
 	dependencies := adminCommandDependencies(&fakePool{}, &fakeUserRepository{}, admin)
 
@@ -93,9 +93,9 @@ func TestUserListPrintsTabAlignedTable(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("run() = %d, want 0; stderr = %q", code, stderr.String())
 	}
-	want := "EMAIL\tNAME\tROLE\tSTATUS\n" +
-		"owner@example.com\tOwner\towner\tactive\n" +
-		"member@example.com\tMember\tmember\tdeactivated\n"
+	want := "EMAIL\tNAME\tROLE\tKIND\tSTATUS\n" +
+		"owner@example.com\tOwner\towner\thuman\tactive\n" +
+		"bot@agents.invalid\tBot\tmember\tagent\tdeactivated\n"
 	if got := collapseColumns(stdout.String()); got != collapseColumns(want) {
 		t.Fatalf("stdout = %q, want columns matching %q", stdout.String(), want)
 	}

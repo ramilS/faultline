@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -47,6 +49,16 @@ func TestReadmeDescribesEveryMCPTool(t *testing.T) {
 				t.Errorf("README's %s connection does not describe %s", name, tool.Name)
 			}
 		}
+	}
+}
+
+func TestReadmeListsExactlyTheToolsOfAnAgent(t *testing.T) {
+	_, section, _ := strings.Cut(readRepositoryFile(t, "README.md"), "Over MCP an agent has only these tools: ")
+	listed, _, _ := strings.Cut(section, ".")
+	documented := strings.FieldsFunc(listed, func(character rune) bool { return character != '_' && !unicode.IsLetter(character) })
+	slices.Sort(documented)
+	if !slices.Equal(documented, agentReadTools) {
+		t.Errorf("README gives an agent %q, want %q", documented, agentReadTools)
 	}
 }
 

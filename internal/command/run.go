@@ -13,6 +13,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/faultline/internal/agent"
 	"github.com/ramilS/faultline/internal/api"
 	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/app"
@@ -239,7 +240,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	if database.MFA != nil {
 		mfaService = auth.NewMFA(database.Users, database.Sessions, database.MFA, auth.ServiceOptions{Audit: reportAudit, MembersUseSSOOnly: membersUseSSOOnly})
 	}
-	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{Invites: database.Invites, MembersUseSSOOnly: membersUseSSOOnly})
+	userAdminService := auth.NewAdministration(database.Users, database.Sessions, auth.ServiceOptions{Invites: database.Invites, MembersUseSSOOnly: membersUseSSOOnly, Audit: reportAudit})
+	apiTokenService := apitoken.NewService(database.APITokens, apitoken.Options{})
 	scopeResolver := access.NewResolver(database.Access)
 	projectService := project.NewService(database.Projects, database.Keys)
 	artifactService := artifactauth.NewService(database.ArtifactTokens, artifactauth.Options{})
@@ -509,7 +511,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		InviteAcceptService:        authService,
 		AccountSessionService:      auth.NewAccountSessions(database.SessionDirectory, nil),
 		MFAService:                 mfaService,
-		APITokenService:            apitoken.NewService(database.APITokens, apitoken.Options{}),
+		APITokenService:            apiTokenService,
+		AgentService:               agent.NewService(database.Agents, apiTokenService, reportAudit),
 		OAuthService:               oauthService,
 		ProjectService:             projectService,
 		ArtifactService:            artifactService,

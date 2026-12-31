@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/faultline/internal/agent"
 	"github.com/ramilS/faultline/internal/api"
 	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/artifactauth"
@@ -290,16 +291,18 @@ func startMemberServer(t *testing.T, options memberServerOptions) (*httptest.Ser
 		tracker.NewHTTPProvider(netguard.NewClient(netguard.Transport(options.trackerNetwork), tracker.RequestTimeout)),
 		tracker.Options{PublicURL: settingsPublicURL, Network: options.trackerNetwork})
 	audit := &auditRecorder{}
+	apiTokens := apitoken.NewService(storagepostgres.NewAPITokenRepository(pool), apitoken.Options{})
 	dependencies := Dependencies{
 		OAuthService:         oauthService,
 		NotificationService:  notificationService,
 		TrackerService:       trackerService,
 		Database:             pool,
 		AuthService:          authService,
-		UserAdminService:     auth.NewAdministration(authRepositories.Users, authRepositories.Sessions, auth.ServiceOptions{}),
+		UserAdminService:     auth.NewAdministration(authRepositories.Users, authRepositories.Sessions, auth.ServiceOptions{Audit: audit.record}),
 		ProjectService:       project.NewService(projectRepositories.Projects, projectRepositories.Keys),
 		ArtifactService:      artifactauth.NewService(storagepostgres.NewArtifactTokenRepository(pool), artifactauth.Options{}),
-		APITokenService:      apitoken.NewService(storagepostgres.NewAPITokenRepository(pool), apitoken.Options{}),
+		APITokenService:      apiTokens,
+		AgentService:         agent.NewService(storagepostgres.NewAgentRepository(pool), apiTokens, audit.record),
 		ArtifactCatalog:      storagepostgres.NewArtifactCatalogRepository(pool),
 		SourceMaps:           storagepostgres.NewSourceMapRepository(pool),
 		IssueService:         issue.NewService(storagepostgres.NewIssueRepository(pool)),

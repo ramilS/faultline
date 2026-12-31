@@ -85,6 +85,7 @@ type MCPHandler struct {
 	audit        func(string)
 	transport    *mcp.StreamableHTTPHandler
 	schemas      *mcp.SchemaCache
+	agentCalls   *limiterSet
 }
 
 type mcpCaller struct {
@@ -97,10 +98,13 @@ type mcpConnection struct {
 	canWrite   bool
 	admin      bool
 	credential string
+	tokenID    int64
 }
 
 func (c mcpCaller) instructions() string {
 	switch {
+	case c.user.IsAgent():
+		return mcpAgentInstructions
 	case !c.connection.admin:
 		return mcpInstructions
 	case c.user.IsOwner():
@@ -121,7 +125,7 @@ func NewMCPHandler(dependencies MCPDependencies, options Options) *MCPHandler {
 	if audit == nil {
 		audit = func(string) {}
 	}
-	handler := &MCPHandler{dependencies: dependencies, reportError: reportError, audit: audit, schemas: mcp.NewSchemaCache()}
+	handler := &MCPHandler{dependencies: dependencies, reportError: reportError, audit: audit, schemas: mcp.NewSchemaCache(), agentCalls: newLimiterSet(agentRequestsPerMinute, time.Minute)}
 	handler.transport = mcp.NewStreamableHTTPHandler(handler.serverFor, &mcp.StreamableHTTPOptions{
 		Stateless:           true,
 		JSONResponse:        true,
@@ -155,6 +159,13 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
+	if user.IsAgent() {
+		if retry, ok := h.agentCalls.allow(connection.tokenID); !ok {
+			writeRetryAfter(w, retry)
+			writeError(w, http.StatusTooManyRequests, "too many requests")
+			return
+		}
+	}
 	scope, err := h.dependencies.Scopes.ScopeFor(r.Context(), user)
 	if err != nil {
 		h.reportError(fmt.Errorf("resolve project scope: %w", err))
@@ -172,6 +183,7 @@ func (h *MCPHandler) authenticate(ctx context.Context, raw string) (auth.User, m
 			canWrite:   granted.Scope.AllowsWrite(),
 			admin:      granted.Scope == apitoken.ScopeAdmin,
 			credential: fmt.Sprintf("api token %d", granted.TokenID),
+			tokenID:    granted.TokenID,
 		}, err
 	}
 	if h.dependencies.OAuth == nil {
@@ -220,7 +232,10 @@ func (h *MCPHandler) serverFor(r *http.Request) *mcp.Server {
 		server.AddReceivingMiddleware(h.auditToolCalls(caller))
 		return server
 	}
-	addIssueTools(server, tools)
+	addIssueReadTools(server, tools)
+	if !caller.user.IsAgent() {
+		addIssueWriteTools(server, tools)
+	}
 	return server
 }
 
@@ -243,7 +258,7 @@ func (h *MCPHandler) auditToolCalls(caller mcpCaller) mcp.Middleware {
 	}
 }
 
-func addIssueTools(server *mcp.Server, tools mcpTools) {
+func addIssueReadTools(server *mcp.Server, tools mcpTools) {
 	readOnly := readOnlyTool()
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "search_issues",
@@ -273,18 +288,29 @@ func addIssueTools(server *mcp.Server, tools mcpTools) {
 		Description: "Read one event by its event id, with the full payload and the symbolicated stack trace.",
 		Annotations: readOnly,
 	}, tools.getEvent)
+	addTagValuesTool(server, tools)
+	if tools.handler.dependencies.Feedback != nil {
+		addFeedbackTool(server, tools)
+	}
+	if tools.handler.dependencies.Trackers == nil {
+		return
+	}
+	if tools.caller.user.IsAgent() {
+		addAgentTaskTool(server, tools)
+		return
+	}
+	addTaskTools(server, tools)
+}
+
+func addIssueWriteTools(server *mcp.Server, tools mcpTools) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "update_issue",
 		Description: updateIssueDescription,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true},
 	}, tools.updateIssue)
-	addTagValuesTool(server, tools)
 	addMergeTool(server, tools)
-	if tools.handler.dependencies.Feedback != nil {
-		addFeedbackTool(server, tools)
-	}
 	if tools.handler.dependencies.Trackers != nil {
-		addTaskTools(server, tools)
+		addCreateTaskTool(server, tools)
 	}
 }
 
@@ -592,5 +618,10 @@ func (t mcpTools) getEvent(ctx context.Context, _ *mcp.CallToolRequest, input ge
 	if err != nil {
 		return nil, nil, err
 	}
-	return nil, eventOutput{Event: toEventResponse(event), URL: t.links().event(slug, event.IssueID, eventID.String()), Notice: issuedigest.UntrustedNotice}, nil
+	notice := issuedigest.UntrustedNotice
+	if t.caller.user.IsAgent() && len(event.Payload) > agentPayloadLimit {
+		event.Payload = nil
+		notice = agentPayloadNotice + " " + notice
+	}
+	return nil, eventOutput{Event: toEventResponse(event), URL: t.links().event(slug, event.IssueID, eventID.String()), Notice: notice}, nil
 }

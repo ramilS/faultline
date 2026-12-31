@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { messageFor } from "@/errors";
 import { AccessSelect } from "@/features/account/AccessSelect";
+import { grantableAccess } from "@/features/account/accessLevel";
 import { useSession } from "@/features/auth/SessionProvider";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -218,7 +219,7 @@ function ConsentDetails({ consent, email, isOwner, pending, refused, onDecide }:
         <AccessSelect
           id="oauth-consent-access"
           value={access}
-          isOwner={isOwner}
+          levels={grantableAccess(isOwner)}
           describedBy="oauth-consent-access-hint"
           onChange={setAccess}
         />

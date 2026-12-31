@@ -822,6 +822,7 @@ export interface ManagedUser {
   email: string;
   name: string;
   role: UserRole;
+  kind: "human" | "agent";
   deactivated_at: string | null;
   created_at: string;
 }
@@ -924,6 +925,17 @@ export interface ApiToken {
 export interface CreatedApiToken {
   token: ApiToken;
   raw_token: string;
+}
+
+/** An autonomous AI agent: it reads issues over MCP and never signs in. */
+export interface Agent {
+  id: number;
+  name: string;
+  email: string;
+  created_at: string;
+  deactivated_at: string | null;
+  projects: { id: number; slug: string; name: string }[];
+  tokens: ApiToken[];
 }
 
 // AssignableUser mirrors the server's deliberately narrow
@@ -1243,6 +1255,10 @@ export interface FaultlineApi {
   listApiTokens(): Promise<ApiToken[]>;
   createApiToken(name: string, expiresInDays: number | null, scope: AccessLevel): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
+  listAgents(): Promise<Agent[]>;
+  createAgent(name: string, projectIds: number[]): Promise<Agent>;
+  createAgentToken(agentId: number, name: string, expiresInDays: number | null, scope: AccessLevel): Promise<CreatedApiToken>;
+  revokeAgentToken(agentId: number, tokenId: number): Promise<void>;
   describeOAuthRequest(rid: string): Promise<OAuthRequestState>;
   decideOAuthRequest(rid: string, approve: boolean, access: AccessLevel): Promise<OAuthRequestState>;
   listConnectedApps(): Promise<ConnectedApp[]>;
@@ -1678,6 +1694,22 @@ export function createApi(fetchImpl: FetchLike = fetch): FaultlineApi {
     revokeApiToken: async (id) => {
       await request<void>(fetchImpl, `${apiTokensPath}/${id}/revoke`, { method: "POST", expectNoContent: true });
     },
+    listAgents: async () => {
+      const body = await request<{ agents: Agent[] }>(fetchImpl, agentsPath, { method: "GET" });
+      return body.agents;
+    },
+    createAgent: async (name, projectIds) => {
+      const body = await request<{ agent: Agent }>(fetchImpl, agentsPath, { method: "POST", json: { name, project_ids: projectIds } });
+      return body.agent;
+    },
+    createAgentToken: async (agentId, name, expiresInDays, scope) =>
+      request<CreatedApiToken>(fetchImpl, `${agentsPath}/${agentId}/tokens`, {
+        method: "POST",
+        json: { name, expires_in_days: expiresInDays, scope }
+      }),
+    revokeAgentToken: async (agentId, tokenId) => {
+      await request<void>(fetchImpl, `${agentsPath}/${agentId}/tokens/${tokenId}/revoke`, { method: "POST", expectNoContent: true });
+    },
     describeOAuthRequest: async (rid) =>
       request<OAuthRequestState>(fetchImpl, `${oauthRequestsPath}/${encodeURIComponent(rid)}`, { method: "GET" }),
     decideOAuthRequest: async (rid, approve, access) =>
@@ -1783,6 +1815,7 @@ const telegramPath = "/api/v1/auth/telegram";
 export const loginMfaPath = "/api/v1/auth/login/mfa";
 const mfaPath = "/api/v1/auth/mfa";
 const apiTokensPath = "/api/v1/auth/tokens";
+const agentsPath = "/api/v1/agents";
 const oauthRequestsPath = "/api/v1/oauth/requests";
 const connectedAppsPath = "/api/v1/oauth/grants";
 const globalScrubbingPath = "/api/v1/settings/data-scrubbing";

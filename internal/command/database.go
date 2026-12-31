@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ramilS/faultline/internal/access"
+	"github.com/ramilS/faultline/internal/agent"
 	"github.com/ramilS/faultline/internal/apitoken"
 	"github.com/ramilS/faultline/internal/artifactauth"
 	"github.com/ramilS/faultline/internal/artifactcatalog"
@@ -54,6 +55,7 @@ type runtimeDatabase struct {
 	Access           access.Repository
 	ArtifactTokens   artifactauth.Repository
 	APITokens        apitoken.Repository
+	Agents           agent.Repository
 	SavedFilters     savedfilter.Repository
 	OAuth            oauth.Repository
 	DigestLinks      digestlink.Repository
@@ -183,6 +185,7 @@ func assembleDatabase(ctx context.Context, configuration config.DatabaseConfig, 
 		Access:               storagepostgres.NewAccessRepository(pool),
 		ArtifactTokens:       storagepostgres.NewArtifactTokenRepository(pool),
 		APITokens:            storagepostgres.NewAPITokenRepository(pool),
+		Agents:               storagepostgres.NewAgentRepository(pool),
 		SavedFilters:         storagepostgres.NewSavedFilterStore(pool),
 		OAuth:                storagepostgres.NewOAuthRepository(pool),
 		DigestLinks:          storagepostgres.NewDigestLinkRepository(pool),

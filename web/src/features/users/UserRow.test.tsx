@@ -11,6 +11,7 @@ const OWNER: ListedUser = {
   name: "Ada",
   email: "ada@example.com",
   role: "owner",
+  kind: "human",
   deactivated_at: null,
   created_at: "2026-09-01T00:00:00Z",
   mfa_enabled: false

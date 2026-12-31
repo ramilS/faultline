@@ -273,3 +273,31 @@ func TestLoginWithIdentityResolvesConcurrentFirstSignIn(t *testing.T) {
 		t.Fatalf("findCalls = %d, want at least 2 — the retry lookup never happened", identities.findCalls)
 	}
 }
+
+func TestLoginWithIdentityNeverReachesAnAgent(t *testing.T) {
+	agent := User{ID: 7, Email: AgentEmail("x1"), Role: RoleMember, Kind: KindAgent}
+	claims := testClaims
+	claims.Email = agent.Email
+	for name, tc := range map[string]struct {
+		users      *fakeUsers
+		identities *fakeIdentities
+	}{
+		"an identity asserting its address":   {&fakeUsers{user: agent}, &fakeIdentities{}},
+		"an identity already linked to it":    {&fakeUsers{user: agent}, &fakeIdentities{bySubject: map[string]User{"sub-1": agent}}},
+		"an unused address in its own domain": {&fakeUsers{findErr: ErrNotFound}, &fakeIdentities{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions := &fakeSessions{}
+
+			_, token, err := newIdentityService(tc.users, tc.identities, sessions).
+				LoginWithIdentity(context.Background(), googleSource, claims, SessionClient{})
+
+			if !errors.Is(err, ErrInvalidCredentials) || token != "" {
+				t.Fatalf("token = %q, err = %v, want ErrInvalidCredentials", token, err)
+			}
+			if len(tc.identities.linked)+len(tc.identities.created)+len(sessions.creates) != 0 {
+				t.Fatalf("linked %v, created %v, sessions %v", tc.identities.linked, tc.identities.created, sessions.creates)
+			}
+		})
+	}
+}

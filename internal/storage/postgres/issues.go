@@ -592,6 +592,7 @@ func (repository *issueRepository) CanBeAssigned(ctx context.Context, issueID, u
 			JOIN users u ON u.id = $2
 			WHERE i.id = $1
 			  AND u.deactivated_at IS NULL
+			  AND u.kind = 'human'
 			  AND (u.role = 'owner' OR EXISTS (
 			      SELECT 1
 			      FROM group_members gm

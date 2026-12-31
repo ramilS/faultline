@@ -17,7 +17,7 @@ var _ auth.IdentityRepository = (*identityRepository)(nil)
 func (repository *identityRepository) FindUserBySubject(ctx context.Context, provider, subject string) (auth.User, error) {
 	var user auth.User
 	err := repository.pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.name, u.role, u.deactivated_at, u.created_at
+		SELECT u.id, u.email, u.name, u.role, u.kind, u.deactivated_at, u.created_at
 		FROM user_identities i
 		JOIN users u ON u.id = i.user_id
 		WHERE i.provider = $1 AND i.subject = $2
@@ -26,6 +26,7 @@ func (repository *identityRepository) FindUserBySubject(ctx context.Context, pro
 		&user.Email,
 		&user.Name,
 		&user.Role,
+		&user.Kind,
 		&user.DeactivatedAt,
 		&user.CreatedAt,
 	)
@@ -58,12 +59,13 @@ func (repository *identityRepository) CreateWithIdentity(ctx context.Context, pr
 	err = tx.QueryRow(ctx, `
 		INSERT INTO users (email, name, password_hash, role)
 		VALUES ($1, $2, NULL, $3)
-		RETURNING id, email, name, role, deactivated_at, created_at
+		RETURNING id, email, name, role, kind, deactivated_at, created_at
 	`, input.Email, input.Name, string(input.Role)).Scan(
 		&user.ID,
 		&user.Email,
 		&user.Name,
 		&user.Role,
+		&user.Kind,
 		&user.DeactivatedAt,
 		&user.CreatedAt,
 	)

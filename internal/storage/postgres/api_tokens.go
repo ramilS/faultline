@@ -85,14 +85,14 @@ func (repository *apiTokenRepository) FindByPrefix(ctx context.Context, prefix s
 	)
 	err := repository.pool.QueryRow(ctx, `
 		SELECT `+personalAccessColumns+`,
-			u.id, u.email, u.name, u.role, u.deactivated_at, u.created_at
+			u.id, u.email, u.name, u.role, u.kind, u.deactivated_at, u.created_at
 		FROM api_tokens AS t
 		JOIN users AS u ON u.id = t.user_id
 		WHERE t.token_prefix = $1
 	`, prefix).Scan(
 		&token.ID, &token.UserID, &token.Name, &token.TokenPrefix, &storedHash, &token.Scope,
 		&token.CreatedAt, &token.LastUsedAt, &token.ExpiresAt, &token.RevokedAt,
-		&user.ID, &user.Email, &user.Name, &user.Role, &user.DeactivatedAt, &user.CreatedAt,
+		&user.ID, &user.Email, &user.Name, &user.Role, &user.Kind, &user.DeactivatedAt, &user.CreatedAt,
 	)
 	if err != nil {
 		return apitoken.Token{}, auth.User{}, translateAPITokenError("find api token", err)
