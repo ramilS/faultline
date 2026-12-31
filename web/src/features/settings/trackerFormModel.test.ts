@@ -159,8 +159,8 @@ test("an instance tracker serves all projects or a chosen list", () => {
 
 test("the list says where tasks go", () => {
   assert.equal(describeDestination({ ...custom, kind: "linear", settings: { team: "ENG" } }), "Team ENG");
-  assert.equal(describeDestination(github), "acme/shop · https://api.github.com");
-  assert.equal(describeDestination({ ...custom, kind: "jira", target: "https://acme.atlassian.net", settings: { project: "SHOP" } }), "SHOP · https://acme.atlassian.net");
+  assert.equal(describeDestination(github), "acme/shop at https://api.github.com");
+  assert.equal(describeDestination({ ...custom, kind: "jira", target: "https://acme.atlassian.net", settings: { project: "SHOP" } }), "SHOP at https://acme.atlassian.net");
   assert.equal(describeDestination(custom), "PUT https://tracker.example.com/api/issues");
 });
 

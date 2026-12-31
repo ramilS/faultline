@@ -7,6 +7,7 @@ import { NotFoundPage } from "@/app/NotFoundPage";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,14 +43,16 @@ function ProjectGeneralScreen({ slug }: { slug: string }) {
         title="General"
         description={isOwner ? undefined : "Changed by an owner."}
       />
-      <div className="p-4 sm:p-6">
-        {state.status === "loading" && <Skeleton className="h-48 w-full max-w-2xl" />}
+      <div className="max-w-3xl p-4 sm:p-6">
+        {state.status === "loading" && <Skeleton className="h-48 w-full" />}
         {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
         {project !== undefined && (
-          <div className="space-y-8">
-            <ProjectForm key={project.id} project={project} editable={isOwner} onSaved={reload} />
+          <div className="space-y-4">
+            <SettingsCard id="project" title="Project">
+              <ProjectForm key={project.id} project={project} editable={isOwner} onSaved={reload} />
+            </SettingsCard>
             {isOwner && (
-              <p className="text-muted-foreground max-w-2xl text-sm">
+              <p className="text-muted-foreground text-sm">
                 Members reach this project through{" "}
                 <Link to="/settings/groups" className="underline underline-offset-4">
                   groups
@@ -99,7 +102,7 @@ function ProjectForm({ project, editable, onSaved }: ProjectFormProps) {
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="max-w-2xl space-y-6">
+    <form onSubmit={(event) => void submit(event)} className="space-y-6">
       <div className="space-y-2">
         <Label htmlFor="project-name">Name</Label>
         <Input

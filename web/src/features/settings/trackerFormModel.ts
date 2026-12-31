@@ -198,11 +198,11 @@ export function describeDestination({ kind, target, settings }: TrackerIntegrati
     case "linear":
       return `Team ${settings.team ?? ""}`;
     case "github":
-      return `${settings.repository ?? ""} · ${target}`;
+      return `${settings.repository ?? ""} at ${target}`;
     case "http":
       return `${settings.method ?? "POST"} ${target}`;
     default:
-      return `${settings.project ?? ""} · ${target}`;
+      return `${settings.project ?? ""} at ${target}`;
   }
 }
 

@@ -125,7 +125,8 @@ describe("FiltersPage", () => {
     expect(screen.getByRole("checkbox", { name: "Cross-origin script errors" }).getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText(/1,234 events dropped/)).toBeTruthy();
     expect(screen.getByText("1 event dropped")).toBeTruthy();
-    expect(screen.getByLabelText("Rule 1 pattern")).toHaveProperty("value", "*-preview");
+    expect(screen.getByText("*-preview")).toBeTruthy();
+    expect(screen.queryByLabelText("Rule 1 pattern")).toBeNull();
     expect(getInboundFilters).toHaveBeenCalledWith("acme");
   });
 
@@ -152,6 +153,20 @@ describe("FiltersPage", () => {
         { kind: "user_agent", mode: "regex", pattern: "MSIE" }
       ]
     });
+  });
+
+  it("keeps the keyboard on the button that opens and closes a rule", async () => {
+    getInboundFilters.mockResolvedValue(current);
+    renderPage();
+    const toggle = await screen.findByRole("button", { name: "Edit rule 1" });
+    toggle.focus();
+
+    fireEvent.click(toggle);
+    screen.getByLabelText("Rule 1 pattern");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close rule 1" }));
+
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText("Rule 1 pattern")).toBeNull();
   });
 
   it("removes a rule", async () => {
@@ -183,7 +198,8 @@ describe("FiltersPage", () => {
     );
     renderPage();
 
-    fireEvent.change(await screen.findByLabelText("Rule 1 pattern"), { target: { value: "(" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit rule 1" }));
+    fireEvent.change(screen.getByLabelText("Rule 1 pattern"), { target: { value: "(" } });
     fireEvent.click(screen.getByRole("button", { name: "Save filters" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("pattern is not valid RE2");

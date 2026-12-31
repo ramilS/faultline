@@ -7,6 +7,7 @@ import { NotFoundPage } from "@/app/NotFoundPage";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -48,18 +49,20 @@ function DataScrubbingScreen({ slug }: { slug: string }) {
             : "Redact passwords, tokens and card numbers from events before they are stored. Scrubbing is configured by an owner."
         }
       />
-      <div className="space-y-4 p-4 sm:p-6">
+      <div className="max-w-3xl space-y-4 p-4 sm:p-6">
         {state.status === "loading" && <Skeleton className="h-48 w-full" />}
         {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
         {state.status === "ready" && (
           <>
             <DefaultProtection fields={state.value.default_fields} scope="project" />
-            <ScrubbingForm
-              slug={slug}
-              initial={state.value}
-              editable={isOwner}
-              onSaved={(stored) => replace({ ...state.value, ...stored })}
-            />
+            <SettingsCard id="scrubbing" title="Scrubbing in this project">
+              <ScrubbingForm
+                slug={slug}
+                initial={state.value}
+                editable={isOwner}
+                onSaved={(stored) => replace({ ...state.value, ...stored })}
+              />
+            </SettingsCard>
           </>
         )}
       </div>
@@ -129,7 +132,7 @@ function ScrubbingForm({ slug, initial, editable, onSaved }: ScrubbingFormProps)
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="max-w-2xl space-y-6">
+    <form onSubmit={(event) => void submit(event)} className="space-y-6">
       <div className="flex items-start gap-3">
         <Checkbox
           id="scrub-enabled"

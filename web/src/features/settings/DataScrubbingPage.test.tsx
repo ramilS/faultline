@@ -128,6 +128,7 @@ describe("DataScrubbingPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await screen.findByText("Saved.");
+    fireEvent.click(screen.getByRole("button", { name: "Edit rule 1" }));
     fireEvent.change(screen.getByLabelText("Rule 1 pattern"), { target: { value: "q" } });
 
     expect(screen.queryByText("Saved.")).toBeNull();

@@ -42,7 +42,7 @@ export function RuleRow({ rule, position, isFirst, isLast, canManage, onMove, on
           </code>
           {isSystemManaged && (
             <Badge variant="outline" title={SYSTEM_RULE_EXPLANATION}>
-              System · merge alias
+              Merge alias
             </Badge>
           )}
         </div>

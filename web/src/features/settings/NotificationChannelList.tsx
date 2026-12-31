@@ -7,7 +7,8 @@ import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CHANNEL_KINDS, channelHealth, describeProjects, describeTriggers } from "@/features/settings/notificationChannelFormModel";
+import { CHANNEL_KINDS, channelHealth, describeTriggers } from "@/features/settings/notificationChannelFormModel";
+import { describeProjects } from "@/features/settings/sharedScope";
 
 interface NotificationChannelListProps {
   channels: readonly NotificationChannel[];

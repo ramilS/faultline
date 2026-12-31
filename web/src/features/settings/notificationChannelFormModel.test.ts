@@ -5,7 +5,6 @@ import type { NotificationChannel } from "../../api.ts";
 import {
   channelFormErrors,
   channelHealth,
-  describeProjects,
   describeTriggers,
   hasChannelFormError,
   initialChannelFormValues,
@@ -330,10 +329,4 @@ test("an instance channel sends its projects and needs at least one unless it ta
   assert.deepEqual(toChannelInput(values({ allProjects: true, projects: ["shop"] }), false, true).projects, []);
   assert.equal("projects" in toChannelInput(chosen, false), false);
   assert.equal("all_projects" in toChannelInput(chosen, false), false);
-});
-
-test("describeProjects names an instance channel's projects and nothing for a project's own", () => {
-  assert.equal(describeProjects({ ...stored, all_projects: true }), "All projects");
-  assert.equal(describeProjects({ ...stored, projects: ["billing", "shop"] }), "billing, shop");
-  assert.equal(describeProjects(stored), null);
 });

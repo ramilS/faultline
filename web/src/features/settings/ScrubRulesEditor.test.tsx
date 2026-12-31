@@ -60,6 +60,7 @@ describe("ScrubRulesEditor", () => {
     const note = screen.getByText("Runs after the built-in scrubbing.");
     expect(screen.getByRole("group", { name: "Rule 2" }).contains(note)).toBe(true);
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit rule 2" }));
     fireEvent.change(screen.getByLabelText("Rule 2 pattern"), { target: { value: "order-\\d+" } });
     expect(latest[1]).toEqual({ ...later, pattern: "order-\\d+" });
   });
@@ -239,8 +240,9 @@ describe("ScrubRulesEditor", () => {
   it("is read-only for a member: no add dialog and no preview", () => {
     render(<Harness initial={[{ name: "n", pattern: "p", replacement: "" }]} editable={false} />);
 
-    expect(screen.getByLabelText("Rule 1 pattern")).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "Remove rule 1" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("group", { name: "Rule 1" }).textContent).toContain("p becomes [Filtered]");
+    expect(screen.queryByRole("button", { name: "Edit rule 1" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove rule 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Add rule" })).toBeNull();
     expect(screen.queryByLabelText("Test sample")).toBeNull();
   });
@@ -249,7 +251,22 @@ describe("ScrubRulesEditor", () => {
     render(<Harness initial={[{ name: "n", pattern: "p", replacement: "" }]} disabled />);
 
     expect(screen.getByRole("button", { name: "Add rule" })).toHaveProperty("disabled", true);
-    expect(screen.getByLabelText("Rule 1 pattern")).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Edit rule 1" })).toHaveProperty("disabled", true);
+  });
+
+  it("shows the number a refusal names a rule by", () => {
+    render(<Harness initial={[{ name: "a", pattern: "p", replacement: "" }, { name: "b", pattern: "q", replacement: "" }]} />);
+
+    screen.getByText("2. b");
+  });
+
+  it("closes the open rule when another is removed", () => {
+    render(<Harness initial={[{ name: "a", pattern: "p", replacement: "" }, { name: "b", pattern: "q", replacement: "" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit rule 1" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove rule 1" }));
+
+    expect(screen.queryByLabelText("Rule 1 pattern")).toBeNull();
   });
 
   it("stops adding rules at the limit and says why", () => {
@@ -268,6 +285,7 @@ describe("ScrubRulesEditor", () => {
     let latest: ScrubRule[] = [];
     render(<Harness initial={[{ name: "n", pattern: "p", replacement: "r" }]} onRules={(rules) => (latest = rules)} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit rule 1" }));
     fireEvent.change(screen.getByLabelText(label), { target: { value: "renamed" } });
 
     expect(latest).toEqual([expected]);
@@ -276,6 +294,7 @@ describe("ScrubRulesEditor", () => {
   it("bounds the rule fields", () => {
     render(<Harness initial={[{ name: "n", pattern: "p", replacement: "" }]} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit rule 1" }));
     expect(screen.getByLabelText("Rule 1 name")).toHaveProperty("maxLength", 64);
     expect(screen.getByLabelText("Rule 1 pattern")).toHaveProperty("maxLength", 512);
     expect(screen.getByLabelText("Rule 1 replacement")).toHaveProperty("maxLength", 128);

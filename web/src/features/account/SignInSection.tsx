@@ -329,7 +329,6 @@ export function SignInSection() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="text-destructive hover:text-destructive"
                   onClick={() => goTo({ kind: "disable" })}
                 >
                   Turn off

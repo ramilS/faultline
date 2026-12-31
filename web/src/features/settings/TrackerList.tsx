@@ -6,7 +6,7 @@ import { STACKED_ROWS_BELOW_MD } from "@/components/stackedTable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { describeProjects } from "@/features/settings/notificationChannelFormModel";
+import { describeProjects } from "@/features/settings/sharedScope";
 import { describeDestination } from "@/features/settings/trackerFormModel";
 import { TRACKER_KINDS } from "@/features/settings/trackerKinds";
 

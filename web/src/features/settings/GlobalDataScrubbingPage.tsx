@@ -5,6 +5,7 @@ import { INSTANCE_SCRUBBING_LABEL } from "@/app/navItems";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DefaultProtection } from "@/features/settings/DefaultProtection";
@@ -26,13 +27,15 @@ export function GlobalDataScrubbingPage() {
         title={INSTANCE_SCRUBBING_LABEL}
         description="Rules also apply to projects that switch scrubbing off. Events received after a change are scrubbed within about 30 seconds."
       />
-      <div className="space-y-4 p-4 sm:p-6">
+      <div className="max-w-3xl space-y-4 p-4 sm:p-6">
         {state.status === "loading" && <Skeleton className="h-48 w-full" />}
         {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
         {state.status === "ready" && (
           <>
             <DefaultProtection fields={state.value.default_fields} scope="instance" />
-            <GlobalScrubbingForm initial={state.value} onSaved={(stored) => replace({ ...state.value, ...stored })} />
+            <SettingsCard id="scrubbing" title="Scrubbing in every project">
+              <GlobalScrubbingForm initial={state.value} onSaved={(stored) => replace({ ...state.value, ...stored })} />
+            </SettingsCard>
           </>
         )}
       </div>
@@ -67,7 +70,7 @@ function GlobalScrubbingForm({ initial, onSaved }: GlobalScrubbingFormProps) {
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="max-w-2xl space-y-6">
+    <form onSubmit={(event) => void submit(event)} className="space-y-6">
       <ScrubRulesEditor
         rules={rules}
         editable

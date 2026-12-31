@@ -38,12 +38,12 @@ describe("GlobalDataScrubbingPage", () => {
     previewGlobal.mockReset();
   });
 
-  it("shows the stored instance-wide rules", async () => {
+  it("shows the stored rules for all projects", async () => {
     getGlobal.mockResolvedValue({ rules: [{ name: "Telegram", pattern: "bot\\d+", replacement: "" }], default_fields: defaultFields });
 
     renderPage();
 
-    expect(await screen.findByLabelText("Rule 1 pattern")).toHaveProperty("value", "bot\\d+");
+    expect((await screen.findByRole("group", { name: "Rule 1" })).textContent).toContain("bot\\d+ becomes [Filtered]");
   });
 
   it("saves the edited rules", async () => {
@@ -78,6 +78,7 @@ describe("GlobalDataScrubbingPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await screen.findByText("Saved.");
+    fireEvent.click(screen.getByRole("button", { name: "Edit rule 1" }));
     fireEvent.change(screen.getByLabelText("Rule 1 pattern"), { target: { value: "q" } });
 
     expect(screen.queryByText("Saved.")).toBeNull();

@@ -44,8 +44,8 @@ export function ProjectRateLimitForm({ project, editable, onSaved }: ProjectRate
       title="Project rate limit"
       description={
         <>
-            Caps the events this project accepts across all of its keys, on top of each key's own limit. SDKs over the
-            limit get <code>429</code> with <code>Retry-After</code> and back off.
+          Caps the events this project accepts across all of its keys, on top of each key's own limit. SDKs over the
+          limit get <code>429</code> with <code>Retry-After</code> and back off.
         </>
       }
     >

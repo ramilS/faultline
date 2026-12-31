@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useProjectName } from "@/features/projects/useProjectName";
 import { AllProjectsSection } from "@/features/settings/AllProjectsSection";
 import { DeleteTrackerDialog } from "@/features/settings/DeleteTrackerDialog";
-import { servesProject } from "@/features/settings/notificationChannelFormModel";
+import { servesProject } from "@/features/settings/sharedScope";
 import { TrackerDialog } from "@/features/settings/TrackerDialog";
 import { SharedTrackerList, TrackerList } from "@/features/settings/TrackerList";
 import { TrackerPreviewDialog } from "@/features/settings/TrackerPreviewDialog";

@@ -17,7 +17,7 @@ import { NotificationAttemptsDialog } from "@/features/settings/NotificationAtte
 import { NotificationChannelDialog } from "@/features/settings/NotificationChannelDialog";
 import { AllProjectsSection } from "@/features/settings/AllProjectsSection";
 import { NotificationChannelList, SharedChannelList } from "@/features/settings/NotificationChannelList";
-import { servesProject } from "@/features/settings/notificationChannelFormModel";
+import { servesProject } from "@/features/settings/sharedScope";
 import { ProjectMuteRulesCard } from "@/features/settings/ProjectMuteRulesCard";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useProjectName } from "@/features/projects/useProjectName";

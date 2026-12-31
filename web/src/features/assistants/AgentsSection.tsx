@@ -74,7 +74,7 @@ export function AgentsSection() {
         <p className="text-muted-foreground text-sm">No agents yet.</p>
       )}
       {state.status === "ready" && state.value.length > 0 && (
-        <ul className="space-y-3" aria-label="Agents">
+        <ul className="divide-border divide-y" aria-label="Agents">
           {state.value.map((agent) => (
             <AgentCard
               key={agent.id}
@@ -133,7 +133,7 @@ interface AgentCardProps {
 function AgentCard({ agent, busy, onNewToken, onRevoke, onDisable, onEnable }: AgentCardProps) {
   const disabled = agent.deactivated_at !== null;
   return (
-    <li className="rounded-md border p-4" aria-label={agent.name}>
+    <li className="py-4 first:pt-0 last:pb-0" aria-label={agent.name}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -162,7 +162,6 @@ function AgentCard({ agent, busy, onNewToken, onRevoke, onDisable, onEnable }: A
                 type="button"
                 variant="outline"
                 size="sm"
-                className="text-destructive hover:text-destructive"
                 disabled={busy}
                 onClick={onDisable}
                 aria-label={`Disable ${agent.name}`}

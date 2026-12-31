@@ -37,12 +37,7 @@ export function AllowedDomainsForm({ project, editable, onSaved }: AllowedDomain
     <SettingsCard
       id="allowed-domains-card"
       title="Allowed domains"
-      description={
-        <>
-            Browser pages on other sites cannot send events with this project's DSN. Requests without an Origin or
-            Referer header, such as those from server SDKs, are always accepted.
-        </>
-      }
+      description="Browser pages on other sites cannot send events with this project's DSN. Requests without an Origin or Referer header, such as those from server SDKs, are always accepted."
     >
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <div className="space-y-2">

@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import type { InboundFilterPreset, InboundFilterPresetId, InboundFilters } from "@/api";
@@ -190,45 +190,70 @@ interface RuleEditorProps {
   onRemove: () => void;
 }
 
+function labelOf<T extends string>(options: ReadonlyArray<{ value: T; label: string }>, value: T): string {
+  return options.find((option) => option.value === value)?.label ?? value;
+}
+
 function RuleEditor({ rule, position, onChange, onRemove }: RuleEditorProps) {
+  const [open, setOpen] = useState(rule.pattern === "");
+
   return (
-    <li className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={rule.kind} onValueChange={(value) => onChange({ kind: value as RuleDraft["kind"] })}>
-          <SelectTrigger aria-label={`Rule ${position} field`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {RULE_KINDS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={rule.mode} onValueChange={(value) => onChange({ mode: value as RuleDraft["mode"] })}>
-          <SelectTrigger aria-label={`Rule ${position} pattern type`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {RULE_MODES.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          aria-label={`Rule ${position} pattern`}
-          value={rule.pattern}
-          maxLength={512}
-          onChange={(event) => onChange({ pattern: event.target.value })}
-          className="min-w-48 flex-1 font-mono"
-        />
-        <Button type="button" variant="ghost" size="icon" aria-label={`Remove rule ${position}`} onClick={onRemove}>
-          <Trash2 aria-hidden="true" />
-        </Button>
+    <li className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 text-sm break-all">
+          {position}. {labelOf(RULE_KINDS, rule.kind)}, {labelOf(RULE_MODES, rule.mode).toLowerCase()}: <code>{rule.pattern}</code>
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={open}
+            aria-label={`${open ? "Close" : "Edit"} rule ${position}`}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Close" : "Edit"}
+          </Button>
+          <Button type="button" variant="outline" size="sm" aria-label={`Remove rule ${position}`} onClick={onRemove}>
+            Remove
+          </Button>
+        </div>
       </div>
+      {open && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={rule.kind} onValueChange={(value) => onChange({ kind: value as RuleDraft["kind"] })}>
+            <SelectTrigger aria-label={`Rule ${position} field`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {RULE_KINDS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={rule.mode} onValueChange={(value) => onChange({ mode: value as RuleDraft["mode"] })}>
+            <SelectTrigger aria-label={`Rule ${position} pattern type`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {RULE_MODES.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            aria-label={`Rule ${position} pattern`}
+            value={rule.pattern}
+            maxLength={512}
+            onChange={(event) => onChange({ pattern: event.target.value })}
+            className="min-w-48 flex-1 font-mono"
+          />
+        </div>
+      )}
       {rule.dropped > 0 && <p className="text-muted-foreground text-xs">{dropSummary(rule.dropped)}</p>}
     </li>
   );
