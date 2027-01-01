@@ -12,9 +12,13 @@ import (
 // matters.
 const Interval = time.Hour
 
-// pruneAbove bounds the set of remembered keys; past it, keys whose interval
-// has run out are forgotten, as they would be due again anyway.
-const pruneAbove = 4096
+// maxKeys bounds the set of remembered keys. A key may carry a release, which
+// anyone holding the DSN can invent, so a full set is dropped whole: that costs
+// an early rewrite of the keys in use, never a scan on every call.
+const maxKeys = 4096
+
+// maxReleaseBytes is Sentry's limit on a release name.
+const maxReleaseBytes = 200
 
 // Throttle answers whether a use of a key is due to be recorded.
 type Throttle struct {
@@ -37,12 +41,8 @@ func (t *Throttle) Due(key string) bool {
 	if last, ok := t.last[key]; ok && now.Sub(last) < t.interval {
 		return false
 	}
-	if len(t.last) >= pruneAbove {
-		for stale, at := range t.last {
-			if now.Sub(at) >= t.interval {
-				delete(t.last, stale)
-			}
-		}
+	if len(t.last) >= maxKeys {
+		clear(t.last)
 	}
 	t.last[key] = now
 	return true
@@ -53,4 +53,13 @@ func (t *Throttle) Forget(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.last, key)
+}
+
+// ReleaseLabel returns the release to record with a use, or nothing when the
+// name an event sent is too long to be one.
+func ReleaseLabel(release string) string {
+	if len(release) > maxReleaseBytes {
+		return ""
+	}
+	return release
 }

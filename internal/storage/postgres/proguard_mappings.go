@@ -111,11 +111,18 @@ func (repository *proguardMappingRepository) MarkUsed(ctx context.Context, proje
 			UPDATE proguard_mappings SET last_used_at = now()
 			WHERE project_id = $1 AND mapping_uuid = $2
 			RETURNING id
+		), surplus AS (
+			DELETE FROM proguard_mapping_releases
+			WHERE $3::text <> '' AND (mapping_id, release) IN (
+				SELECT r.mapping_id, r.release FROM proguard_mapping_releases r JOIN used ON used.id = r.mapping_id
+				WHERE r.release <> $3::text
+				ORDER BY r.last_used_at DESC, r.release OFFSET $4
+			)
 		)
 		INSERT INTO proguard_mapping_releases (mapping_id, release)
 		SELECT id, $3::text FROM used WHERE $3::text <> ''
 		ON CONFLICT (mapping_id, release) DO UPDATE SET last_used_at = now()
-	`, projectID, parsed, release); err != nil {
+	`, projectID, parsed, release, maxReleasesPerDebugFile-1); err != nil {
 		return fmt.Errorf("mark proguard mapping used: %w", err)
 	}
 	return nil

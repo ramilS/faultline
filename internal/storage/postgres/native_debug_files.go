@@ -127,11 +127,18 @@ func (repository *nativeDebugFileRepository) MarkUsed(ctx context.Context, proje
 			FROM native_debug_file_refs r
 			WHERE r.project_id = $1 AND r.debug_id = $2 AND b.project_id = r.project_id AND b.id = r.blob_id
 			RETURNING b.id
+		), surplus AS (
+			DELETE FROM native_debug_file_releases
+			WHERE $3::text <> '' AND (blob_id, release) IN (
+				SELECT r.blob_id, r.release FROM native_debug_file_releases r JOIN used ON used.id = r.blob_id
+				WHERE r.release <> $3::text
+				ORDER BY r.last_used_at DESC, r.release OFFSET $4
+			)
 		)
 		INSERT INTO native_debug_file_releases (blob_id, release)
 		SELECT id, $3::text FROM used WHERE $3::text <> ''
 		ON CONFLICT (blob_id, release) DO UPDATE SET last_used_at = now()
-	`, projectID, parsed, release); err != nil {
+	`, projectID, parsed, release, maxReleasesPerDebugFile-1); err != nil {
 		return fmt.Errorf("mark native debug file used: %w", err)
 	}
 	return nil

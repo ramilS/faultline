@@ -2,6 +2,7 @@ package usage
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -39,15 +40,27 @@ func TestThrottleForgetMakesAKeyDueAgain(t *testing.T) {
 	}
 }
 
-func TestThrottleForgetsExpiredKeysOnceItHoldsMany(t *testing.T) {
-	c := &clock{at: time.Unix(1_000, 0)}
-	throttle := NewThrottle(time.Hour, c.now)
-	for i := range pruneAbove {
-		throttle.Due(strconv.Itoa(i))
+func TestThrottleNeverRemembersMoreThanItsLimit(t *testing.T) {
+	throttle := NewThrottle(time.Hour, (&clock{at: time.Unix(1_000, 0)}).now)
+	for i := range maxKeys + 1 {
+		if !throttle.Due(strconv.Itoa(i)) {
+			t.Fatalf("new key %d not due", i)
+		}
+		if len(throttle.last) > maxKeys {
+			t.Fatalf("remembers %d keys, want at most %d", len(throttle.last), maxKeys)
+		}
 	}
-	c.at = c.at.Add(time.Hour)
-	throttle.Due("fresh")
-	if len(throttle.last) != 1 {
-		t.Fatalf("remembers %d keys, want only the fresh one", len(throttle.last))
+	if throttle.Due(strconv.Itoa(maxKeys)) {
+		t.Fatal("the key that overflowed the set is due again")
+	}
+}
+
+func TestReleaseLabelDropsANameTooLongToBeARelease(t *testing.T) {
+	longest := strings.Repeat("r", maxReleaseBytes)
+	if got := ReleaseLabel(longest); got != longest {
+		t.Fatalf("label = %q, want the longest allowed release kept", got)
+	}
+	if got := ReleaseLabel(longest + "r"); got != "" {
+		t.Fatalf("label = %q, want none", got)
 	}
 }

@@ -171,6 +171,7 @@ func (r *Resolver) mappingFor(ctx context.Context, projectID int64, mappingUUID,
 // recordUse tells the repository about a use at most once per usage.Interval
 // and release; a failed write is reported and retried on the next use.
 func (r *Resolver) recordUse(ctx context.Context, projectID int64, mappingUUID, release string) error {
+	release = usage.ReleaseLabel(release)
 	key := cacheKey(projectID, mappingUUID) + "/" + release
 	if !r.used.Due(key) {
 		return nil

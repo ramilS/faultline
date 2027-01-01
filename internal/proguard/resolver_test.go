@@ -634,6 +634,22 @@ func TestResolverRecordsEachReleaseThatUsesAMapping(t *testing.T) {
 	}
 }
 
+func TestResolverRecordsAUseWithoutAnOverlongRelease(t *testing.T) {
+	repo := &fakeRepository{mappings: map[string]Stored{mappingUUID: storedMapping(t, shopMapping)}}
+	r := resolverAt(repo, &fakeClock{at: time.Unix(1_000, 0)})
+	payload := androidEvent(proguardImages(mappingUUID), exceptionValue("E", "m", frame("a.a", "c", "SourceFile", 12)))
+
+	for _, suffix := range []string{"1", "2"} {
+		if _, err := r.Resolve(t.Context(), sourcemap.EventInput{ProjectID: 7, Release: strings.Repeat("r", 5_000) + suffix, Payload: payload}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if want := []string{""}; !slices.Equal(repo.releases, want) {
+		t.Fatalf("recorded %d releases, want one use without a release", len(repo.releases))
+	}
+}
+
 func TestForgottenMappingIsNotServedFromTheCache(t *testing.T) {
 	repo := &fakeRepository{mappings: map[string]Stored{mappingUUID: storedMapping(t, shopMapping)}}
 	r := resolverAt(repo, &fakeClock{at: time.Unix(1_000, 0)})

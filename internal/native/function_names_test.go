@@ -115,6 +115,19 @@ func TestFunctionNamesRecordsTheReleaseThatUsedTheDebugFile(t *testing.T) {
 	}
 }
 
+func TestFunctionNamesRecordsAUseWithoutAnOverlongRelease(t *testing.T) {
+	build := loadCocoaBuild(t, "build-a")
+	repository := &countingRepository{stored: build.stored}
+
+	if _, err := NewResolver(repository, &fallbackResolver{}).FunctionNames(t.Context(), 7, strings.Repeat("r", 5_000), build.images, build.addresses); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(repository.marked) != 1 || repository.release != "" {
+		t.Fatalf("marked %d times with a release of %d bytes, want one use without a release", len(repository.marked), len(repository.release))
+	}
+}
+
 func TestForgottenDebugFileIsFetchedAgain(t *testing.T) {
 	build := loadCocoaBuild(t, "build-a")
 	repository := &countingRepository{stored: build.stored}

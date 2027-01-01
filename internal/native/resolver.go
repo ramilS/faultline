@@ -289,6 +289,7 @@ func (r *Resolver) objectFor(ctx context.Context, projectID int64, debugID strin
 // and release, so retention keeps debug files that crashes still need; a failed write is
 // reported and retried on the next use.
 func (r *Resolver) recordUse(ctx context.Context, projectID int64, debugID, release string) error {
+	release = usage.ReleaseLabel(release)
 	key := cacheKey(projectID, debugID) + "/" + release
 	if !r.used.Due(key) {
 		return nil

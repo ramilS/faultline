@@ -14,7 +14,7 @@ import (
 	"github.com/ramilS/polundra/internal/artifactcatalog"
 )
 
-// maxReleasesPerDebugFile bounds the releases listed for one mapping or native
+// maxReleasesPerDebugFile bounds the releases kept for one mapping or native
 // debug file: a crash names its release itself, so anyone holding the DSN can
 // add more.
 const maxReleasesPerDebugFile = 20
@@ -76,14 +76,14 @@ func (repository *artifactCatalogRepository) List(ctx context.Context, projectID
 			SELECT 'proguard_mapping', m.id, encode(m.content_sha256, 'hex'), m.mapping_uuid::text,
 			       m.uncompressed_bytes, m.uploaded_at, m.last_used_at,
 			       ARRAY(SELECT u.release FROM proguard_mapping_releases u WHERE u.mapping_id = m.id
-			             ORDER BY u.last_used_at DESC, u.release LIMIT $7),
+			             ORDER BY u.last_used_at DESC, u.release),
 			       '[]'::jsonb
 			FROM proguard_mappings m WHERE m.project_id = $1
 			UNION ALL
 			SELECT 'native_debug_file', b.id, encode(b.content_sha256, 'hex'), NULL::text,
 			       b.uncompressed_bytes, b.created_at, b.last_used_at,
 			       ARRAY(SELECT u.release FROM native_debug_file_releases u WHERE u.blob_id = b.id
-			             ORDER BY u.last_used_at DESC, u.release LIMIT $7),
+			             ORDER BY u.last_used_at DESC, u.release),
 			       jsonb_agg(jsonb_build_object('debug_id', r.debug_id::text, 'cpu_name', r.cpu_name) ORDER BY r.id)
 			FROM native_debug_file_blobs b
 			JOIN native_debug_file_refs r ON r.project_id = b.project_id AND r.blob_id = b.id
@@ -96,7 +96,7 @@ func (repository *artifactCatalogRepository) List(ctx context.Context, projectID
 		  AND ($3::timestamptz IS NULL OR (uploaded_at, artifact_type, id) < ($3, $4, $5))
 		ORDER BY uploaded_at DESC, artifact_type DESC, id DESC
 		LIMIT $6
-	`, projectID, string(options.Type), nullableCursorTime(cursor), string(cursor.Type), cursor.ID, limit+1, maxReleasesPerDebugFile)
+	`, projectID, string(options.Type), nullableCursorTime(cursor), string(cursor.Type), cursor.ID, limit+1)
 	if err != nil {
 		return artifactcatalog.Page{}, fmt.Errorf("list artifact catalog: %w", err)
 	}

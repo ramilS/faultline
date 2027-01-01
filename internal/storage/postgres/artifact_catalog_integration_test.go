@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -154,6 +155,52 @@ func TestArtifactCatalogNamesTheReleasesOfEachFile(t *testing.T) {
 	} {
 		if !slices.Equal(got[artifactType], want) {
 			t.Errorf("%s releases = %v, want %v, most recently used first", artifactType, got[artifactType], want)
+		}
+	}
+}
+
+func TestDebugFilesKeepOnlyTheirMostRecentReleases(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	ctx := t.Context()
+	project := createProject(t, ctx, storagepostgres.NewProjectRepository(pool).Projects, "artifact-release-limit")
+	mappings := storagepostgres.NewProguardMappingRepository(pool)
+	files := storagepostgres.NewNativeDebugFileRepository(pool)
+	const nativeID = "b0000000-0000-4000-8000-000000000001"
+	if _, err := mappings.Put(ctx, project.ID, proguardUUID, proguardUpload(t, "mapping")); err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Put(ctx, project.ID, nativeUpload(nativeID, nativeID)); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for i := range 25 {
+		release := fmt.Sprintf("app@%d", i)
+		if i >= 5 {
+			want = append([]string{release}, want...)
+		}
+		if err := mappings.MarkUsed(ctx, project.ID, proguardUUID, release); err != nil {
+			t.Fatal(err)
+		}
+		if err := files.MarkUsed(ctx, project.ID, nativeID, release); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, repeated := range []string{"app@24", ""} {
+		if err := mappings.MarkUsed(ctx, project.ID, proguardUUID, repeated); err != nil {
+			t.Fatal(err)
+		}
+		if err := files.MarkUsed(ctx, project.ID, nativeID, repeated); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, table := range []string{"proguard_mapping_releases", "native_debug_file_releases"} {
+		var got []string
+		if err := pool.QueryRow(ctx, "SELECT array_agg(release ORDER BY last_used_at DESC) FROM "+table).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s keeps %v, want %v", table, got, want)
 		}
 	}
 }
