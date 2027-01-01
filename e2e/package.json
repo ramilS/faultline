@@ -17,5 +17,10 @@
   },
   "optionalDependencies": {
     "@sentry/cli": "2.58.6"
+  },
+  "overrides": {
+    "@sentry/bundler-plugins": {
+      "glob": "^15.0.14"
+    }
   }
 }
