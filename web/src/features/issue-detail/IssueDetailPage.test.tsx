@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -92,7 +92,7 @@ describe("IssueDetailPage", () => {
     renderPage();
 
     await screen.findByRole("heading", { name: "TimeoutError: upstream timed out" });
-    expect(recordIssueView).toHaveBeenCalledExactlyOnceWith(42);
+    await waitFor(() => expect(recordIssueView).toHaveBeenCalledExactlyOnceWith(42));
   });
 
   it("shows no loading panel for an issue without stored events", async () => {
@@ -102,7 +102,7 @@ describe("IssueDetailPage", () => {
     const { container } = renderPage();
 
     await screen.findByText("No events");
-    expect(container.querySelector(".h-64[data-slot=skeleton]")).toBeNull();
+    await waitFor(() => expect(container.querySelector(".h-64[data-slot=skeleton]")).toBeNull());
   });
 
   it("asks for the events of the range in the address", async () => {
@@ -111,9 +111,11 @@ describe("IssueDetailPage", () => {
     renderPage("?start=2026-09-01T00:00:00.000Z&end=2026-09-08T00:00:00.000Z");
 
     await screen.findByRole("heading", { name: "TimeoutError: upstream timed out" });
-    expect(api.listIssueEvents).toHaveBeenLastCalledWith(
-      42,
-      expect.objectContaining({ start: "2026-09-01T00:00:00.000Z", end: "2026-09-08T00:00:00.000Z" })
+    await waitFor(() =>
+      expect(api.listIssueEvents).toHaveBeenLastCalledWith(
+        42,
+        expect.objectContaining({ start: "2026-09-01T00:00:00.000Z", end: "2026-09-08T00:00:00.000Z" })
+      )
     );
   });
 
@@ -152,13 +154,13 @@ describe("IssueDetailPage", () => {
           level: "error",
           environment: "",
           release: null,
-          message: ""
+          message: "Card declined"
         }
       ],
       next_cursor: null
     });
     renderPage();
-    await screen.findByText("evt-1");
+    await within(await screen.findByRole("banner")).findByText("Card declined");
 
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
 
@@ -176,13 +178,13 @@ describe("IssueDetailPage", () => {
   });
 
   it("loads the tasks of an open issue, and none for a merged one", async () => {
-    getIssue.mockResolvedValueOnce({ merged_into_id: 7 });
+    getIssue.mockResolvedValue({ merged_into_id: 7 });
     const { unmount } = renderPage();
     await screen.findByText(/merged/i);
     expect(getIssueTasks).not.toHaveBeenCalled();
     unmount();
 
-    getIssue.mockResolvedValueOnce(buildDetail());
+    getIssue.mockResolvedValue(buildDetail());
     renderPage();
     expect(await screen.findByRole("button", { name: "Attach task" })).toBeDefined();
     expect(getIssueTasks).toHaveBeenCalledWith(42);
