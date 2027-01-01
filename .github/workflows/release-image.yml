@@ -10,13 +10,41 @@ permissions:
   packages: write
 
 jobs:
-  ci:
-    uses: ./.github/workflows/ci.yml
+  ci-passed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
-      contents: read
+      actions: read
+    steps:
+      - name: Wait for the CI run of this commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          while true; do
+            state=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 \
+              --json status,conclusion \
+              --jq '.[0] | if . == null then "missing" elif .status == "completed" then .conclusion else "running" end')
+            echo "CI: $state"
+            case "$state" in
+              success) exit 0 ;;
+              running) ;;
+              missing)
+                if [ "$SECONDS" -gt 120 ]; then
+                  echo "::error::No CI run on main for $GITHUB_SHA"
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "::error::CI for $GITHUB_SHA ended as $state"
+                exit 1
+                ;;
+            esac
+            sleep 15
+          done
 
   image:
-    needs: ci
+    needs: ci-passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
