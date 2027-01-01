@@ -51,12 +51,6 @@ function ConnectAssistantDialog({ oauthEnabled }: { oauthEnabled: boolean }) {
   );
 }
 
-function tokensDescription(oauthEnabled: boolean, isOwner: boolean): string {
-  const audience = oauthEnabled ? "For AI assistants that cannot sign in with the browser." : "For connecting AI assistants.";
-  const unattended = isOwner ? "create an agent below" : "ask an owner to create an agent";
-  return `${audience} A token acts as you, with the access you choose, and sees exactly the projects you see. For work without a person at hand, ${unattended} instead.`;
-}
-
 export function AssistantsPage() {
   const { session } = useSession();
   useDocumentTitle("AI assistants");
@@ -87,11 +81,7 @@ export function AssistantsPage() {
           </SettingsCard>
         )}
 
-        {oauthEnabled !== null && (
-          <SettingsCard id="api-tokens" title="Personal MCP tokens" description={tokensDescription(oauthEnabled, isOwner)}>
-            <ApiTokensSection isOwner={isOwner} />
-          </SettingsCard>
-        )}
+        {oauthEnabled !== null && <ApiTokensSection oauthEnabled={oauthEnabled} isOwner={isOwner} />}
 
         {isOwner && <AgentsSection />}
       </div>

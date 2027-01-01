@@ -80,7 +80,7 @@ export function ConnectedAppsSection() {
     <div className="space-y-3">
       <p className="text-muted-foreground text-sm">
         To connect a client that supports MCP sign-in, such as Claude.ai connectors or Claude Code, give it{" "}
-        <code className="font-mono break-all">{mcpEndpoint(window.location.origin)}</code> and approve it in the browser.
+        <code className="font-mono wrap-break-word">{mcpEndpoint(window.location.origin)}</code> and approve it in the browser.
       </p>
       {state.status === "loading" && <Skeleton className="h-12 w-full" />}
       {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}

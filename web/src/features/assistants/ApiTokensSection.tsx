@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { type AccessLevel, type ApiToken, ApiError } from "@/api";
 import { api } from "@/apiClient";
 import { ErrorState } from "@/components/ErrorState";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { messageFor } from "@/errors";
@@ -24,11 +25,18 @@ const SCOPE_WARNINGS: Record<AccessLevel, string> = {
   admin: "Anyone holding it has admin access to every project"
 };
 
+function tokensDescription(oauthEnabled: boolean, isOwner: boolean): string {
+  const audience = oauthEnabled ? "For AI assistants that cannot sign in with the browser." : "For connecting AI assistants.";
+  const unattended = isOwner ? "create an agent below" : "ask an owner to create an agent";
+  return `${audience} A token acts as you, with the access you choose, and sees exactly the projects you see. For work without a person at hand, ${unattended} instead.`;
+}
+
 interface ApiTokensSectionProps {
+  oauthEnabled: boolean;
   isOwner: boolean;
 }
 
-export function ApiTokensSection({ isOwner }: ApiTokensSectionProps) {
+export function ApiTokensSection({ oauthEnabled, isOwner }: ApiTokensSectionProps) {
   const { state, reload } = useAsyncResource<ApiToken[]>(useCallback(() => api.listApiTokens(), []));
   const [pending, setPending] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<ApiToken | null>(null);
@@ -51,14 +59,17 @@ export function ApiTokensSection({ isOwner }: ApiTokensSectionProps) {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex justify-end">
+    <SettingsCard
+      id="api-tokens"
+      title="Personal MCP tokens"
+      description={tokensDescription(oauthEnabled, isOwner)}
+      action={
         <Button type="button" size="sm" onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           New token
         </Button>
-      </div>
-
+      }
+    >
       <NewTokenDialog
         open={creating}
         description="Name it for the client that will use it. It acts on every project you can read."
@@ -90,6 +101,6 @@ export function ApiTokensSection({ isOwner }: ApiTokensSectionProps) {
         onRevoke={(token) => void revoke(token)}
         onClose={() => setRevokeTarget(null)}
       />
-    </div>
+    </SettingsCard>
   );
 }
