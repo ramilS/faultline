@@ -203,7 +203,7 @@ func TestOnlyAnOwnerCreatesAnAdminToken(t *testing.T) {
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			service := &scopedAPITokens{}
-			request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/tokens", strings.NewReader(`{"name":"ci","scope":"`+testCase.scope+`"}`))
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/tokens", strings.NewReader(`{"name":"ci","expires_in_days":30,"scope":"`+testCase.scope+`"}`))
 			request.Header.Set("Content-Type", "application/json")
 			request = request.WithContext(api.ContextWithUser(request.Context(), auth.User{ID: 3, Role: testCase.role}))
 			recorder := httptest.NewRecorder()

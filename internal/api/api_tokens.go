@@ -63,15 +63,11 @@ func (r createAPITokenRequest) scope() apitoken.Scope {
 
 const maximumAPITokenDays = int(apitoken.MaximumLifetime / (24 * time.Hour))
 
-func (r createAPITokenRequest) lifetime() (*time.Duration, bool) {
-	if r.ExpiresInDays == nil {
-		return nil, true
+func (r createAPITokenRequest) lifetime() (time.Duration, bool) {
+	if r.ExpiresInDays == nil || *r.ExpiresInDays < 1 || *r.ExpiresInDays > maximumAPITokenDays {
+		return 0, false
 	}
-	if *r.ExpiresInDays < 1 || *r.ExpiresInDays > maximumAPITokenDays {
-		return nil, false
-	}
-	lifetime := time.Duration(*r.ExpiresInDays) * 24 * time.Hour
-	return &lifetime, true
+	return time.Duration(*r.ExpiresInDays) * 24 * time.Hour, true
 }
 
 type createAPITokenResponse struct {

@@ -25,7 +25,7 @@ const NOT_ENABLED: View = {
   kind: "problem",
   title: "Connecting apps is not enabled",
   message:
-    "This Polundra server does not offer OAuth sign-in for MCP clients. Ask an owner to set an https POLUNDRA_PUBLIC_URL, or connect with a personal API token instead."
+    "This Polundra server does not offer OAuth sign-in for MCP clients. Ask an owner to set an https POLUNDRA_PUBLIC_URL, or connect with a personal MCP token instead."
 };
 
 const EXPIRED: View = {

@@ -1307,11 +1307,11 @@ export interface PolundraApi {
   createSavedFilter(slug: string | null, input: SavedFilterInput): Promise<SavedFilter>;
   deleteSavedFilter(id: number): Promise<void>;
   listApiTokens(): Promise<ApiToken[]>;
-  createApiToken(name: string, expiresInDays: number | null, scope: AccessLevel): Promise<CreatedApiToken>;
+  createApiToken(name: string, expiresInDays: number, scope: AccessLevel): Promise<CreatedApiToken>;
   revokeApiToken(id: number): Promise<void>;
   listAgents(): Promise<Agent[]>;
   createAgent(name: string, projectIds: number[]): Promise<Agent>;
-  createAgentToken(agentId: number, name: string, expiresInDays: number | null, scope: AccessLevel): Promise<CreatedApiToken>;
+  createAgentToken(agentId: number, name: string, expiresInDays: number, scope: AccessLevel): Promise<CreatedApiToken>;
   revokeAgentToken(agentId: number, tokenId: number): Promise<void>;
   describeOAuthRequest(rid: string): Promise<OAuthRequestState>;
   decideOAuthRequest(rid: string, approve: boolean, access: AccessLevel): Promise<OAuthRequestState>;

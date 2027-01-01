@@ -326,7 +326,7 @@ func TestMCPRefusesCallersWithoutALiveToken(t *testing.T) {
 	if response := postMCP(t, server, token.raw, server.URL); response.StatusCode != http.StatusOK {
 		t.Fatalf("ping from the dashboard's own origin = %d, want 200: %s", response.StatusCode, response.body)
 	}
-	for _, body := range []string{`{"name":"ci","expires_in_days":0}`, `{"name":"ci","expires_in_days":366}`, `{"name":"ci","expires_in_days":213504}`} {
+	for _, body := range []string{`{"name":"ci"}`, `{"name":"ci","expires_in_days":0}`, `{"name":"ci","expires_in_days":366}`, `{"name":"ci","expires_in_days":213504}`} {
 		if response := postAPIToken(t, server, fixture.cookie, body); response.StatusCode != http.StatusBadRequest {
 			t.Fatalf("POST %s = %d, want 400: %s", body, response.StatusCode, response.body)
 		}

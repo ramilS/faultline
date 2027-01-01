@@ -49,12 +49,12 @@ export function ConnectAssistant({ oauthEnabled }: ConnectAssistantProps) {
           <p className="text-muted-foreground">
             The URL <code className="font-mono break-all">{mcpEndpoint(origin)}</code> alone is enough for clients that
             support MCP sign-in, such as Claude.ai connectors and Claude Code: they open this dashboard to ask for your
-            approval, and the app then appears under Connected apps.
+            approval, and the app then appears under Your connected apps.
           </p>
           <Snippet label="Claude Code, sign in with the browser" value={claudeCodeOAuthCommand(origin)} />
           <Snippet label="Codex CLI, sign in with the browser" value={codexOAuthConfig(origin)} />
           <Snippet label="Gemini CLI, sign in with the browser" value={geminiCliOAuthCommand(origin)} />
-          <p className="text-muted-foreground">Clients without MCP sign-in take a personal API token instead.</p>
+          <p className="text-muted-foreground">Clients without MCP sign-in take a personal MCP token instead.</p>
         </>
       )}
       <p className="text-muted-foreground">

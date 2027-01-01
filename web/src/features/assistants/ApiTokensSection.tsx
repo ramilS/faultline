@@ -12,7 +12,6 @@ import { useAsyncResource } from "@/hooks/useAsyncResource";
 
 import { grantableAccess } from "./accessLevel";
 import { NewTokenDialog, RevokeTokenDialog, TokenRow } from "./apiTokenViews";
-import { mcpEndpoint } from "./mcpConnection";
 
 const SCOPE_HINTS: Record<AccessLevel, string> = {
   read: "An assistant can search and read issues and events, and change nothing.",
@@ -26,11 +25,10 @@ const SCOPE_WARNINGS: Record<AccessLevel, string> = {
 };
 
 interface ApiTokensSectionProps {
-  oauthEnabled: boolean;
   isOwner: boolean;
 }
 
-export function ApiTokensSection({ oauthEnabled, isOwner }: ApiTokensSectionProps) {
+export function ApiTokensSection({ isOwner }: ApiTokensSectionProps) {
   const { state, reload } = useAsyncResource<ApiToken[]>(useCallback(() => api.listApiTokens(), []));
   const [pending, setPending] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<ApiToken | null>(null);
@@ -54,17 +52,8 @@ export function ApiTokensSection({ oauthEnabled, isOwner }: ApiTokensSectionProp
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        {oauthEnabled ? (
-          <p className="text-muted-foreground text-sm">
-            Clients that support MCP sign-in, such as Claude.ai connectors and Claude Code, need no token: give them{" "}
-            <code className="font-mono break-all">{mcpEndpoint(window.location.origin)}</code> and approve them in the
-            browser.
-          </p>
-        ) : (
-          <span />
-        )}
-        <Button type="button" size="sm" className="shrink-0 self-start" onClick={() => setCreating(true)}>
+      <div className="flex justify-end">
+        <Button type="button" size="sm" onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           New token
         </Button>
@@ -77,7 +66,6 @@ export function ApiTokensSection({ oauthEnabled, isOwner }: ApiTokensSectionProp
         levels={grantableAccess(isOwner)}
         hints={SCOPE_HINTS}
         warnings={SCOPE_WARNINGS}
-        mayNeverExpire
         create={(name, expiresInDays, scope) => api.createApiToken(name, expiresInDays, scope)}
         onCreated={() => void reload({ silent: true })}
         onClose={() => setCreating(false)}
@@ -87,9 +75,9 @@ export function ApiTokensSection({ oauthEnabled, isOwner }: ApiTokensSectionProp
       {state.status === "failed" && <ErrorState message={state.message} onRetry={() => void reload()} />}
       {state.status === "ready" &&
         (state.value.length === 0 ? (
-          <p className="text-muted-foreground text-sm">You have no API tokens.</p>
+          <p className="text-muted-foreground text-sm">You have no personal MCP tokens.</p>
         ) : (
-          <ul className="divide-border divide-y" aria-label="API tokens">
+          <ul className="divide-border divide-y" aria-label="Personal MCP tokens">
             {state.value.map((token) => (
               <TokenRow key={token.id} token={token} busy={pending} onRevoke={setRevokeTarget} />
             ))}

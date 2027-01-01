@@ -103,7 +103,7 @@ describe("AgentsSection", () => {
     fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "nightly" } });
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
-    expect((await screen.findByLabelText("API token")).textContent).toBe("fl_pat_secret");
+    expect((await screen.findByLabelText("MCP token")).textContent).toBe("fl_pat_secret");
     expect(mocked.createAgentToken).toHaveBeenCalledWith(7, "nightly", 30, "read");
   });
 
@@ -120,7 +120,7 @@ describe("AgentsSection", () => {
     fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "nightly" } });
     fireEvent.click(screen.getByRole("button", { name: "Create token" }));
 
-    await screen.findByText(/change the status, assignee and title of their issues until it is revoked/);
+    await screen.findByText(/change the status, assignee and title of their issues until it expires or is revoked/);
     expect(mocked.createAgentToken).toHaveBeenCalledWith(7, "nightly", 90, "read_write");
   });
 

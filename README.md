@@ -561,7 +561,8 @@ The *Debug files* screen lists what a project stores and the releases each file
 belongs to. A source map has the release its upload named, if any. Uploads of
 mappings and native debug files name no release, so Polundra takes it from the
 crashes: it appears once a crash of that release was retraced or symbolicated with the file,
-and a file no crash has used yet shows none. An owner can delete a file there, or
+and a file no crash has used yet shows none. Each file keeps its 20 most recently
+used releases, and a release name over 200 bytes is not recorded. An owner can delete a file there, or
 with `DELETE /api/v1/projects/<slug>/artifacts/<type>/<id>`, where the type
 (`source_map`, `proguard_mapping` or `native_debug_file`) and the id come from
 `GET /api/v1/projects/<slug>/artifacts`. Stack traces that used the file lose what
@@ -1031,7 +1032,7 @@ returned: the URL of a webhook or a custom tracker is shown as its host and last
 characters, and a body template only as set or not.
 
 These stay in the dashboard: users, groups, invites, single sign-on and two-factor
-authentication, API tokens, connected apps and artifact tokens, linking Telegram
+authentication, MCP tokens, connected apps and artifact tokens, linking Telegram
 accounts, deleting a project, removing a scrubbing rule, turning scrubbing off or
 exempting a field from it, the icon of a custom tracker, and the text a destination
 replied to a delivery.
@@ -1051,7 +1052,7 @@ afterwards.
 
 ### Choosing access
 
-Access is chosen per connection, under *Access* when you create a personal API token
+Access is chosen per connection, under *Access* when you create a personal MCP token
 and on the consent page of an OAuth client:
 
 - *Read only* (the default; `mcp:read`): an issue connection with the reading tools.
@@ -1109,16 +1110,17 @@ document (a host that blocks the server's region, for example), it logs the
 cause, and `POLUNDRA_OAUTH_CLIENT_METADATA_DOCUMENTS=false` stops advertising
 metadata documents so clients register at `/oauth/register` instead. With
 any other `POLUNDRA_PUBLIC_URL`, or none, OAuth is off, the server logs why at
-startup, and clients connect with a personal API token.
+startup, and clients connect with a personal MCP token.
 
-### Personal API tokens
+### Personal MCP tokens
 
-A client can also authenticate with a personal API token. Create one on the *AI
-assistants* page, valid for 30 days, 90 days (the default), a year, or without expiry,
+A client can also authenticate with a personal MCP token. Create one on the *AI
+assistants* page, valid for 30 days, 90 days (the default) or a year,
 read-only (the default), read and write, or admin for an owner; it is shown once. The
 token acts as you: it reaches exactly the projects your role and groups give you, stops
 working when it expires, is revoked or your account is deactivated, and cannot sign in
-to the dashboard. *Connect an AI assistant* on the same page shows the settings below
+to the dashboard. A token created without expiry by an earlier version keeps working
+until you revoke it. *Connect an AI assistant* on the same page shows the settings below
 for your instance. For Claude Code:
 
 ```bash
@@ -1166,7 +1168,7 @@ acts in their name. An owner creates an agent on the *AI assistants* page instea
    after 90 days unless you choose otherwise and after a year at most. The list marks a
    token that expires within 14 days.
 3. Connect the agent to `/mcp` with that token, as with a
-   [personal API token](#personal-api-tokens).
+   [personal MCP token](#personal-mcp-tokens).
 
 Over MCP an agent has only these tools: `list_projects`, `search_issues`, `get_issue`,
 `get_issue_stats`, `list_issue_events`, `get_event`, `list_issue_feedback`,
@@ -1292,7 +1294,7 @@ What it does not cover:
 - **SSO sign-ins skip it.** The identity provider owns the second factor for
   single sign-on accounts, so enforce it there. An account that has both a
   password and a linked identity is asked for a code on the password path only.
-- **API tokens and MCP OAuth are unaffected.** A token keeps working whether or
+- **Personal MCP tokens and MCP OAuth are unaffected.** A token keeps working whether or
   not two-factor authentication is on; the browser consent for an MCP client
   happens in a signed-in dashboard session, which already passed it.
 - **The TOTP secret is stored in the database in plain text**, like notification

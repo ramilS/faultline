@@ -29,21 +29,15 @@ import { claudeCodeCommand, mcpEndpoint } from "./mcpConnection";
 /** The server's limit on a token name. */
 const MAX_NAME_LENGTH = 100;
 
-const NO_EXPIRY = "never";
 const DEFAULT_LIFETIME = "90";
-/** The server accepts 1 to 365 days, or no expiry. */
+/** The server accepts 1 to 365 days. */
 const LIFETIMES = [
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
-  { value: "365", label: "1 year" },
-  { value: NO_EXPIRY, label: "No expiry" }
+  { value: "365", label: "1 year" }
 ] as const;
 
 const EXPIRES_SOON_MS = 14 * 24 * 60 * 60 * 1000;
-
-function expiresInDays(lifetime: string): number | null {
-  return lifetime === NO_EXPIRY ? null : Number(lifetime);
-}
 
 function expiresWithin(token: ApiToken, milliseconds: number): boolean {
   return token.expires_at !== null && new Date(token.expires_at).getTime() - Date.now() <= milliseconds;
@@ -59,19 +53,19 @@ function RevealedApiToken({ rawToken, warning }: RevealedApiTokenProps) {
   return (
     <Alert className="border-level-warning/40 bg-level-warning-surface">
       <TriangleAlert className="text-level-warning" aria-hidden="true" />
-      <AlertTitle>New API token created</AlertTitle>
+      <AlertTitle>New MCP token created</AlertTitle>
       <AlertDescription>
         <p>
-          It cannot be retrieved later. {warning} until it is revoked.
+          It cannot be retrieved later. {warning} until it expires or is revoked.
         </p>
         <div className="mt-3 flex w-full items-center gap-2">
           <code
-            aria-label="API token"
+            aria-label="MCP token"
             className="bg-muted min-w-0 flex-1 rounded-md px-3 py-2 font-mono text-xs break-all select-all"
           >
             {rawToken}
           </code>
-          <Button type="button" variant="outline" size="sm" onClick={() => void copyToClipboard(rawToken, "API token")}>
+          <Button type="button" variant="outline" size="sm" onClick={() => void copyToClipboard(rawToken, "MCP token")}>
             <Copy aria-hidden="true" />
             Copy
           </Button>
@@ -140,8 +134,7 @@ interface NewTokenDialogProps {
   levels: readonly AccessLevel[];
   hints: Record<AccessLevel, string>;
   warnings: Record<AccessLevel, string>;
-  mayNeverExpire: boolean;
-  create: (name: string, expiresInDays: number | null, scope: AccessLevel) => Promise<CreatedApiToken>;
+  create: (name: string, expiresInDays: number, scope: AccessLevel) => Promise<CreatedApiToken>;
   onCreated: () => void;
   onClose: () => void;
 }
@@ -176,7 +169,6 @@ function NewTokenForm({
   levels,
   hints,
   warnings,
-  mayNeverExpire,
   create,
   onCreated,
   onRevealed,
@@ -203,7 +195,7 @@ function NewTokenForm({
     setNameError(null);
     setPending(true);
     try {
-      const created = await create(trimmed, expiresInDays(lifetime), scope);
+      const created = await create(trimmed, Number(lifetime), scope);
       setRawToken(created.raw_token);
       onRevealed();
       onCreated();
@@ -235,7 +227,7 @@ function NewTokenForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>New API token</DialogTitle>
+        <DialogTitle>New MCP token</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
@@ -266,7 +258,7 @@ function NewTokenForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {LIFETIMES.filter((option) => mayNeverExpire || option.value !== NO_EXPIRY).map((option) => (
+              {LIFETIMES.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}
                 </SelectItem>

@@ -97,12 +97,11 @@ func TestIssueToken(t *testing.T) {
 		input   apitoken.NewToken
 		want    error
 	}{
-		"expiring read token": {7, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeRead}, nil},
-		"no expiry":           {7, apitoken.NewToken{Name: "ci", Scope: apitoken.ScopeRead}, apitoken.ErrInvalidLifetime},
-		"write access":        {7, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeReadWrite}, nil},
-		"admin access":        {7, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeAdmin}, apitoken.ErrInvalidScope},
-		"disabled agent":      {8, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeRead}, agent.ErrDisabled},
-		"a person":            {1, apitoken.NewToken{Name: "ci", Lifetime: &month, Scope: apitoken.ScopeRead}, agent.ErrNotFound},
+		"expiring read token": {7, apitoken.NewToken{Name: "ci", Lifetime: month, Scope: apitoken.ScopeRead}, nil},
+		"write access":        {7, apitoken.NewToken{Name: "ci", Lifetime: month, Scope: apitoken.ScopeReadWrite}, nil},
+		"admin access":        {7, apitoken.NewToken{Name: "ci", Lifetime: month, Scope: apitoken.ScopeAdmin}, apitoken.ErrInvalidScope},
+		"disabled agent":      {8, apitoken.NewToken{Name: "ci", Lifetime: month, Scope: apitoken.ScopeRead}, agent.ErrDisabled},
+		"a person":            {1, apitoken.NewToken{Name: "ci", Lifetime: month, Scope: apitoken.ScopeRead}, agent.ErrNotFound},
 	} {
 		t.Run(name, func(t *testing.T) {
 			world, service := newAgentWorld()

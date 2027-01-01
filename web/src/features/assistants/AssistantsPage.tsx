@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/SessionProvider";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 
@@ -14,8 +15,8 @@ import { ApiTokensSection } from "./ApiTokensSection";
 import { ConnectAssistant } from "./ConnectAssistant";
 import { ConnectedAppsSection } from "./ConnectedAppsSection";
 
-function useMcpOAuthEnabled(): boolean {
-  const [enabled, setEnabled] = useState(false);
+function useMcpOAuthEnabled(): boolean | null {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     let active = true;
     fetchAuthProviders()
@@ -50,6 +51,12 @@ function ConnectAssistantDialog({ oauthEnabled }: { oauthEnabled: boolean }) {
   );
 }
 
+function tokensDescription(oauthEnabled: boolean, isOwner: boolean): string {
+  const audience = oauthEnabled ? "For AI assistants that cannot sign in with the browser." : "For connecting AI assistants.";
+  const unattended = isOwner ? "create an agent below" : "ask an owner to create an agent";
+  return `${audience} A token acts as you, with the access you choose, and sees exactly the projects you see. For work without a person at hand, ${unattended} instead.`;
+}
+
 export function AssistantsPage() {
   const { session } = useSession();
   useDocumentTitle("AI assistants");
@@ -64,25 +71,25 @@ export function AssistantsPage() {
   return (
     <>
       <PageHeader title="AI assistants" description="Connect AI to Polundra over MCP: assistants that act as you, and agents that work on their own.">
-        <ConnectAssistantDialog oauthEnabled={oauthEnabled} />
+        <ConnectAssistantDialog oauthEnabled={oauthEnabled === true} />
       </PageHeader>
 
       <div className="max-w-3xl space-y-4 p-4 sm:p-6">
-        <SettingsCard
-          id="api-tokens"
-          title="Your API tokens"
-          description="Tokens let AI assistants and scripts act as you through the MCP endpoint, with the access you choose. They see exactly the projects you see."
-        >
-          <ApiTokensSection oauthEnabled={oauthEnabled} isOwner={isOwner} />
-        </SettingsCard>
+        {oauthEnabled === null && <Skeleton className="h-40 w-full" />}
 
-        {oauthEnabled && (
+        {oauthEnabled === true && (
           <SettingsCard
             id="connected-apps"
             title="Your connected apps"
             description="Apps you approved in the browser. They act as you, with the access you chose, until you disconnect them."
           >
             <ConnectedAppsSection />
+          </SettingsCard>
+        )}
+
+        {oauthEnabled !== null && (
+          <SettingsCard id="api-tokens" title="Personal MCP tokens" description={tokensDescription(oauthEnabled, isOwner)}>
+            <ApiTokensSection isOwner={isOwner} />
           </SettingsCard>
         )}
 

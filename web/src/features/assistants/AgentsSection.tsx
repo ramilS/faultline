@@ -97,7 +97,6 @@ export function AgentsSection() {
           levels={LEVELS}
           hints={HINTS}
           warnings={WARNINGS}
-          mayNeverExpire={false}
           create={(name, expiresInDays, scope) => api.createAgentToken(tokenOwner.id, name, expiresInDays, scope)}
           onCreated={refresh}
           onClose={() => setTokenOwner(null)}

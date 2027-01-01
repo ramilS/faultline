@@ -48,7 +48,7 @@ func NewService(repository Repository, options Options) *Service {
 
 type NewToken struct {
 	Name     string
-	Lifetime *time.Duration
+	Lifetime time.Duration
 	Scope    Scope
 }
 
@@ -60,14 +60,10 @@ func (s *Service) Create(ctx context.Context, userID int64, input NewToken) (Tok
 	if !input.Scope.Valid() {
 		return Token{}, "", fmt.Errorf("%w: must be %s, %s or %s", ErrInvalidScope, ScopeRead, ScopeReadWrite, ScopeAdmin)
 	}
-	var expiresAt *time.Time
-	if lifetime := input.Lifetime; lifetime != nil {
-		if *lifetime <= 0 || *lifetime > MaximumLifetime {
-			return Token{}, "", fmt.Errorf("%w: must be positive and at most %s", ErrInvalidLifetime, MaximumLifetime)
-		}
-		at := s.now().Add(*lifetime).UTC()
-		expiresAt = &at
+	if input.Lifetime <= 0 || input.Lifetime > MaximumLifetime {
+		return Token{}, "", fmt.Errorf("%w: must be positive and at most %s", ErrInvalidLifetime, MaximumLifetime)
 	}
+	expiresAt := s.now().Add(input.Lifetime).UTC()
 	prefix, err := randomPart(s.random)
 	if err != nil {
 		return Token{}, "", fmt.Errorf("generate token prefix: %w", err)
@@ -83,7 +79,7 @@ func (s *Service) Create(ctx context.Context, userID int64, input NewToken) (Tok
 		TokenPrefix: prefix,
 		TokenHash:   sha256.Sum256([]byte(raw)),
 		Scope:       input.Scope,
-		ExpiresAt:   expiresAt,
+		ExpiresAt:   &expiresAt,
 	})
 	if err != nil {
 		return Token{}, "", fmt.Errorf("create api token: %w", err)

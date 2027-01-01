@@ -46,7 +46,7 @@ func issueToken(t *testing.T, random byte) (*fakeRepository, *Service, string) {
 	t.Helper()
 	repo := &fakeRepository{user: auth.User{ID: 7, Email: "alice@example.com", Role: auth.RoleMember}}
 	service := NewService(repo, Options{Random: bytes.NewReader(bytes.Repeat([]byte{random}, 64))})
-	created, raw, err := service.Create(t.Context(), 7, NewToken{Name: "  claude code  ", Scope: ScopeRead})
+	created, raw, err := service.Create(t.Context(), 7, NewToken{Name: "  claude code  ", Lifetime: time.Hour, Scope: ScopeRead})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -71,11 +71,11 @@ func TestCreatePersistsOnlyTheHashAndDisclosesTheRawTokenOnce(t *testing.T) {
 func TestCreateRejectsBlankAndOverlongNames(t *testing.T) {
 	service := NewService(&fakeRepository{}, Options{})
 	for _, name := range []string{"", "   ", strings.Repeat("x", 101)} {
-		if _, _, err := service.Create(t.Context(), 7, NewToken{Name: name, Scope: ScopeRead}); !errors.Is(err, ErrInvalidName) {
+		if _, _, err := service.Create(t.Context(), 7, NewToken{Name: name, Lifetime: time.Hour, Scope: ScopeRead}); !errors.Is(err, ErrInvalidName) {
 			t.Errorf("Create(%q) err = %v, want ErrInvalidName", name, err)
 		}
 	}
-	if _, _, err := service.Create(t.Context(), 7, NewToken{Name: strings.Repeat("x", 100), Scope: ScopeRead}); err != nil {
+	if _, _, err := service.Create(t.Context(), 7, NewToken{Name: strings.Repeat("x", 100), Lifetime: time.Hour, Scope: ScopeRead}); err != nil {
 		t.Errorf("Create(100 chars) err = %v, want nil", err)
 	}
 }
@@ -95,7 +95,7 @@ func TestAuthenticateReturnsTheTokenOwnerAndRecordsUse(t *testing.T) {
 func TestTokenScopeIsStoredAndReturnedOnAuthentication(t *testing.T) {
 	repo := &fakeRepository{user: auth.User{ID: 7, Email: "alice@example.com", Role: auth.RoleMember}}
 	service := NewService(repo, Options{})
-	created, raw, err := service.Create(t.Context(), 7, NewToken{Name: "assistant", Scope: ScopeReadWrite})
+	created, raw, err := service.Create(t.Context(), 7, NewToken{Name: "assistant", Lifetime: time.Hour, Scope: ScopeReadWrite})
 	if err != nil || repo.created.Scope != ScopeReadWrite {
 		t.Fatalf("Create = %+v, %v; persisted scope %q", created, err, repo.created.Scope)
 	}
@@ -105,7 +105,7 @@ func TestTokenScopeIsStoredAndReturnedOnAuthentication(t *testing.T) {
 		t.Fatalf("Authenticate = %+v, %v; want write access", access, err)
 	}
 	for _, invalid := range []Scope{"", "write", "root"} {
-		if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "x", Scope: invalid}); !errors.Is(err, ErrInvalidScope) {
+		if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "x", Lifetime: time.Hour, Scope: invalid}); !errors.Is(err, ErrInvalidScope) {
 			t.Errorf("Create(scope %q) err = %v, want ErrInvalidScope", invalid, err)
 		}
 	}
@@ -114,7 +114,7 @@ func TestTokenScopeIsStoredAndReturnedOnAuthentication(t *testing.T) {
 func TestAdminTokenKeepsItsScopeAndCannotWriteIssues(t *testing.T) {
 	repo := &fakeRepository{user: auth.User{ID: 7, Role: auth.RoleOwner}}
 	service := NewService(repo, Options{})
-	created, raw, err := service.Create(t.Context(), 7, NewToken{Name: "setup", Scope: ScopeAdmin})
+	created, raw, err := service.Create(t.Context(), 7, NewToken{Name: "setup", Lifetime: time.Hour, Scope: ScopeAdmin})
 	if err != nil || repo.created.Scope != "admin" {
 		t.Fatalf("Create = %+v, %v; persisted scope %q", created, err, repo.created.Scope)
 	}
@@ -169,19 +169,16 @@ func TestCreateSetsExpiryFromTheLifetime(t *testing.T) {
 	service := NewService(repo, Options{Now: func() time.Time { return now }})
 	lifetime := 90 * 24 * time.Hour
 
-	created, _, err := service.Create(t.Context(), 7, NewToken{Name: "ci", Lifetime: &lifetime, Scope: ScopeRead})
+	created, _, err := service.Create(t.Context(), 7, NewToken{Name: "ci", Lifetime: lifetime, Scope: ScopeRead})
 	if err != nil || created.ExpiresAt == nil || !created.ExpiresAt.Equal(now.Add(lifetime)) {
 		t.Fatalf("Create = %+v, %v; want expiry %s", created, err, now.Add(lifetime))
 	}
-	if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "forever", Scope: ScopeRead}); err != nil || repo.created.ExpiresAt != nil {
-		t.Fatalf("Create without lifetime = %+v, %v; want no expiry", repo.created, err)
-	}
 	for _, invalid := range []time.Duration{0, -time.Hour, MaximumLifetime + time.Second} {
-		if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "ci", Lifetime: &invalid, Scope: ScopeRead}); !errors.Is(err, ErrInvalidLifetime) {
+		if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "ci", Lifetime: invalid, Scope: ScopeRead}); !errors.Is(err, ErrInvalidLifetime) {
 			t.Errorf("Create(lifetime %s) err = %v, want ErrInvalidLifetime", invalid, err)
 		}
 	}
-	if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "ci", Lifetime: new(MaximumLifetime), Scope: ScopeRead}); err != nil {
+	if _, _, err := service.Create(t.Context(), 7, NewToken{Name: "ci", Lifetime: MaximumLifetime, Scope: ScopeRead}); err != nil {
 		t.Errorf("Create(maximum lifetime) err = %v, want nil", err)
 	}
 }

@@ -28,7 +28,7 @@ const (
 )
 
 func readOnlyRefusal(tool string) error {
-	return errors.New("this connection is read-only: " + tool + " needs a personal API token with read and write access, " +
+	return errors.New("this connection is read-only: " + tool + " needs a personal MCP token with read and write access, " +
 		"or an OAuth connection approved with write access (the AI assistants page in Polundra)")
 }
 

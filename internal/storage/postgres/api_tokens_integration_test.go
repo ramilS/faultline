@@ -27,7 +27,7 @@ func TestAPITokenRepositoryKeepsTokensToTheirOwner(t *testing.T) {
 	alice, bob := createUser("alice@example.com"), createUser("bob@example.com")
 	service := apitoken.NewService(storagepostgres.NewAPITokenRepository(pool), apitoken.Options{})
 
-	token, raw, err := service.Create(ctx, alice.ID, apitoken.NewToken{Name: "laptop", Scope: apitoken.ScopeRead})
+	token, raw, err := service.Create(ctx, alice.ID, apitoken.NewToken{Name: "laptop", Lifetime: time.Hour, Scope: apitoken.ScopeRead})
 	if err != nil {
 		t.Fatalf("create token: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestAPITokenRepositoryKeepsTokensToTheirOwner(t *testing.T) {
 	}
 
 	lifetime := 30 * 24 * time.Hour
-	second, secondRaw, err := service.Create(ctx, alice.ID, apitoken.NewToken{Name: "ci", Lifetime: &lifetime, Scope: apitoken.ScopeReadWrite})
+	second, secondRaw, err := service.Create(ctx, alice.ID, apitoken.NewToken{Name: "ci", Lifetime: lifetime, Scope: apitoken.ScopeReadWrite})
 	if err != nil || second.Scope != apitoken.ScopeReadWrite {
 		t.Fatalf("create second token = %+v, %v", second, err)
 	}
