@@ -71,12 +71,6 @@ export function IssueHeader({ issue, slug, latestMessage, regression, actions }:
       <nav aria-label="Breadcrumb" className="text-muted-foreground text-xs">
         <ol className="m-0 flex list-none items-center gap-1 p-0">
           <li className="flex items-center gap-1">
-            <Link to="/projects" className="hover:text-foreground transition-colors">
-              Projects
-            </Link>
-            <ChevronRight className="size-3" aria-hidden="true" />
-          </li>
-          <li className="flex items-center gap-1">
             <Link to={`/${slug}/issues`} title={slug} className="hover:text-foreground transition-colors">
               {projectName}
             </Link>

@@ -35,79 +35,96 @@ vi.mock("@/features/theme/ThemeProvider", () => ({
 
 import { AppShell } from "./AppShell";
 
+function openShell(address: string) {
+  const view = render(
+    <MemoryRouter initialEntries={[address]}>
+      <AppShell />
+    </MemoryRouter>
+  );
+  return { sidebar: within(screen.getByRole("complementary")), close: view.unmount };
+}
+
+type Sidebar = ReturnType<typeof openShell>["sidebar"];
+
+function linksIn(sidebar: Sidebar, navigation: string) {
+  return within(sidebar.getByRole("navigation", { name: navigation }))
+    .getAllByRole("link")
+    .map((link) => link.getAttribute("href"));
+}
+
+function chosenProject(sidebar: Sidebar) {
+  return sidebar.getByRole("combobox", { name: "Switch project" }).textContent;
+}
+
 describe("AppShell", () => {
   beforeEach(() => window.localStorage.clear());
 
-  it("keeps the last opened project's links on a page that belongs to no project", () => {
-    const opened = render(
-      <MemoryRouter initialEntries={["/shop/issues"]}>
-        <AppShell />
-      </MemoryRouter>
-    );
-    opened.unmount();
-    render(
-      <MemoryRouter initialEntries={["/settings/users"]}>
-        <AppShell />
-      </MemoryRouter>
-    );
+  it("keeps the last opened project chosen on a page that belongs to no project", () => {
+    openShell("/shop/issues").close();
+    const { sidebar } = openShell("/projects");
 
-    const nav = within(screen.getByRole("navigation", { name: "Main" }));
-    expect(nav.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/shop/settings");
-    expect(screen.getByRole("combobox", { name: "Switch project" }).textContent).toBe("All projects");
+    expect(chosenProject(sidebar)).toBe("Shop");
+    expect(linksIn(sidebar, "Main")).toEqual(["/shop/issues", "/shop/settings", "/projects", "/settings/assistants"]);
   });
 
-  it.each([
-    ["before any project was opened", "/issues"],
-    ["for a project that does not exist", "/bogus/issues", "shop"]
-  ])("offers no project links %s", (_, address, lastProject = "") => {
-    window.localStorage.setItem("polundra.lastProject", lastProject);
-    render(
-      <MemoryRouter initialEntries={[address]}>
-        <AppShell />
-      </MemoryRouter>
-    );
+  it("keeps all projects chosen after their issues were opened", () => {
+    openShell("/shop/issues").close();
+    openShell("/issues").close();
+    const { sidebar } = openShell("/projects");
 
-    const nav = within(screen.getByRole("navigation", { name: "Main" }));
-    expect(nav.queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(chosenProject(sidebar)).toBe("All projects");
+    expect(linksIn(sidebar, "Main")).toEqual(["/issues", "/projects", "/settings/assistants"]);
   });
 
-  it("heads the project's navigation with its name, not its slug", () => {
-    render(
-      <MemoryRouter initialEntries={["/muslicast-ios/issues"]}>
-        <AppShell />
-      </MemoryRouter>
-    );
+  it("chooses the only project before it was ever opened", () => {
+    const [shop] = projects.splice(1);
+    const { sidebar } = openShell("/projects");
+    projects.push(shop);
 
-    const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getByText("Muslicast iOS")).toBeDefined();
-    expect(within(nav).queryByText("muslicast-ios")).toBeNull();
+    expect(chosenProject(sidebar)).toBe("Muslicast iOS");
   });
 
-  it("keeps the account link out of the sidebar and puts it behind the user menu", () => {
-    render(
-      <MemoryRouter initialEntries={["/issues"]}>
-        <AppShell />
-      </MemoryRouter>
-    );
+  it("offers no links to a project that does not exist", () => {
+    window.localStorage.setItem("polundra.lastProject", "shop");
+    const { sidebar } = openShell("/bogus/settings/keys");
 
-    const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).queryByRole("link", { name: "Account" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Owner/ })).toBeDefined();
+    expect(linksIn(sidebar, "Main")).toEqual(["/issues", "/projects", "/settings/assistants"]);
   });
 
-  it("separates who has access from the settings of all projects", () => {
-    render(
-      <MemoryRouter initialEntries={["/issues"]}>
-        <AppShell />
-      </MemoryRouter>
-    );
+  it("replaces the main links with the project's sections inside its settings", () => {
+    const { sidebar } = openShell("/shop/settings/notifications");
 
-    const nav = screen.getByRole("navigation", { name: "Main" });
-    const heading = within(nav).getByText("Administration");
-    const group = within(heading.parentElement ?? nav);
-    expect(group.getByRole("link", { name: "Users" }).getAttribute("href")).toBe("/settings/users");
-    expect(group.queryByRole("link", { name: "Data scrubbing" })).toBeNull();
-    const shared = within(within(nav).getByText("For all projects").parentElement ?? nav);
-    expect(shared.getByRole("link", { name: "Data scrubbing" }).getAttribute("href")).toBe("/settings/data-scrubbing");
+    expect(sidebar.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(chosenProject(sidebar)).toBe("Shop");
+    expect(sidebar.getAllByRole("link", { name: "Notifications" }).map((link) => link.getAttribute("href"))).toEqual([
+      "/shop/settings/notifications"
+    ]);
+    expect(sidebar.getByRole("link", { name: "Notifications" }).getAttribute("aria-current")).toBe("page");
+    expect(sidebar.getByRole("link", { name: "Back to issues" }).getAttribute("href")).toBe("/shop/issues");
+    expect(screen.getByRole("combobox", { name: "Settings section" }).textContent).toBe("Notifications");
+  });
+
+  it("shows the settings of all projects without a project to choose", () => {
+    openShell("/shop/issues").close();
+    const { sidebar } = openShell("/settings/notifications");
+
+    expect(screen.queryByRole("combobox", { name: "Switch project" })).toBeNull();
+    expect(linksIn(sidebar, "Administration")).toEqual([
+      "/shop/issues",
+      "/settings/users",
+      "/settings/groups",
+      "/settings/sso",
+      "/settings/data-scrubbing",
+      "/settings/notifications",
+      "/settings/trackers"
+    ]);
+    expect(sidebar.queryByRole("link", { name: "Administration" })).toBeNull();
+  });
+
+  it("keeps administration and the user menu below the main links", () => {
+    const { sidebar } = openShell("/issues");
+
+    expect(sidebar.getByRole("link", { name: "Administration" }).getAttribute("href")).toBe("/settings/users");
+    expect(sidebar.getByRole("button", { name: /Owner/ })).toBeDefined();
   });
 });

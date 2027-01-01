@@ -114,7 +114,7 @@ docker compose exec polundra polundra user create --email admin@example.com --na
 The last command prompts for a password (12 characters minimum) without echoing
 it. This account is an **owner** and reaches every project.
 Sign in at **http://localhost:8080**, create a project, and create an ingest key under
-its **Settings → SDK setup & keys**. The dashboard shows the key's DSN next to it.
+its **Project settings → SDK setup & keys**. The dashboard shows the key's DSN next to it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/project-keys-dark.png">
@@ -249,8 +249,11 @@ opens a new issue.
 
 ### Issue list
 
-*All projects* in the project switcher opens *All issues*, one stream of every project
-you can access. Environment, release and tag pickers stay per project, because tag values
+The project switcher above the sidebar's links decides what *Issues* and *Project settings*
+open, and the dashboard remembers the choice. *All projects* in it opens *All issues*, one
+stream of every project you can access; with a single project, its own issues open instead.
+Inside *Project settings* and *Administration* the sidebar lists their sections, and *Back to
+issues* leaves them. Environment, release and tag pickers stay per project, because tag values
 belong to a project. *Projects* shows, for each project, the unresolved issues seen in 14
 days and how many of them are new in 24 hours (`GET /api/v1/issues/counts`).
 
@@ -311,7 +314,7 @@ it off per project under *Data scrubbing*.
 Owners can also add regex rules that replace matches in any string (a bot token
 in a URL, an account number in a message), from a preset gallery or as a custom
 pattern, previewed through the server's own scrubber: per project under *Data
-scrubbing*, or for every project under *For all projects →
+scrubbing*, or for every project under *Administration →
 Data scrubbing*. Rules for all projects still apply to a project that turns scrubbing off.
 
 Rules added in the dashboard run before the built-in scrubbing, so they see the
@@ -606,7 +609,7 @@ alert, and a link to the issue. Text from the issue cannot mention everyone: Sla
 and `>` are escaped, Discord messages allow no mentions, Google Chat's `<` and `>` are
 replaced with `‹` and `›`, and Zulip shows the title in a code block.
 
-An owner can also add channels for all projects under *For all projects →
+An owner can also add channels for all projects under *Administration →
 Notifications*: each serves every project, including ones created later, or the
 projects it lists, with the same types, triggers and filters as a project's own
 channel. A project's mute rules apply to these channels too, and their messages
@@ -850,8 +853,8 @@ retried, and the reason is shown on the channel. These requests ignore
 ## Issue trackers
 
 *Create task* on an issue opens a task in your tracker and links the two. Owners
-connect trackers per project under *Issue trackers* in the project's settings, or
-once for several or all projects under *For all projects*, which suits a single
+connect trackers per project under *Project settings → Issue trackers*, or
+once for several or all projects under *Administration → Issue trackers*, which suits a single
 shared board. Anyone who can read an issue can create its task, attach a task that
 already exists by its URL, or remove the link; removing a link leaves the task in
 the tracker alone.

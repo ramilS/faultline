@@ -1,6 +1,6 @@
 import { ArrowUp, Bug, RefreshCw, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { NotFoundPage } from "@/app/NotFoundPage";
@@ -37,6 +37,11 @@ export function IssueStreamPage() {
 
 /** Every project the caller can read, in one stream. */
 export function AllIssuesPage() {
+  const { state } = useProjects();
+  const { search } = useLocation();
+  if (state.status === "ready" && state.projects.length === 1) {
+    return <Navigate to={{ pathname: `/${state.projects[0].slug}/issues`, search }} replace />;
+  }
   return <IssueStreamView slug={null} />;
 }
 

@@ -16,8 +16,9 @@ import {
 import { useSession } from "@/features/auth/SessionProvider";
 import { useTheme } from "@/features/theme/ThemeProvider";
 import { THEME_ICONS, THEME_LABELS, ThemeRadioGroup } from "@/features/theme/ThemeToggle";
+import { cn } from "@/lib/utils";
 
-export function UserMenu() {
+export function UserMenu({ className }: { readonly className?: string }) {
   const { session, signOut } = useSession();
   const navigate = useNavigate();
   const { preference, setPreference } = useTheme();
@@ -32,7 +33,7 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground max-w-48">
+        <Button variant="ghost" size="sm" className={cn("text-muted-foreground hover:text-foreground", className)}>
           <UserCircle className="size-4 shrink-0" aria-hidden="true" />
           <span className="hidden truncate sm:inline">{user.name}</span>
           <span className="sr-only sm:hidden">Account menu</span>

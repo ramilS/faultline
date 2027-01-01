@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useSession } from "@/features/auth/SessionProvider";
 import { CreateProjectDialog } from "@/features/projects/CreateProjectDialog";
 import { useProjects } from "@/features/projects/ProjectsProvider";
-import { pathInProject, projectSlugFromPath } from "@/lib/projectSlug";
+import { pathInProject } from "@/lib/projectSlug";
 import { cn } from "@/lib/utils";
 
 function namesUsedMoreThanOnce(projects: readonly { readonly name: string }[]): ReadonlySet<string> {
@@ -22,18 +22,21 @@ function namesUsedMoreThanOnce(projects: readonly { readonly name: string }[]): 
   return shared;
 }
 
-export function ProjectSwitcher() {
+interface ProjectSwitcherProps {
+  readonly scope: string | null;
+}
+
+export function ProjectSwitcher({ scope }: ProjectSwitcherProps) {
   const { state } = useProjects();
   const { session } = useSession();
   const isOwner = session.state === "authenticated" && session.user.role === "owner";
   const { pathname } = useLocation();
-  const slug = projectSlugFromPath(pathname);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
 
   const projects = state.status === "ready" ? state.projects : [];
-  const active = projects.find((project) => project.slug === slug);
+  const active = projects.find((project) => project.slug === scope);
   const sharedNames = namesUsedMoreThanOnce(projects);
 
   const goTo = (path: string) => {
@@ -53,7 +56,7 @@ export function ProjectSwitcher() {
             className="w-full justify-between font-normal"
           >
             <span className="flex min-w-0 items-center gap-2">
-              {slug === null ? (
+              {scope === null ? (
                 <>
                   <Inbox className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                   <span className="truncate">All projects</span>
@@ -79,18 +82,20 @@ export function ProjectSwitcher() {
             <CommandList>
               <CommandEmpty>No project matches.</CommandEmpty>
               <CommandGroup>
-                <CommandItem value="All projects" onSelect={() => goTo("/issues")}>
-                  <Check className={cn("size-4", slug === null ? "opacity-100" : "opacity-0")} />
-                  <Inbox aria-hidden="true" />
-                  All projects
-                </CommandItem>
+                {projects.length !== 1 && (
+                  <CommandItem value="All projects" onSelect={() => goTo("/issues")}>
+                    <Check className={cn("size-4", scope === null ? "opacity-100" : "opacity-0")} />
+                    <Inbox aria-hidden="true" />
+                    All projects
+                  </CommandItem>
+                )}
                 {projects.map((project) => (
                   <CommandItem
                     key={project.id}
                     value={`${project.name} ${project.slug}`}
                     onSelect={() => goTo(pathInProject(pathname, project.slug))}
                   >
-                    <Check className={cn("size-4", project.slug === slug ? "opacity-100" : "opacity-0")} />
+                    <Check className={cn("size-4", project.slug === scope ? "opacity-100" : "opacity-0")} />
                     <ProjectIdentity project={project} />
                     <span className="truncate">{project.name}</span>
                     {sharedNames.has(project.name) && (

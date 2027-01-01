@@ -72,13 +72,10 @@ describe("IssueHeader", () => {
     expect(screen.getByText("Ignored")).toBeDefined();
   });
 
-  it("renders a breadcrumb trail with Projects and the project name as links, and the issue id as the current page", () => {
+  it("renders a breadcrumb trail with the project name as a link, and the issue id as the current page", () => {
     renderHeader(buildIssue(), null);
 
     const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
-
-    const projectsLink = within(trail).getByRole("link", { name: "Projects" });
-    expect(projectsLink).toHaveProperty("pathname", "/projects");
 
     const projectLink = within(trail).getByRole("link", { name: "Acme" });
     expect(projectLink).toHaveProperty("pathname", "/acme/issues");

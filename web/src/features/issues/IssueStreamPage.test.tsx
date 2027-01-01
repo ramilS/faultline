@@ -1,5 +1,5 @@
-import { render, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Project } from "@/api";
@@ -31,7 +31,12 @@ vi.mock("@/features/projects/ProjectsProvider", () => ({
   useProjects: () => ({ state: { status: "ready", projects }, reload: vi.fn() })
 }));
 
-import { IssueStreamPage } from "./IssueStreamPage";
+import { AllIssuesPage, IssueStreamPage } from "./IssueStreamPage";
+
+function Address() {
+  const { pathname, search } = useLocation();
+  return <output>{pathname + search}</output>;
+}
 
 describe("IssueStreamPage", () => {
   it("titles the browser tab with the project's name", async () => {
@@ -44,5 +49,18 @@ describe("IssueStreamPage", () => {
     );
 
     await waitFor(() => expect(document.title).toBe("Issues · Muslicast iOS · Polundra"));
+  });
+
+  it("opens an only project's own list with the filters of the link", () => {
+    render(
+      <MemoryRouter initialEntries={["/issues?status=resolved"]}>
+        <Routes>
+          <Route path="/issues" element={<AllIssuesPage />} />
+          <Route path="/:slug/issues" element={<Address />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("status").textContent).toBe("/muslicast-ios/issues?status=resolved");
   });
 });

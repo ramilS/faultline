@@ -16,6 +16,8 @@ vi.mock("@/features/auth/SessionProvider", () => ({
   })
 }));
 
+import { projectSlugFromPath } from "@/lib/projectSlug";
+
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
 Element.prototype.scrollIntoView ??= () => {};
@@ -28,7 +30,7 @@ function openSwitcher(projects: typeof listed.projects, address = "/issues") {
   listed.projects = projects;
   render(
     <MemoryRouter initialEntries={[address]}>
-      <ProjectSwitcher />
+      <ProjectSwitcher scope={projectSlugFromPath(address)} />
       <Address />
     </MemoryRouter>
   );
@@ -51,6 +53,11 @@ describe("project switcher", () => {
     openSwitcher(twins, "/android-prod/settings/filters");
     fireEvent.click(screen.getByRole("option", { name: "All projects" }));
     expect(screen.getByRole("status").textContent).toBe("/issues");
+  });
+
+  it("offers no all-projects choice when there is only one", () => {
+    openSwitcher([twins[0]], "/android-prod/issues");
+    expect(screen.queryByRole("option", { name: "All projects" })).toBeNull();
   });
 
   it("names the open project by slug too when another shares its name", () => {

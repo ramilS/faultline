@@ -10,6 +10,7 @@ import {
   Settings,
   Settings2,
   ShieldCheck,
+  ShieldUser,
   Ticket,
   Users,
   UsersRound,
@@ -33,11 +34,33 @@ export interface NavGroup {
   readonly items: readonly NavItem[];
 }
 
+export interface SettingsArea {
+  readonly kind: "project" | "administration";
+  readonly label: string;
+  readonly groups: readonly NavGroup[];
+}
+
+const ADMINISTRATION_LABEL = "Administration";
+const PROJECT_SETTINGS_LABEL = "Project settings";
+
+export function issuesPath(scope: string | null): string {
+  return scope === null ? "/issues" : `/${scope}/issues`;
+}
+
+export function scopeNavItems(scope: string | null): readonly NavItem[] {
+  const issues: NavItem = { to: issuesPath(scope), label: "Issues", icon: Bug };
+  return scope === null ? [issues] : [issues, { to: `/${scope}/settings`, label: PROJECT_SETTINGS_LABEL, icon: Settings }];
+}
+
 export function globalNavItems(): readonly NavItem[] {
   return [
     { to: "/projects", label: "Projects", icon: LayoutGrid, end: true },
     { to: "/settings/assistants", label: "AI assistants", icon: Bot }
   ];
+}
+
+export function administrationNavItems(role: UserRole): readonly NavItem[] {
+  return role === "owner" ? [{ to: "/settings/users", label: ADMINISTRATION_LABEL, icon: ShieldUser }] : [];
 }
 
 /**
@@ -50,7 +73,7 @@ export function administrationNavGroups(role: UserRole): readonly NavGroup[] {
   }
   return [
     {
-      label: "Administration",
+      label: "Access",
       items: [
         { to: "/settings/users", label: "Users", icon: Users },
         { to: "/settings/groups", label: "Groups", icon: UsersRound },
@@ -68,15 +91,13 @@ export function administrationNavGroups(role: UserRole): readonly NavGroup[] {
   ];
 }
 
-/**
- * Navigation scoped to a project. Shared by the desktop sidebar and the
- * mobile menu so the two cannot drift apart.
- */
-export function projectNavItems(slug: string): readonly NavItem[] {
-  return [
-    { to: `/${slug}/issues`, label: "Issues", icon: Bug },
-    { to: `/${slug}/settings`, label: "Settings", icon: Settings }
-  ];
+export function settingsAreaAt(pathname: string, scope: string | null, role: UserRole): SettingsArea | null {
+  if (scope !== null && pathname.startsWith(`/${scope}/settings/`)) {
+    return { kind: "project", label: PROJECT_SETTINGS_LABEL, groups: projectSettingsNavGroups(scope, role) };
+  }
+  const groups = administrationNavGroups(role);
+  const opened = groups.some((group) => group.items.some((item) => pathname.startsWith(item.to)));
+  return opened ? { kind: "administration", label: ADMINISTRATION_LABEL, groups } : null;
 }
 
 /**
