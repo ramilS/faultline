@@ -277,14 +277,17 @@ func projectRoutes(dependencies Dependencies) []route {
 	}
 }
 
-// artifactRoutes covers the read-only artifact inventory, artifact-token
+// artifactRoutes covers the artifact inventory, artifact-token
 // management, and source-map upload. Each surface registers only when its own
 // dependencies are wired, so narrow tests can still assemble a minimal app.
 func artifactRoutes(dependencies Dependencies) []route {
 	var routes []route
 	if dependencies.ArtifactCatalog != nil && dependencies.ProjectService != nil {
-		catalog := api.NewArtifactCatalogHandler(dependencies.ArtifactCatalog, dependencies.ProjectService, api.Options{ReportError: dependencies.ReportError})
-		routes = append(routes, route{pattern: "GET /api/v1/projects/{slug}/artifacts", gate: gateMember, handler: http.HandlerFunc(catalog.List)})
+		catalog := api.NewArtifactCatalogHandler(dependencies.ArtifactCatalog, dependencies.ProjectService, dependencies.ForgetDebugFile, api.Options{ReportError: dependencies.ReportError})
+		routes = append(routes,
+			route{pattern: "GET /api/v1/projects/{slug}/artifacts", gate: gateMember, handler: http.HandlerFunc(catalog.List)},
+			route{pattern: "DELETE /api/v1/projects/{slug}/artifacts/{type}/{id}", gate: gateOwner, handler: http.HandlerFunc(catalog.Delete)},
+		)
 	}
 	if dependencies.ArtifactService == nil {
 		return routes

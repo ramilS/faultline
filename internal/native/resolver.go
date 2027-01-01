@@ -30,6 +30,7 @@ type parsedObject struct {
 	data   *dwarf.Data
 	funcs  []functionRange
 	vmaddr uint64
+	size   int64
 }
 
 // imageLookup is what one event learned about an image, so the rest of its
@@ -144,7 +145,7 @@ func (r *Resolver) Resolve(ctx context.Context, in sourcemap.EventInput) (*sourc
 				}
 				object, first, err := r.objectFor(ctx, in.ProjectID, image.DebugID, looked)
 				if err == nil && first {
-					if err := r.recordUse(ctx, in.ProjectID, image.DebugID); err != nil && firstFailure == nil {
+					if err := r.recordUse(ctx, in.ProjectID, image.DebugID, in.Release); err != nil && firstFailure == nil {
 						firstFailure = err
 					}
 				}
@@ -194,7 +195,7 @@ func ImagesFromDebugMeta(raw []byte) []Image {
 	return validImages(meta.Images)
 }
 
-func (r *Resolver) FunctionNames(ctx context.Context, projectID int64, images []Image, addresses []uint64) ([]string, error) {
+func (r *Resolver) FunctionNames(ctx context.Context, projectID int64, release string, images []Image, addresses []uint64) ([]string, error) {
 	names := make([]string, len(addresses))
 	if r.repo == nil {
 		return names, nil
@@ -208,7 +209,7 @@ func (r *Resolver) FunctionNames(ctx context.Context, projectID int64, images []
 		}
 		object, first, err := r.objectFor(ctx, projectID, image.DebugID, looked)
 		if err == nil && first {
-			if err := r.recordUse(ctx, projectID, image.DebugID); err != nil {
+			if err := r.recordUse(ctx, projectID, image.DebugID, release); err != nil {
 				failures = append(failures, err)
 			}
 		}
@@ -284,15 +285,15 @@ func (r *Resolver) objectFor(ctx context.Context, projectID int64, debugID strin
 	return object, true, err
 }
 
-// recordUse tells the repository about a use at most once per usage.Interval,
-// so retention keeps debug files that crashes still need; a failed write is
+// recordUse tells the repository about a use at most once per usage.Interval
+// and release, so retention keeps debug files that crashes still need; a failed write is
 // reported and retried on the next use.
-func (r *Resolver) recordUse(ctx context.Context, projectID int64, debugID string) error {
-	key := fmt.Sprintf("%d/%s", projectID, debugID)
+func (r *Resolver) recordUse(ctx context.Context, projectID int64, debugID, release string) error {
+	key := cacheKey(projectID, debugID) + "/" + release
 	if !r.used.Due(key) {
 		return nil
 	}
-	if err := r.repo.MarkUsed(ctx, projectID, debugID); err != nil {
+	if err := r.repo.MarkUsed(ctx, projectID, debugID, release); err != nil {
 		r.used.Forget(key)
 		return fmt.Errorf("mark native debug file %s used: %w", debugID, err)
 	}
@@ -300,11 +301,11 @@ func (r *Resolver) recordUse(ctx context.Context, projectID int64, debugID strin
 }
 
 // lookup checks the parsed cache before the repository: Find returns the whole
-// compressed debug file. A debug id's content is immutable once stored (Put
-// refuses different bytes under it), so the project and debug id are a sound
-// cache key.
+// compressed debug file. A debug id's content is immutable while it is stored
+// (Put refuses different bytes under it), and Forget drops it once deleted, so
+// the project and debug id are a sound cache key.
 func (r *Resolver) lookup(ctx context.Context, projectID int64, debugID string) (*parsedObject, error) {
-	key := fmt.Sprintf("%d/%s", projectID, debugID)
+	key := cacheKey(projectID, debugID)
 	r.cache.mu.Lock()
 	cached := r.cache.m[key]
 	r.cache.mu.Unlock()
@@ -325,6 +326,22 @@ func (r *Resolver) lookup(ctx context.Context, projectID int64, debugID string) 
 	return object, nil
 }
 
+// Forget drops a deleted debug file from the cache: its debug id may be
+// uploaded again with different content.
+func (r *Resolver) Forget(projectID int64, debugID string) {
+	key := cacheKey(projectID, debugID)
+	r.cache.mu.Lock()
+	defer r.cache.mu.Unlock()
+	if cached, ok := r.cache.m[key]; ok {
+		r.cache.bytes -= cached.size
+		delete(r.cache.m, key)
+	}
+}
+
+func cacheKey(projectID int64, debugID string) string {
+	return fmt.Sprintf("%d/%s", projectID, debugID)
+}
+
 func (r *Resolver) load(key string, stored Stored) (*parsedObject, error) {
 	body, err := decompress(stored)
 	if err != nil {
@@ -339,7 +356,7 @@ func (r *Resolver) load(key string, stored Stored) (*parsedObject, error) {
 	if err != nil {
 		return nil, err
 	}
-	parsed := &parsedObject{data: data, vmaddr: stored.VMAddr}
+	parsed := &parsedObject{data: data, vmaddr: stored.VMAddr, size: stored.UncompressedBytes}
 	reader := data.Reader()
 	for {
 		entry, err := reader.Next()

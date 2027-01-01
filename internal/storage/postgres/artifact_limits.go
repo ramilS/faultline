@@ -29,8 +29,8 @@ func WithDebugFileRetention(keep int) ArtifactStoreOption {
 	return func(limits *artifactLimits) { limits.keepDebugFiles = keep }
 }
 
-// artifactLimits bounds one project's stored artifacts. A project's uploads
-// take an advisory lock so two concurrent uploads cannot both pass the quota
+// artifactLimits bounds one project's stored artifacts. A project's uploads and
+// deletions take an advisory lock so two concurrent uploads cannot both pass the quota
 // check and together overshoot it, race each other's eviction, or race
 // source-map orphan cleanup.
 type artifactLimits struct {
@@ -46,8 +46,8 @@ func newArtifactLimits(options []ArtifactStoreOption) artifactLimits {
 	return limits
 }
 
-// lock serializes the calling upload against every other upload of the project
-// until tx ends. Project ids are bigint; see lockProjectForRuleMutation for why
+// lock serializes the calling upload or deletion against every other one of the
+// project until tx ends. Project ids are bigint; see lockProjectForRuleMutation for why
 // truncating to int32 is safe here.
 func (l artifactLimits) lock(ctx context.Context, tx pgx.Tx, projectID int64) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, artifactQuotaLockClassID, int32(projectID)); err != nil {

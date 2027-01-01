@@ -40,7 +40,7 @@ const (
 
 // A changed value splits every existing issue of that kind.
 func TestFingerprintsOfEventsWithoutDebugFilesAreUnchanged(t *testing.T) {
-	unnamedSymbols := func(_ context.Context, _ int64, _ []native.Image, addresses []uint64) ([]string, error) {
+	unnamedSymbols := func(_ context.Context, _ int64, _ string, _ []native.Image, addresses []uint64) ([]string, error) {
 		return make([]string, len(addresses)), nil
 	}
 	cases := []struct {

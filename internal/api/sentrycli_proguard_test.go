@@ -58,7 +58,7 @@ func (*fakeNativeDebugFiles) Find(context.Context, int64, string) (nativedebug.S
 	return nativedebug.Stored{}, nativedebug.ErrNotFound
 }
 
-func (*fakeNativeDebugFiles) MarkUsed(context.Context, int64, string) error { return nil }
+func (*fakeNativeDebugFiles) MarkUsed(context.Context, int64, string, string) error { return nil }
 
 func (f *fakeProguardMappings) Put(_ context.Context, _ int64, mappingUUID string, upload proguard.DecodedUpload) (bool, error) {
 	f.puts++
@@ -82,7 +82,7 @@ func (f *fakeProguardMappings) Find(context.Context, int64, string) (proguard.St
 	return proguard.Stored{}, proguard.ErrNotFound
 }
 
-func (*fakeProguardMappings) MarkUsed(context.Context, int64, string) error { return nil }
+func (*fakeProguardMappings) MarkUsed(context.Context, int64, string, string) error { return nil }
 
 func recordedRequest(t *testing.T, name string) *http.Request {
 	t.Helper()

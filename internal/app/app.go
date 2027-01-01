@@ -39,6 +39,7 @@ type Dependencies struct {
 	ProjectService             api.ProjectService
 	ArtifactService            api.ArtifactService
 	ArtifactCatalog            artifactcatalog.Repository
+	ForgetDebugFile            api.DebugFileForgetter
 	SourceMaps                 sourcemap.Repository
 	ProguardMappings           proguard.Repository
 	NativeDebugFiles           nativedebug.Repository

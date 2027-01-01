@@ -49,10 +49,13 @@ export interface CreatedArtifactToken {
 export type ArtifactType = "source_map" | "proguard_mapping" | "native_debug_file";
 
 interface ArtifactBase {
+  id: number;
   type: ArtifactType;
   size_bytes: number;
   uploaded_at: string;
   last_used_at: string | null;
+  /** Releases a source map was uploaded for, or whose crashes used the file. */
+  releases: string[];
 }
 
 export interface SourceMapArtifact extends ArtifactBase {
@@ -1209,6 +1212,7 @@ export interface PolundraApi {
   createArtifactToken(slug: string, name: string): Promise<CreatedArtifactToken>;
   revokeArtifactToken(slug: string, tokenId: number): Promise<void>;
   listArtifacts(slug: string, options?: ListArtifactsOptions): Promise<ArtifactPage>;
+  deleteArtifact(slug: string, type: ArtifactType, id: number): Promise<void>;
   /** A null slug lists every project the caller can read. */
   listIssues(slug: string | null, filters?: IssueFilters): Promise<IssuePage>;
   listTagKeys(slug: string): Promise<TagKeyFacet[]>;
@@ -1442,7 +1446,10 @@ export function createApi(fetchImpl: FetchLike = fetch): PolundraApi {
       if (options.limit) query.set("limit", String(options.limit));
       if (options.cursor) query.set("cursor", options.cursor);
       const suffix = query.size === 0 ? "" : `?${query.toString()}`;
-      return request<ArtifactPage>(fetchImpl, `/api/v1/projects/${encodeURIComponent(slug)}/artifacts${suffix}`, { method: "GET" });
+      return request<ArtifactPage>(fetchImpl, `${artifactsPath(slug)}${suffix}`, { method: "GET" });
+    },
+    deleteArtifact: async (slug, type, id) => {
+      await request<void>(fetchImpl, `${artifactsPath(slug)}/${type}/${id}`, { method: "DELETE", expectNoContent: true });
     },
     listIssues: async (slug, filters = {}) => {
       const query = issueFilterQuery(filters);
@@ -1887,6 +1894,10 @@ const connectedAppsPath = "/api/v1/oauth/grants";
 const globalScrubbingPath = "/api/v1/settings/data-scrubbing";
 const ssoProvidersPath = "/api/v1/settings/sso-providers";
 const groupsPath = "/api/v1/groups";
+
+function artifactsPath(slug: string): string {
+  return `/api/v1/projects/${encodeURIComponent(slug)}/artifacts`;
+}
 
 function artifactTokensPath(slug: string): string {
   return `/api/v1/projects/${encodeURIComponent(slug)}/artifact-tokens`;

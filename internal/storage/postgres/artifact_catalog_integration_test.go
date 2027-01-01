@@ -5,10 +5,12 @@ package postgres_test
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/ramilS/polundra/internal/artifactcatalog"
+	"github.com/ramilS/polundra/internal/sourcemap"
 	storagepostgres "github.com/ramilS/polundra/internal/storage/postgres"
 	"github.com/ramilS/polundra/internal/testdatabase"
 )
@@ -107,5 +109,107 @@ func TestArtifactCatalogGroupsFiltersPagesAndScopes(t *testing.T) {
 	}
 	if _, err := repository.List(ctx, owner.ID, artifactcatalog.ListOptions{Limit: 1, Cursor: "invalid"}); !errors.Is(err, artifactcatalog.ErrInvalidCursor) {
 		t.Fatalf("cursor error=%v", err)
+	}
+}
+
+func TestArtifactCatalogNamesTheReleasesOfEachFile(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	ctx := t.Context()
+	project := createProject(t, ctx, storagepostgres.NewProjectRepository(pool).Projects, "artifact-releases")
+	sourceMaps := storagepostgres.NewSourceMapRepository(pool)
+	mappings := storagepostgres.NewProguardMappingRepository(pool)
+	files := storagepostgres.NewNativeDebugFileRepository(pool)
+	const nativeID = "b0000000-0000-4000-8000-000000000001"
+
+	if _, _, err := sourceMaps.Put(ctx, project.ID, "web@1", "/app.js", sourceMapUpload("app")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mappings.Put(ctx, project.ID, proguardUUID, proguardUpload(t, "mapping")); err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Put(ctx, project.ID, nativeUpload(nativeID, nativeID)); err != nil {
+		t.Fatal(err)
+	}
+	for _, release := range []string{"app@1", "app@2", "app@1", ""} {
+		if err := mappings.MarkUsed(ctx, project.ID, proguardUUID, release); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := files.MarkUsed(ctx, project.ID, nativeID, "ios@1"); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := storagepostgres.NewArtifactCatalogRepository(pool).List(ctx, project.ID, artifactcatalog.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[artifactcatalog.Type][]string{}
+	for _, artifact := range page.Artifacts {
+		got[artifact.Type] = artifact.Releases
+	}
+	for artifactType, want := range map[artifactcatalog.Type][]string{
+		artifactcatalog.SourceMap:       {"web@1"},
+		artifactcatalog.ProguardMapping: {"app@1", "app@2"},
+		artifactcatalog.NativeDebugFile: {"ios@1"},
+	} {
+		if !slices.Equal(got[artifactType], want) {
+			t.Errorf("%s releases = %v, want %v, most recently used first", artifactType, got[artifactType], want)
+		}
+	}
+}
+
+func TestArtifactCatalogDeletesOneFileOfItsProject(t *testing.T) {
+	pool := testdatabase.Migrated(t)
+	ctx := t.Context()
+	projects := storagepostgres.NewProjectRepository(pool).Projects
+	owner := createProject(t, ctx, projects, "artifact-delete")
+	foreign := createProject(t, ctx, projects, "artifact-delete-foreign")
+	sourceMaps := storagepostgres.NewSourceMapRepository(pool)
+	mappings := storagepostgres.NewProguardMappingRepository(pool)
+	files := storagepostgres.NewNativeDebugFileRepository(pool)
+	const sourceMapID, nativeID = "a0000000-0000-4000-8000-000000000001", "b0000000-0000-4000-8000-000000000001"
+
+	if err := sourceMaps.PutBundle(ctx, owner.ID, "web@1", []sourcemap.BundleEntry{{DebugID: sourceMapID, GeneratedPath: "/app.js", Upload: sourceMapUpload("app")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mappings.Put(ctx, owner.ID, proguardUUID, proguardUpload(t, "mapping")); err != nil {
+		t.Fatal(err)
+	}
+	if err := mappings.MarkUsed(ctx, owner.ID, proguardUUID, "app@1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Put(ctx, owner.ID, nativeUpload(nativeID, nativeID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := files.MarkUsed(ctx, owner.ID, nativeID, "ios@1"); err != nil {
+		t.Fatal(err)
+	}
+
+	catalog := storagepostgres.NewArtifactCatalogRepository(pool)
+	page, err := catalog.List(ctx, owner.ID, artifactcatalog.ListOptions{})
+	if err != nil || len(page.Artifacts) != 3 {
+		t.Fatalf("page=%+v err=%v", page, err)
+	}
+	wantIDs := map[artifactcatalog.Type]string{artifactcatalog.SourceMap: sourceMapID, artifactcatalog.ProguardMapping: proguardUUID, artifactcatalog.NativeDebugFile: nativeID}
+	for deleted, artifact := range page.Artifacts {
+		if _, err := catalog.Delete(ctx, foreign.ID, artifact.Type, artifact.ID); !errors.Is(err, artifactcatalog.ErrNotFound) {
+			t.Fatalf("delete %s through another project: err=%v, want not found", artifact.Type, err)
+		}
+		debugIDs, err := catalog.Delete(ctx, owner.ID, artifact.Type, artifact.ID)
+		if err != nil || !slices.Equal(debugIDs, []string{wantIDs[artifact.Type]}) {
+			t.Fatalf("delete %s: debug ids=%v err=%v", artifact.Type, debugIDs, err)
+		}
+		if _, err := catalog.Delete(ctx, owner.ID, artifact.Type, artifact.ID); !errors.Is(err, artifactcatalog.ErrNotFound) {
+			t.Fatalf("delete %s again: err=%v, want not found", artifact.Type, err)
+		}
+		left, err := catalog.List(ctx, owner.ID, artifactcatalog.ListOptions{})
+		if err != nil || len(left.Artifacts) != 2-deleted {
+			t.Fatalf("after deleting %s: left=%+v err=%v", artifact.Type, left.Artifacts, err)
+		}
+	}
+
+	replaced, err := mappings.Put(ctx, owner.ID, proguardUUID, proguardUpload(t, "another mapping"))
+	if err != nil || !replaced {
+		t.Fatalf("created=%v err=%v, want the freed uuid to take different content", replaced, err)
 	}
 }

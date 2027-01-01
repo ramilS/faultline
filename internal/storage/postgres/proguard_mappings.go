@@ -99,16 +99,23 @@ func (repository *proguardMappingRepository) Find(ctx context.Context, projectID
 	return stored, nil
 }
 
-// MarkUsed moves a mapping to the front of the project's retention order.
-func (repository *proguardMappingRepository) MarkUsed(ctx context.Context, projectID int64, mappingUUID string) error {
+// MarkUsed moves a mapping to the front of the project's retention order and
+// links it to the release of the crash that used it.
+func (repository *proguardMappingRepository) MarkUsed(ctx context.Context, projectID int64, mappingUUID, release string) error {
 	parsed, err := uuid.Parse(mappingUUID)
 	if err != nil {
 		return fmt.Errorf("mark proguard mapping used: invalid uuid: %w", err)
 	}
 	if _, err := repository.pool.Exec(ctx, `
-		UPDATE proguard_mappings SET last_used_at = now()
-		WHERE project_id = $1 AND mapping_uuid = $2
-	`, projectID, parsed); err != nil {
+		WITH used AS (
+			UPDATE proguard_mappings SET last_used_at = now()
+			WHERE project_id = $1 AND mapping_uuid = $2
+			RETURNING id
+		)
+		INSERT INTO proguard_mapping_releases (mapping_id, release)
+		SELECT id, $3::text FROM used WHERE $3::text <> ''
+		ON CONFLICT (mapping_id, release) DO UPDATE SET last_used_at = now()
+	`, projectID, parsed, release); err != nil {
 		return fmt.Errorf("mark proguard mapping used: %w", err)
 	}
 	return nil

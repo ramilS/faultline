@@ -69,7 +69,7 @@ func TestFunctionNamesNamesFramesWithAClangDebugFile(t *testing.T) {
 			repository := &countingRepository{stored: build.stored}
 			addresses := append(slices.Clone(build.addresses), 0x10)
 
-			names, err := NewResolver(repository, &fallbackResolver{}).FunctionNames(t.Context(), 7, build.images, addresses)
+			names, err := NewResolver(repository, &fallbackResolver{}).FunctionNames(t.Context(), 7, "shop@1", build.images, addresses)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -86,18 +86,53 @@ func TestFunctionNamesNamesFramesWithAClangDebugFile(t *testing.T) {
 func TestFunctionNamesLeavesFramesUnnamedWhenTheDebugFileIsMissingOrUnreadable(t *testing.T) {
 	build := loadCocoaBuild(t, "build-a")
 	resolver := NewResolver(memoryRepository{err: ErrNotFound}, &fallbackResolver{})
-	names, err := resolver.FunctionNames(t.Context(), 7, build.images, build.addresses)
+	names, err := resolver.FunctionNames(t.Context(), 7, "shop@1", build.images, build.addresses)
 	if err != nil || !slices.Equal(names, []string{"", "", ""}) {
 		t.Fatalf("missing debug file: names=%q err=%v, want unnamed frames and no error", names, err)
 	}
 
 	unreadable := build.stored
 	unreadable.Compressed = []byte("not gzip")
-	names, err = NewResolver(memoryRepository{stored: unreadable}, &fallbackResolver{}).FunctionNames(t.Context(), 7, build.images, build.addresses)
+	names, err = NewResolver(memoryRepository{stored: unreadable}, &fallbackResolver{}).FunctionNames(t.Context(), 7, "shop@1", build.images, build.addresses)
 	if err == nil || !slices.Equal(names, []string{"", "", ""}) {
 		t.Fatalf("unreadable debug file: names=%q err=%v, want unnamed frames and the error", names, err)
 	}
 	if errors.Is(err, ErrNotFound) || strings.Count(err.Error(), "read native debug file") != 1 {
 		t.Fatalf("err = %v, want one read failure for the image", err)
+	}
+}
+
+func TestFunctionNamesRecordsTheReleaseThatUsedTheDebugFile(t *testing.T) {
+	build := loadCocoaBuild(t, "build-a")
+	repository := &countingRepository{stored: build.stored}
+
+	if _, err := NewResolver(repository, &fallbackResolver{}).FunctionNames(t.Context(), 7, "shop@1", build.images, build.addresses); err != nil {
+		t.Fatal(err)
+	}
+
+	if repository.release != "shop@1" {
+		t.Fatalf("recorded release %q, want shop@1", repository.release)
+	}
+}
+
+func TestForgottenDebugFileIsFetchedAgain(t *testing.T) {
+	build := loadCocoaBuild(t, "build-a")
+	repository := &countingRepository{stored: build.stored}
+	resolver := NewResolver(repository, &fallbackResolver{})
+	lookUp := func() {
+		t.Helper()
+		if _, err := resolver.FunctionNames(t.Context(), 7, "shop@1", build.images, build.addresses); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lookUp()
+	resolver.Forget(7, build.stored.DebugID)
+
+	if resolver.cache.bytes != 0 {
+		t.Fatalf("cache still accounts for %d bytes", resolver.cache.bytes)
+	}
+	lookUp()
+	if repository.finds != 2 {
+		t.Fatalf("finds = %d, want the debug file fetched again", repository.finds)
 	}
 }

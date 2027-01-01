@@ -115,17 +115,23 @@ func (repository *nativeDebugFileRepository) Find(ctx context.Context, projectID
 }
 
 // MarkUsed moves the debug file holding debugID to the front of the project's
-// retention order.
-func (repository *nativeDebugFileRepository) MarkUsed(ctx context.Context, projectID int64, debugID string) error {
+// retention order and links it to the release of the crash that used it.
+func (repository *nativeDebugFileRepository) MarkUsed(ctx context.Context, projectID int64, debugID, release string) error {
 	parsed, err := uuid.Parse(debugID)
 	if err != nil {
 		return fmt.Errorf("mark native debug file used: invalid debug id: %w", err)
 	}
 	if _, err := repository.pool.Exec(ctx, `
-		UPDATE native_debug_file_blobs b SET last_used_at = now()
-		FROM native_debug_file_refs r
-		WHERE r.project_id = $1 AND r.debug_id = $2 AND b.project_id = r.project_id AND b.id = r.blob_id
-	`, projectID, parsed); err != nil {
+		WITH used AS (
+			UPDATE native_debug_file_blobs b SET last_used_at = now()
+			FROM native_debug_file_refs r
+			WHERE r.project_id = $1 AND r.debug_id = $2 AND b.project_id = r.project_id AND b.id = r.blob_id
+			RETURNING b.id
+		)
+		INSERT INTO native_debug_file_releases (blob_id, release)
+		SELECT id, $3::text FROM used WHERE $3::text <> ''
+		ON CONFLICT (blob_id, release) DO UPDATE SET last_used_at = now()
+	`, projectID, parsed, release); err != nil {
 		return fmt.Errorf("mark native debug file used: %w", err)
 	}
 	return nil

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,11 +19,13 @@ type fakeRepository struct {
 	findErr  error
 	finds    int
 	marked   []string
+	releases []string
 	markErr  error
 }
 
-func (f *fakeRepository) MarkUsed(_ context.Context, _ int64, mappingUUID string) error {
+func (f *fakeRepository) MarkUsed(_ context.Context, _ int64, mappingUUID, release string) error {
 	f.marked = append(f.marked, mappingUUID)
+	f.releases = append(f.releases, release)
 	return f.markErr
 }
 
@@ -502,8 +505,8 @@ type fakeClock struct{ at time.Time }
 func (c *fakeClock) now() time.Time { return c.at }
 
 // resolverAt is a resolver whose use recording runs on clock.
-func resolverAt(repo *fakeRepository, clock *fakeClock) *resolver {
-	r := NewResolver(repo, &recordingFallback{}).(*resolver)
+func resolverAt(repo *fakeRepository, clock *fakeClock) *Resolver {
+	r := NewResolver(repo, &recordingFallback{})
 	r.used = usage.NewThrottle(usage.Interval, clock.now)
 	return r
 }
@@ -612,5 +615,37 @@ func TestResolverRenamesTheObfuscatedExceptionType(t *testing.T) {
 				t.Fatalf("type = %q from %q, want %q from %q", exception.Type, exception.ObfuscatedType, tc.wantType, tc.wantFrom)
 			}
 		})
+	}
+}
+
+func TestResolverRecordsEachReleaseThatUsesAMapping(t *testing.T) {
+	repo := &fakeRepository{mappings: map[string]Stored{mappingUUID: storedMapping(t, shopMapping)}}
+	r := resolverAt(repo, &fakeClock{at: time.Unix(1_000, 0)})
+	payload := androidEvent(proguardImages(mappingUUID), exceptionValue("E", "m", frame("a.a", "c", "SourceFile", 12)))
+
+	for _, release := range []string{"shop@1", "shop@2", "shop@1"} {
+		if _, err := r.Resolve(t.Context(), sourcemap.EventInput{ProjectID: 7, Release: release, Payload: payload}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if want := []string{"shop@1", "shop@2"}; !slices.Equal(repo.releases, want) {
+		t.Fatalf("recorded releases %v, want %v", repo.releases, want)
+	}
+}
+
+func TestForgottenMappingIsNotServedFromTheCache(t *testing.T) {
+	repo := &fakeRepository{mappings: map[string]Stored{mappingUUID: storedMapping(t, shopMapping)}}
+	r := resolverAt(repo, &fakeClock{at: time.Unix(1_000, 0)})
+	input := sourcemap.EventInput{ProjectID: 7, Payload: androidEvent(proguardImages(mappingUUID), exceptionValue("E", "m", frame("a.a", "c", "SourceFile", 12)))}
+	if exception, err := r.Resolve(t.Context(), input); err != nil || exception == nil {
+		t.Fatalf("exception=%v err=%v, want it retraced first", exception, err)
+	}
+
+	delete(repo.mappings, mappingUUID)
+	r.Forget(7, mappingUUID)
+
+	if exception, err := r.Resolve(t.Context(), input); err != nil || exception != nil {
+		t.Fatalf("exception=%+v err=%v, want the event left to the fallback", exception, err)
 	}
 }

@@ -36,7 +36,7 @@ type DropRecorder func(projectID int64, filterKey string)
 
 // NativeSymbolLookup is (*native.Resolver).FunctionNames; nil keys native
 // frames on their offsets.
-type NativeSymbolLookup func(ctx context.Context, projectID int64, images []native.Image, addresses []uint64) ([]string, error)
+type NativeSymbolLookup func(ctx context.Context, projectID int64, release string, images []native.Image, addresses []uint64) ([]string, error)
 
 // DispatchEnvelope dedups (authoritatively), fingerprints, and dispatches each
 // event, then dispatches the envelope's spans. Shared by the flag-off handler
@@ -197,7 +197,7 @@ func groupingInputWithSymbols(ctx context.Context, projectID int64, event Event,
 				names, err = nil, fmt.Errorf("panic: %v", recovered)
 			}
 		}()
-		return symbols(ctx, projectID, images, addresses)
+		return symbols(ctx, projectID, event.releaseName(), images, addresses)
 	})
 	if err != nil {
 		reportError(fmt.Errorf("native symbol lookup for event %s: %w", event.EventID, err))
@@ -219,10 +219,6 @@ func fingerprintItem(projectID int64, event Event, input grouping.GroupingInput,
 	if legacy == result.Fingerprint {
 		legacy = ""
 	}
-	release := ""
-	if event.Release != nil {
-		release = *event.Release
-	}
 	return result.Fingerprint, projectID, pipeline.Item{
 		Row: storage.EventRow{
 			ProjectID: projectID, EventID: event.EventID, Timestamp: event.Timestamp,
@@ -233,7 +229,7 @@ func fingerprintItem(projectID int64, event Event, input grouping.GroupingInput,
 		LegacyFingerprint:   legacy,
 		SymbolicatedCulprit: deterministic.SymbolicatedCulprit,
 		FrameFilenames:      frameFilenames(input.Exception),
-		Title:               result.Title, Culprit: result.Culprit, Tags: event.Tags, Release: release,
+		Title:               result.Title, Culprit: result.Culprit, Tags: event.Tags, Release: event.releaseName(),
 		User: itemUserIdentity(event.User),
 	}
 }

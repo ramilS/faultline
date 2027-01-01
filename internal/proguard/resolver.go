@@ -30,7 +30,7 @@ const (
 	sdkPlaceholderFile = "SourceFile"
 )
 
-type resolver struct {
+type Resolver struct {
 	repo     Repository
 	fallback sourcemap.Resolver
 	cache    *mappingCache
@@ -40,8 +40,8 @@ type resolver struct {
 // NewResolver builds a read-time resolver that retraces the JVM exceptions of
 // events naming ProGuard/R8 mappings in debug_meta, and hands every other
 // event, and every event whose mappings are not stored, to fallback unchanged.
-func NewResolver(repo Repository, fallback sourcemap.Resolver) sourcemap.Resolver {
-	return &resolver{repo: repo, fallback: fallback, cache: newMappingCache(maxCachedMappings), used: usage.NewThrottle(usage.Interval, time.Now)}
+func NewResolver(repo Repository, fallback sourcemap.Resolver) *Resolver {
+	return &Resolver{repo: repo, fallback: fallback, cache: newMappingCache(maxCachedMappings), used: usage.NewThrottle(usage.Interval, time.Now)}
 }
 
 type payloadFrame struct {
@@ -62,7 +62,7 @@ type payloadException struct {
 	} `json:"stacktrace"`
 }
 
-func (r *resolver) Resolve(ctx context.Context, in sourcemap.EventInput) (*sourcemap.Exception, error) {
+func (r *Resolver) Resolve(ctx context.Context, in sourcemap.EventInput) (*sourcemap.Exception, error) {
 	// debug_meta stays raw for the same reason as in the source-map resolver: a
 	// type mismatch inside it must not fail the decode of the exception beside it.
 	var payload struct {
@@ -78,7 +78,7 @@ func (r *resolver) Resolve(ctx context.Context, in sourcemap.EventInput) (*sourc
 	}
 
 	values := payload.Exception.Values
-	mappings, failures := r.load(ctx, in.ProjectID, mappingUUIDs, classesIn(values))
+	mappings, failures := r.load(ctx, in, mappingUUIDs, classesIn(values))
 	if len(mappings) == 0 {
 		exception, err := r.fallback.Resolve(ctx, in)
 		return exception, errors.Join(append(failures, err)...)
@@ -122,14 +122,14 @@ func (r *resolver) Resolve(ctx context.Context, in sourcemap.EventInput) (*sourc
 // nobody uploaded; a mapping that is stored but unreadable is a failure the
 // caller should report. Neither is cached. Every mapping found counts as used:
 // a crash of that build arrived, so retention must keep it.
-func (r *resolver) load(ctx context.Context, projectID int64, mappingUUIDs []string, classes map[string]struct{}) ([]*Mapping, []error) {
+func (r *Resolver) load(ctx context.Context, in sourcemap.EventInput, mappingUUIDs []string, classes map[string]struct{}) ([]*Mapping, []error) {
 	var (
 		mappings []*Mapping
 		failures []error
 	)
 	for _, mappingUUID := range mappingUUIDs {
-		key := strconv.FormatInt(projectID, 10) + "/" + mappingUUID
-		mapping, err := r.mappingFor(ctx, projectID, mappingUUID, key, classes)
+		key := cacheKey(in.ProjectID, mappingUUID)
+		mapping, err := r.mappingFor(ctx, in.ProjectID, mappingUUID, key, classes)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
@@ -138,14 +138,14 @@ func (r *resolver) load(ctx context.Context, projectID int64, mappingUUIDs []str
 			continue
 		}
 		mappings = append(mappings, mapping)
-		if err := r.recordUse(ctx, projectID, mappingUUID, key); err != nil {
+		if err := r.recordUse(ctx, in.ProjectID, mappingUUID, in.Release); err != nil {
 			failures = append(failures, err)
 		}
 	}
 	return mappings, failures
 }
 
-func (r *resolver) mappingFor(ctx context.Context, projectID int64, mappingUUID, key string, classes map[string]struct{}) (*Mapping, error) {
+func (r *Resolver) mappingFor(ctx context.Context, projectID int64, mappingUUID, key string, classes map[string]struct{}) (*Mapping, error) {
 	if mapping, ok := r.cache.get(key, classes); ok {
 		return mapping, nil
 	}
@@ -168,17 +168,28 @@ func (r *resolver) mappingFor(ctx context.Context, projectID int64, mappingUUID,
 	return mapping, nil
 }
 
-// recordUse tells the repository about a use at most once per usage.Interval;
-// a failed write is reported and retried on the next use.
-func (r *resolver) recordUse(ctx context.Context, projectID int64, mappingUUID, key string) error {
+// recordUse tells the repository about a use at most once per usage.Interval
+// and release; a failed write is reported and retried on the next use.
+func (r *Resolver) recordUse(ctx context.Context, projectID int64, mappingUUID, release string) error {
+	key := cacheKey(projectID, mappingUUID) + "/" + release
 	if !r.used.Due(key) {
 		return nil
 	}
-	if err := r.repo.MarkUsed(ctx, projectID, mappingUUID); err != nil {
+	if err := r.repo.MarkUsed(ctx, projectID, mappingUUID, release); err != nil {
 		r.used.Forget(key)
 		return fmt.Errorf("mark proguard mapping %s used: %w", mappingUUID, err)
 	}
 	return nil
+}
+
+// Forget drops a deleted mapping from the cache: its UUID may be uploaded again
+// with different content.
+func (r *Resolver) Forget(projectID int64, mappingUUID string) {
+	r.cache.remove(cacheKey(projectID, mappingUUID))
+}
+
+func cacheKey(projectID int64, mappingUUID string) string {
+	return strconv.FormatInt(projectID, 10) + "/" + mappingUUID
 }
 
 // parseStored decompresses and parses a stored mapping. UncompressedBytes was

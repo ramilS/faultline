@@ -200,6 +200,15 @@ test("listArtifacts sends the optional type, limit, and opaque cursor", async ()
   assert.deepEqual(page, { artifacts: [], next_cursor: null });
 });
 
+test("deleteArtifact addresses the file by type and id and expects no content", async () => {
+  const { fetch, calls } = recordingFetch(new Response(null, { status: 204 }));
+
+  await createApi(fetch).deleteArtifact("mobile/app", "proguard_mapping", 7);
+
+  assert.equal(calls[0].url, "/api/v1/projects/mobile%2Fapp/artifacts/proguard_mapping/7");
+  assert.equal(calls[0].init.method, "DELETE");
+});
+
 test("non-ok responses raise an ApiError carrying the status and message", async () => {
   const { fetch } = recordingFetch(jsonResponse(409, { error: "project already exists" }));
   const api = createApi(fetch);

@@ -33,7 +33,7 @@ func cocoaFixtureEvent(t *testing.T, build string) Event {
 }
 
 func fixtureSymbols(calls *int) NativeSymbolLookup {
-	return func(_ context.Context, _ int64, images []native.Image, addresses []uint64) ([]string, error) {
+	return func(_ context.Context, _ int64, _ string, images []native.Image, addresses []uint64) ([]string, error) {
 		*calls++
 		if len(images) == 0 {
 			return nil, errors.New("no images")
@@ -79,10 +79,10 @@ func TestDispatchKeepsTheOffsetFingerprintWhenTheLookupFails(t *testing.T) {
 	event := cocoaFixtureEvent(t, "build-a")
 	offset := dispatchOne(t, event, nil, nil, func(error) {})
 	for name, lookup := range map[string]NativeSymbolLookup{
-		"error": func(context.Context, int64, []native.Image, []uint64) ([]string, error) {
+		"error": func(context.Context, int64, string, []native.Image, []uint64) ([]string, error) {
 			return nil, errors.New("read native debug file: unexpected EOF")
 		},
-		"panic": func(context.Context, int64, []native.Image, []uint64) ([]string, error) {
+		"panic": func(context.Context, int64, string, []native.Image, []uint64) ([]string, error) {
 			panic("dwarf: malformed abbrev")
 		},
 	} {

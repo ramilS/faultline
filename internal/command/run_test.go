@@ -398,6 +398,10 @@ type artifactRepositoryStub struct{ listed bool }
 
 type artifactCatalogRepositoryStub struct{ listed bool }
 
+func (*artifactCatalogRepositoryStub) Delete(context.Context, int64, artifactcatalog.Type, int64) ([]string, error) {
+	return nil, errors.New("unexpected delete")
+}
+
 func (r *artifactCatalogRepositoryStub) List(context.Context, int64, artifactcatalog.ListOptions) (artifactcatalog.Page, error) {
 	r.listed = true
 	return artifactcatalog.Page{Artifacts: []artifactcatalog.Artifact{}}, nil
@@ -546,7 +550,9 @@ func (*proguardMappingRepositoryStub) Find(context.Context, int64, string) (prog
 	return proguard.Stored{}, proguard.ErrNotFound
 }
 
-func (*proguardMappingRepositoryStub) MarkUsed(context.Context, int64, string) error { return nil }
+func (*proguardMappingRepositoryStub) MarkUsed(context.Context, int64, string, string) error {
+	return nil
+}
 
 // TestRunWiresProguardUploadIntoHTTPApplication proves database.Proguard, set by
 // assembleDatabase in production, actually reaches the assembled HTTP

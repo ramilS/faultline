@@ -56,7 +56,7 @@ func (r memoryRepository) Put(context.Context, int64, Upload) error { return nil
 func (r memoryRepository) Find(context.Context, int64, string) (Stored, error) {
 	return r.stored, r.err
 }
-func (memoryRepository) MarkUsed(context.Context, int64, string) error { return nil }
+func (memoryRepository) MarkUsed(context.Context, int64, string, string) error { return nil }
 
 type fallbackResolver struct {
 	called bool
@@ -131,6 +131,7 @@ type countingRepository struct {
 	memoryRepository
 	finds   int
 	marked  []string
+	release string
 	markErr error
 }
 
@@ -139,8 +140,9 @@ func (r *countingRepository) Find(ctx context.Context, projectID int64, debugID 
 	return r.memoryRepository.Find(ctx, projectID, debugID)
 }
 
-func (r *countingRepository) MarkUsed(_ context.Context, _ int64, debugID string) error {
+func (r *countingRepository) MarkUsed(_ context.Context, _ int64, debugID, release string) error {
 	r.marked = append(r.marked, debugID)
+	r.release = release
 	return r.markErr
 }
 

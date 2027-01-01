@@ -413,6 +413,19 @@ func TestGlobalDataScrubbingRouteServesAnOwner(t *testing.T) {
 	}
 }
 
+func TestDeletingAnArtifactIsForOwnersOnly(t *testing.T) {
+	dependencies := testDependencies(t)
+	for _, current := range routeTable(dependencies, testAuthHandler(t, dependencies)) {
+		if current.pattern == "DELETE /api/v1/projects/{slug}/artifacts/{type}/{id}" {
+			if current.gate != gateOwner {
+				t.Fatalf("gate = %v, want gateOwner", current.gate)
+			}
+			return
+		}
+	}
+	t.Fatal("the artifact delete route is not registered")
+}
+
 func TestArtifactTokenMutationRoutesRejectASignedInMember(t *testing.T) {
 	for _, path := range []string{
 		"/api/v1/projects/web/artifact-tokens",

@@ -19,7 +19,8 @@ const (
 // mappingCache keeps the parsed part of each recently used mapping, so reading
 // another event of the same issue does not fetch, decompress and scan the
 // stored mapping again. A stored mapping never changes under its UUID (Put
-// refuses different bytes), so an entry is never stale.
+// refuses different bytes), and deleting one removes its entry, so an entry is
+// never stale.
 //
 // An entry remembers every class it was asked to parse, found or not: a class
 // the mapping does not contain is answered from the cache too, and a read that
@@ -87,6 +88,15 @@ func (c *mappingCache) put(key string, mapping *Mapping, covered map[string]stru
 	for c.order.Len() > c.max {
 		evicted := c.order.Remove(c.order.Back())
 		delete(c.entries, entryOf(evicted).key)
+	}
+}
+
+func (c *mappingCache) remove(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if element, ok := c.entries[key]; ok {
+		c.order.Remove(element)
+		delete(c.entries, key)
 	}
 }
 

@@ -1,4 +1,4 @@
-// Package artifactcatalog defines the read-only project artifact inventory.
+// Package artifactcatalog defines the project artifact inventory.
 package artifactcatalog
 
 import (
@@ -15,7 +15,10 @@ const (
 	NativeDebugFile Type = "native_debug_file"
 )
 
-var ErrInvalidCursor = errors.New("invalid artifact catalog cursor")
+var (
+	ErrInvalidCursor = errors.New("invalid artifact catalog cursor")
+	ErrNotFound      = errors.New("artifact not found")
+)
 
 func (t Type) Valid() bool {
 	return t == SourceMap || t == ProguardMapping || t == NativeDebugFile
@@ -32,9 +35,12 @@ type NativeReference struct {
 	CPUName string `json:"cpu_name"`
 }
 
+// Artifact is one stored file. Releases are the ones a source map was uploaded
+// for, or whose crashes used a mapping or a native debug file.
 type Artifact struct {
 	Type              Type
 	ID                int64
+	Releases          []string
 	ContentSHA256     string
 	MappingUUID       string
 	SizeBytes         int64
@@ -57,4 +63,7 @@ type Page struct {
 
 type Repository interface {
 	List(context.Context, int64, ListOptions) (Page, error)
+	// Delete removes one artifact of the project and returns the debug ids it
+	// was stored under, or ErrNotFound when the project holds no such artifact.
+	Delete(ctx context.Context, projectID int64, artifactType Type, id int64) (debugIDs []string, err error)
 }

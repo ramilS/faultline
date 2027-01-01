@@ -55,7 +55,7 @@ func TestProguardRetentionKeepsTheMostRecentlyUsedMappings(t *testing.T) {
 
 	put(store)
 	put(local)
-	if err := mappings.MarkUsed(ctx, project.ID, store); err != nil {
+	if err := mappings.MarkUsed(ctx, project.ID, store, ""); err != nil {
 		t.Fatalf("mark used: %v", err)
 	}
 	put(used)
@@ -81,7 +81,7 @@ func TestNativeRetentionKeepsTheMostRecentlyUsedDebugFiles(t *testing.T) {
 			t.Fatalf("put %s: %v", id, err)
 		}
 	}
-	if err := files.MarkUsed(ctx, project.ID, store); err != nil {
+	if err := files.MarkUsed(ctx, project.ID, store, ""); err != nil {
 		t.Fatalf("mark used: %v", err)
 	}
 	if err := files.Put(ctx, project.ID, nativeUpload(newest, newest)); err != nil {

@@ -557,6 +557,16 @@ exceed it is refused with `413`. Re-uploading content the project already holds
 always succeeds. Set `POLUNDRA_ARTIFACT_QUOTA_BYTES` to change the cap, or to
 `0` to remove it.
 
+The *Debug files* screen lists what a project stores and the releases each file
+belongs to. A source map has the release its upload named, if any. Uploads of
+mappings and native debug files name no release, so Polundra takes it from the
+crashes: it appears once a crash of that release was retraced or symbolicated with the file,
+and a file no crash has used yet shows none. An owner can delete a file there, or
+with `DELETE /api/v1/projects/<slug>/artifacts/<type>/<id>`, where the type
+(`source_map`, `proguard_mapping` or `native_debug_file`) and the id come from
+`GET /api/v1/projects/<slug>/artifacts`. Stack traces that used the file lose what
+it resolved, and its UUID can then be uploaded again, with different content too.
+
 ## Apple native symbols
 
 Polundra accepts the Mach-O files inside Apple dSYM bundles through the

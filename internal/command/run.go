@@ -248,13 +248,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 	groupingRuleService := grouping.NewRuleService(database.GroupingRules)
 	groupService := group.NewService(database.Groups)
 
-	nativeResolver := nativedebug.NewResolver(
-		database.NativeDebug,
-		proguard.NewResolver(
-			database.Proguard,
-			sourcemap.NewResolver(database.SourceMaps, sourcemap.NewParsedMapCache(parsedMapCacheBudget)),
-		),
+	proguardResolver := proguard.NewResolver(
+		database.Proguard,
+		sourcemap.NewResolver(database.SourceMaps, sourcemap.NewParsedMapCache(parsedMapCacheBudget)),
 	)
+	nativeResolver := nativedebug.NewResolver(database.NativeDebug, proguardResolver)
+	forgetDebugFile := func(projectID int64, debugID string) {
+		proguardResolver.Forget(projectID, debugID)
+		nativeResolver.Forget(projectID, debugID)
+	}
 	symbolicationResolver := reportingResolver{resolver: nativeResolver, report: reportPersistenceError}
 	issueService := issue.NewServiceWithOptions(database.Issues, issue.ServiceOptions{
 		Resolver:    symbolicationResolver,
@@ -517,6 +519,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, dependenc
 		ProjectService:             projectService,
 		ArtifactService:            artifactService,
 		ArtifactCatalog:            database.ArtifactCatalog,
+		ForgetDebugFile:            forgetDebugFile,
 		SourceMaps:                 database.SourceMaps,
 		ProguardMappings:           database.Proguard,
 		NativeDebugFiles:           database.NativeDebug,

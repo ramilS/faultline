@@ -96,16 +96,19 @@ type eventFilterFacts struct {
 	throwingFrameURLs []string
 }
 
-func (e Event) inboundFilterEvent() inboundfilter.Event {
-	release := ""
-	if e.Release != nil {
-		release = *e.Release
+func (e Event) releaseName() string {
+	if e.Release == nil {
+		return ""
 	}
+	return *e.Release
+}
+
+func (e Event) inboundFilterEvent() inboundfilter.Event {
 	return inboundfilter.Event{
 		Message:           e.Message,
 		ExceptionTypes:    e.filterFacts.exceptionTypes,
 		ExceptionValues:   e.filterFacts.exceptionValues,
-		Release:           release,
+		Release:           e.releaseName(),
 		Environment:       e.Environment,
 		UserAgent:         e.filterFacts.userAgent,
 		HasStacktrace:     e.filterFacts.hasStacktrace,

@@ -112,6 +112,10 @@ type appArtifactServiceStub struct {
 
 type appArtifactCatalogStub struct{}
 
+func (*appArtifactCatalogStub) Delete(context.Context, int64, artifactcatalog.Type, int64) ([]string, error) {
+	return nil, nil
+}
+
 func (*appArtifactCatalogStub) List(context.Context, int64, artifactcatalog.ListOptions) (artifactcatalog.Page, error) {
 	return artifactcatalog.Page{Artifacts: []artifactcatalog.Artifact{}}, nil
 }
@@ -226,7 +230,7 @@ func (stubProguardRepository) Put(context.Context, int64, string, proguard.Decod
 func (stubProguardRepository) Find(context.Context, int64, string) (proguard.Stored, error) {
 	return proguard.Stored{}, proguard.ErrNotFound
 }
-func (stubProguardRepository) MarkUsed(context.Context, int64, string) error { return nil }
+func (stubProguardRepository) MarkUsed(context.Context, int64, string, string) error { return nil }
 
 type stubNativeDebugRepository struct{}
 
@@ -236,7 +240,7 @@ func (stubNativeDebugRepository) Put(context.Context, int64, nativedebug.Upload)
 func (stubNativeDebugRepository) Find(context.Context, int64, string) (nativedebug.Stored, error) {
 	return nativedebug.Stored{}, nativedebug.ErrNotFound
 }
-func (stubNativeDebugRepository) MarkUsed(context.Context, int64, string) error { return nil }
+func (stubNativeDebugRepository) MarkUsed(context.Context, int64, string, string) error { return nil }
 
 type appDataScrubbingServiceStub struct{ api.DataScrubbingService }
 

@@ -343,7 +343,7 @@ func TestFeederNamesNativeFramesOfReplayedEvents(t *testing.T) {
 			DispatchSpans: func(int64, []storage.SpanRow) {},
 			Flush:         func(context.Context) error { return nil },
 			ReportError:   func(err error) { t.Errorf("reported %v", err) },
-			Symbols: func(_ context.Context, _ int64, _ []native.Image, addresses []uint64) ([]string, error) {
+			Symbols: func(_ context.Context, _ int64, _ string, _ []native.Image, addresses []uint64) ([]string, error) {
 				lookedUp = addresses
 				return []string{"submit_order", "checkout", "main"}, nil
 			},
