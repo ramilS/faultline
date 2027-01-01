@@ -754,9 +754,9 @@ func assertVersion(t *testing.T, databaseURL, want string) {
 	}
 }
 
-func TestMigrateDownFromAdminScopeDropsAdminCredentialsAndKeepsTheRest(t *testing.T) {
+func migratedTo(t *testing.T, version uint) (*gomigrate.Migrate, *pgxpool.Pool) {
+	t.Helper()
 	databaseURL := testdatabase.StartTimescale(t)
-	ctx := t.Context()
 	sourceDriver, err := iofs.New(migrations.FS, ".")
 	if err != nil {
 		t.Fatalf("open embedded migrations: %v", err)
@@ -773,16 +773,22 @@ func TestMigrateDownFromAdminScopeDropsAdminCredentialsAndKeepsTheRest(t *testin
 	if err != nil {
 		t.Fatalf("initialize migrations: %v", err)
 	}
-	defer func() { _, _ = runner.Close() }()
-	if err := runner.Migrate(59); err != nil {
-		t.Fatalf("migrate to version 59: %v", err)
+	t.Cleanup(func() { _, _ = runner.Close() })
+	if err := runner.Migrate(version); err != nil {
+		t.Fatalf("migrate to version %d: %v", version, err)
 	}
 
-	pool, err := pgxpool.New(ctx, databaseURL)
+	pool, err := pgxpool.New(t.Context(), databaseURL)
 	if err != nil {
 		t.Fatalf("open verification pool: %v", err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
+	return runner, pool
+}
+
+func TestMigrateDownFromAdminScopeDropsAdminCredentialsAndKeepsTheRest(t *testing.T) {
+	ctx := t.Context()
+	runner, pool := migratedTo(t, 59)
 	if _, err := pool.Exec(ctx, `
 		WITH owner AS (
 			INSERT INTO users (email, name, password_hash, role) VALUES ('owner@example.com', 'Owner', 'x', 'owner') RETURNING id
@@ -816,5 +822,38 @@ func TestMigrateDownFromAdminScopeDropsAdminCredentialsAndKeepsTheRest(t *testin
 	}
 	if _, err := pool.Exec(ctx, `UPDATE api_tokens SET scope = 'admin' WHERE scope = 'read'`); err == nil {
 		t.Fatal("the rolled back schema accepts an admin token")
+	}
+}
+
+func TestMigrateUpGivesTokensWithoutExpiryNinetyDays(t *testing.T) {
+	ctx := t.Context()
+	runner, pool := migratedTo(t, 65)
+	if _, err := pool.Exec(ctx, `
+		WITH owner AS (
+			INSERT INTO users (email, name, password_hash, role) VALUES ('owner@example.com', 'Owner', 'x', 'owner') RETURNING id
+		)
+		INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, scope, expires_at)
+		SELECT owner.id, name, name, sha256(name::bytea), 'read', expires_at
+		FROM owner, (VALUES ('forever', NULL), ('dated', timestamptz '2030-01-01 00:00:00Z')) AS token (name, expires_at)
+	`); err != nil {
+		t.Fatalf("seed tokens: %v", err)
+	}
+
+	if err := runner.Migrate(66); err != nil {
+		t.Fatalf("migrate to version 66: %v", err)
+	}
+
+	var forever, dated bool
+	if err := pool.QueryRow(ctx, `
+		SELECT (SELECT expires_at BETWEEN now() + interval '89 days' AND now() + interval '90 days' FROM api_tokens WHERE name = 'forever'),
+		       (SELECT expires_at = '2030-01-01 00:00:00Z' FROM api_tokens WHERE name = 'dated')
+	`).Scan(&forever, &dated); err != nil {
+		t.Fatalf("read expiries: %v", err)
+	}
+	if !forever || !dated {
+		t.Fatalf("90 days for a token without expiry = %t, a set expiry kept = %t; want both", forever, dated)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE api_tokens SET expires_at = NULL`); err == nil {
+		t.Fatal("the schema accepts a token without expiry")
 	}
 }

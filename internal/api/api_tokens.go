@@ -40,7 +40,7 @@ type apiTokenResponse struct {
 	Scope       string  `json:"scope"`
 	CreatedAt   string  `json:"created_at"`
 	LastUsedAt  *string `json:"last_used_at"`
-	ExpiresAt   *string `json:"expires_at"`
+	ExpiresAt   string  `json:"expires_at"`
 	RevokedAt   *string `json:"revoked_at"`
 }
 
@@ -164,7 +164,7 @@ func toAPITokenResponse(source apitoken.Token) apiTokenResponse {
 		Scope:       string(source.Scope),
 		CreatedAt:   source.CreatedAt.Format(time.RFC3339),
 		LastUsedAt:  formatOptionalTime(source.LastUsedAt),
-		ExpiresAt:   formatOptionalTime(source.ExpiresAt),
+		ExpiresAt:   source.ExpiresAt.Format(time.RFC3339),
 		RevokedAt:   formatOptionalTime(source.RevokedAt),
 	}
 }

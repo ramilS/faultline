@@ -16,7 +16,7 @@ func TestRollingBackAgentAccountsRemovesAssignedAgents(t *testing.T) {
 		INSERT INTO projects (slug, name, platform) VALUES ('web', 'Web', 'other');
 		INSERT INTO users (email, name, role) VALUES ('person@example.com', 'Person', 'member');
 		INSERT INTO users (email, name, role, kind) VALUES ('agent-1@agents.invalid', 'Bot', 'member', 'agent');
-		INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, scope) SELECT id, name, name, name::bytea, 'read' FROM users;
+		INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, scope, expires_at) SELECT id, name, name, name::bytea, 'read', now() + interval '1 day' FROM users;
 		INSERT INTO issues (project_id, fingerprint, title, first_seen, last_seen, times_seen, assignee_id)
 		SELECT p.id, repeat(u.id::text, 64), u.name, now(), now(), 1, u.id FROM projects p, users u;
 	`); err != nil {

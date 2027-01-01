@@ -49,7 +49,7 @@ type Token struct {
 	Scope       Scope
 	CreatedAt   time.Time
 	LastUsedAt  *time.Time
-	ExpiresAt   *time.Time
+	ExpiresAt   time.Time
 	RevokedAt   *time.Time
 }
 
@@ -62,5 +62,5 @@ type Repository interface {
 }
 
 func (t Token) expiredAt(now time.Time) bool {
-	return t.ExpiresAt != nil && !now.Before(*t.ExpiresAt)
+	return !now.Before(t.ExpiresAt)
 }

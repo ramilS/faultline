@@ -170,7 +170,7 @@ func TestCreateSetsExpiryFromTheLifetime(t *testing.T) {
 	lifetime := 90 * 24 * time.Hour
 
 	created, _, err := service.Create(t.Context(), 7, NewToken{Name: "ci", Lifetime: lifetime, Scope: ScopeRead})
-	if err != nil || created.ExpiresAt == nil || !created.ExpiresAt.Equal(now.Add(lifetime)) {
+	if err != nil || !created.ExpiresAt.Equal(now.Add(lifetime)) {
 		t.Fatalf("Create = %+v, %v; want expiry %s", created, err, now.Add(lifetime))
 	}
 	for _, invalid := range []time.Duration{0, -time.Hour, MaximumLifetime + time.Second} {
@@ -188,12 +188,11 @@ func TestAuthenticateRefusesATokenFromTheMomentItExpires(t *testing.T) {
 	repo, _, raw := issueToken(t, 9)
 	service := NewService(repo, Options{Now: func() time.Time { return now }})
 
-	expiresAt := now.Add(time.Second)
-	repo.stored.ExpiresAt = &expiresAt
+	repo.stored.ExpiresAt = now.Add(time.Second)
 	if _, err := service.Authenticate(t.Context(), raw); err != nil {
 		t.Fatalf("Authenticate one second before expiry err = %v, want nil", err)
 	}
-	repo.stored.ExpiresAt = &now
+	repo.stored.ExpiresAt = now
 	if _, err := service.Authenticate(t.Context(), raw); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("Authenticate at expiry err = %v, want ErrUnauthorized", err)
 	}

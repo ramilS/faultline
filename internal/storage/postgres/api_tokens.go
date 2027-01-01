@@ -150,13 +150,10 @@ func populateAPITokenHash(token *apitoken.Token, storedHash []byte) error {
 
 func normalizeAPITokenTimes(token *apitoken.Token) {
 	token.CreatedAt = token.CreatedAt.UTC()
+	token.ExpiresAt = token.ExpiresAt.UTC()
 	if token.LastUsedAt != nil {
 		lastUsedAt := token.LastUsedAt.UTC()
 		token.LastUsedAt = &lastUsedAt
-	}
-	if token.ExpiresAt != nil {
-		expiresAt := token.ExpiresAt.UTC()
-		token.ExpiresAt = &expiresAt
 	}
 	if token.RevokedAt != nil {
 		revokedAt := token.RevokedAt.UTC()

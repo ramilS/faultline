@@ -63,7 +63,6 @@ func (s *Service) Create(ctx context.Context, userID int64, input NewToken) (Tok
 	if input.Lifetime <= 0 || input.Lifetime > MaximumLifetime {
 		return Token{}, "", fmt.Errorf("%w: must be positive and at most %s", ErrInvalidLifetime, MaximumLifetime)
 	}
-	expiresAt := s.now().Add(input.Lifetime).UTC()
 	prefix, err := randomPart(s.random)
 	if err != nil {
 		return Token{}, "", fmt.Errorf("generate token prefix: %w", err)
@@ -79,7 +78,7 @@ func (s *Service) Create(ctx context.Context, userID int64, input NewToken) (Tok
 		TokenPrefix: prefix,
 		TokenHash:   sha256.Sum256([]byte(raw)),
 		Scope:       input.Scope,
-		ExpiresAt:   &expiresAt,
+		ExpiresAt:   s.now().Add(input.Lifetime).UTC(),
 	})
 	if err != nil {
 		return Token{}, "", fmt.Errorf("create api token: %w", err)

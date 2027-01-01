@@ -68,8 +68,8 @@ func TestAPITokenRepositoryKeepsTokensToTheirOwner(t *testing.T) {
 	if _, err := service.Authenticate(ctx, secondRaw); !errors.Is(err, apitoken.ErrUnauthorized) {
 		t.Fatalf("authenticate an expired token err = %v, want ErrUnauthorized", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE api_tokens SET expires_at = NULL WHERE id = $1`, second.ID); err != nil {
-		t.Fatalf("clear expiry: %v", err)
+	if _, err := pool.Exec(ctx, `UPDATE api_tokens SET expires_at = now() + interval '1 day' WHERE id = $1`, second.ID); err != nil {
+		t.Fatalf("extend expiry: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE users SET deactivated_at = now() WHERE id = $1`, alice.ID); err != nil {
 		t.Fatalf("deactivate alice: %v", err)

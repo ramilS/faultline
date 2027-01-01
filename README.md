@@ -1071,7 +1071,7 @@ and apps connected before write access existed stay read-only.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mcp-dark.png">
-  <img alt="AI assistants page: personal tokens, connected apps and agents" src="docs/screenshots/mcp-light.png">
+  <img alt="AI assistants page: connected apps, personal tokens and agents" src="docs/screenshots/mcp-light.png">
 </picture>
 
 ### Sign in with the browser (OAuth)
@@ -1119,8 +1119,7 @@ assistants* page, valid for 30 days, 90 days (the default) or a year,
 read-only (the default), read and write, or admin for an owner; it is shown once. The
 token acts as you: it reaches exactly the projects your role and groups give you, stops
 working when it expires, is revoked or your account is deactivated, and cannot sign in
-to the dashboard. A token created without expiry by an earlier version keeps working
-until you revoke it. *Connect an AI assistant* on the same page shows the settings below
+to the dashboard. *Connect an AI assistant* on the same page shows the settings below
 for your instance. For Claude Code:
 
 ```bash

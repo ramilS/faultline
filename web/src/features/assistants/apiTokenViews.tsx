@@ -40,7 +40,7 @@ const LIFETIMES = [
 const EXPIRES_SOON_MS = 14 * 24 * 60 * 60 * 1000;
 
 function expiresWithin(token: ApiToken, milliseconds: number): boolean {
-  return token.expires_at !== null && new Date(token.expires_at).getTime() - Date.now() <= milliseconds;
+  return new Date(token.expires_at).getTime() - Date.now() <= milliseconds;
 }
 
 interface RevealedApiTokenProps {
@@ -114,7 +114,7 @@ export function TokenRow({ token, busy, onRevoke }: TokenRowProps) {
         <p className="text-muted-foreground text-xs">
           {token.last_used_at === null ? "Never used" : <>Last used <RelativeTime iso={token.last_used_at} /></>}, created{" "}
           <RelativeTime iso={token.created_at} />,{" "}
-          {token.expires_at === null ? "no expiry" : `expires ${absoluteTime(token.expires_at)}`}
+          expires {absoluteTime(token.expires_at)}
         </p>
       </div>
       {!revoked && !expired && (

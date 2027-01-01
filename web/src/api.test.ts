@@ -1101,7 +1101,7 @@ test("createApiToken posts the name and returns the one-time raw token", async (
       scope: "read_write",
       created_at: "2026-12-03T10:00:00Z",
       last_used_at: null,
-      expires_at: null,
+      expires_at: "2027-03-03T10:00:00Z",
       revoked_at: null
     },
     raw_token: "fl_pat_secret"
