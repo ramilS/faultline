@@ -1,4 +1,20 @@
 services:
+  # Applies pending migrations and the retention policies, then exits, on every
+  # `docker compose up`: the server does not migrate the schema itself.
+  migrate:
+    image: polundra:local
+    # Built by the polundra service below; no registry has it.
+    pull_policy: never
+    command: ["migrate", "up"]
+    environment:
+      DATABASE_URL: "postgres://faultline:${POSTGRES_PASSWORD:-faultline}@db:5432/faultline?sslmode=disable"
+      POLUNDRA_EVENT_RETENTION_DAYS: "${POLUNDRA_EVENT_RETENTION_DAYS:-}"
+      POLUNDRA_SPAN_RETENTION_DAYS: "${POLUNDRA_SPAN_RETENTION_DAYS:-}"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   polundra:
     build:
       context: .
@@ -64,6 +80,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/readyz"]
       interval: 10s

@@ -367,9 +367,8 @@ docker compose up --build -d</pre><button class="copy-btn" data-copy-target="qs-
           <li class="step reveal">
             <span class="step-n mono">02</span>
             <div>
-              <h3>Create the schema and the first owner</h3>
-              <div class="code-wrap"><pre class="code mono" id="qs-2">docker compose exec polundra polundra migrate up
-docker compose exec polundra polundra user create \
+              <h3>Create the owner's account</h3>
+              <div class="code-wrap"><pre class="code mono" id="qs-2">docker compose exec polundra polundra user create \
   --email admin@example.com --name "Administrator"</pre><button class="copy-btn" data-copy-target="qs-2" type="button">Copy</button></div>
             </div>
           </li>
