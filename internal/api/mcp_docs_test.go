@@ -32,9 +32,9 @@ func readRepositoryFile(t *testing.T, path string) string {
 	return string(content)
 }
 
-func TestReadmeDescribesEveryMCPTool(t *testing.T) {
-	readme := readRepositoryFile(t, "README.md")
-	_, section, _ := strings.Cut(readme, "\n### Issue connection\n")
+func TestDocsDescribeEveryMCPTool(t *testing.T) {
+	docs := readRepositoryFile(t, "docs/mcp.md")
+	_, section, _ := strings.Cut(docs, "\n### Issue connection\n")
 	issueSection, rest, _ := strings.Cut(section, "\n### Admin connection\n")
 	adminSection, _, _ := strings.Cut(rest, "\n### ")
 	for name, connection := range map[string]struct {
@@ -46,22 +46,22 @@ func TestReadmeDescribesEveryMCPTool(t *testing.T) {
 	} {
 		for _, tool := range listedTools(t, connection.session) {
 			if !strings.Contains(connection.section, "`"+tool.Name+"` — ") && (name != "admin" || tool.Name != "list_projects") {
-				t.Errorf("README's %s connection does not describe %s", name, tool.Name)
+				t.Errorf("docs/mcp.md: the %s connection does not describe %s", name, tool.Name)
 			}
 		}
 	}
 }
 
-func TestReadmeListsExactlyTheToolsOfAnAgent(t *testing.T) {
-	_, section, _ := strings.Cut(readRepositoryFile(t, "README.md"), "Over MCP an agent has only these tools: ")
+func TestDocsListExactlyTheToolsOfAnAgent(t *testing.T) {
+	_, section, _ := strings.Cut(readRepositoryFile(t, "docs/mcp.md"), "Over MCP an agent has only these tools: ")
 	listed, _, _ := strings.Cut(section, ".")
 	documented := strings.FieldsFunc(listed, func(character rune) bool { return character != '_' && !unicode.IsLetter(character) })
 	slices.Sort(documented)
 	if !slices.Equal(documented, agentReadTools) {
-		t.Errorf("README gives an agent %q, want %q", documented, agentReadTools)
+		t.Errorf("docs/mcp.md gives an agent %q, want %q", documented, agentReadTools)
 	}
 	if !strings.Contains(section, "A token with *Read and write* access adds only `update_issue`") {
-		t.Error("README does not say what write access adds to an agent")
+		t.Error("docs/mcp.md does not say what write access adds to an agent")
 	}
 }
 

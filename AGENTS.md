@@ -36,4 +36,5 @@ What follows is what it does not say.
 - Project access comes from `access.Scope`. A query that reads project data takes the
   scope and answers "not found" for what it does not cover.
 - Users, groups, tokens and single sign-on are never managed over MCP.
-- README describes every MCP tool, endpoint and setting; tests compare part of it.
+- `docs/` describes every MCP tool, endpoint and setting; tests compare part of it. README
+  stays an overview that links there.

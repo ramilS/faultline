@@ -20,15 +20,21 @@ case.
 
 ## Development setup
 
-You need Go (the version in `go.mod`), Node.js 22+ and Docker. The
-[Development](README.md#development) section of the README covers the build; in
-short:
+You need Go (the version in `go.mod`), Node.js 22+ and Docker:
 
 ```sh
 make install   # npm ci
-make build     # dashboard, then the server binary
+make build     # dashboard, then the server binary that embeds it
 make help      # every target
 ```
+
+- `cmd/polundra`: the entrypoint of the server and the command line
+- `internal`: the backend
+- `web`: the embedded React dashboard
+- `migrations`: PostgreSQL and TimescaleDB migrations
+- `skills`: agent skills for assistants connected over [MCP](docs/mcp.md)
+- `e2e`: real Sentry SDKs run against a disposable Polundra; see
+  [e2e/README.md](e2e/README.md)
 
 To run the whole stack locally, follow the [Quickstart](README.md#quickstart).
 
@@ -40,6 +46,9 @@ Run before opening a pull request:
 make test              # Go linters, Go tests, dashboard type-check and tests
 make test-integration  # real PostgreSQL/TimescaleDB; needs Docker
 ```
+
+Integration tests share one TimescaleDB container. A killed run leaves it behind for the
+next one to reuse; `make test-integration-clean` removes it.
 
 If you touched the ingest path (envelope parsing, grouping, symbolication,
 uploads), also run:
@@ -62,7 +71,7 @@ catches a misreading of it.
   `down` files. Never edit a migration that has shipped in a release: existing
   deployments have already applied it. A migration must also succeed on data an
   older release could have written.
-- Update the README when behaviour, configuration or an endpoint changes.
+- Update the page in `docs/` when behaviour, configuration or an endpoint changes.
 
 By contributing you agree that your contribution is released under the
 [MIT License](LICENSE).

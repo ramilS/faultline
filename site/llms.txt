@@ -8,10 +8,10 @@ It does not provide performance dashboards, uptime or cron monitoring, session r
 
 ## Docs
 
-- [README](https://github.com/ramilS/polundra#readme): features, quickstart, SDK setup, configuration
+- [README](https://github.com/ramilS/polundra#readme): features, quickstart and the list of documentation pages
 - [Quickstart](https://github.com/ramilS/polundra#quickstart): Docker Compose setup and first event
-- [MCP](https://github.com/ramilS/polundra#mcp): tools exposed to AI assistants and OAuth sign-in
-- [Single sign-on](https://github.com/ramilS/polundra#single-sign-on-openid-connect): any OpenID Connect provider, several at once
+- [MCP](https://github.com/ramilS/polundra/blob/main/docs/mcp.md): tools exposed to AI assistants and OAuth sign-in
+- [Single sign-on](https://github.com/ramilS/polundra/blob/main/docs/single-sign-on.md): any OpenID Connect provider, several at once
 
 ## Optional
 

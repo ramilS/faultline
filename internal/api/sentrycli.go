@@ -599,7 +599,7 @@ type releaseRequest struct {
 	// comment sits on the field a reader looks for. The bundler plugin calls
 	// setCommits on its default configuration (`setCommits !== false` is true
 	// for undefined). Polundra tracks no repositories and discards the value;
-	// README says so, rather than the acceptance implying support.
+	// docs/debug-files.md says so, rather than the acceptance implying support.
 	Refs any `json:"refs"`
 }
 
